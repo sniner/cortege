@@ -1,0 +1,400 @@
+"""Writing an album.toml for every album of the library, from the tags of its files."""
+
+import concurrent.futures
+import logging
+import re
+import secrets
+import unicodedata
+from collections import Counter
+from collections.abc import Hashable, Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TypeVar
+
+from threnody.library import (
+    FolderTags,
+    find_audio_folders,
+    group_albums,
+    parse_path,
+)
+from threnody.tags import Reader, TagError, Tags, read_audio
+
+from .albumfile import NAME, Album, AlbumFile, AlbumFileError, Track
+
+# Without letters and digits that are easily mistaken for one another.
+ID_CHARACTERS = "23456789abcdefghjkmnpqrstuvwxyz"
+COVER_NAMES = ("cover", "folder", "front")
+COVER_WORD_RE = re.compile(r"(?<![a-z])(?:cover|front)(?![a-z])", re.IGNORECASE)
+COVER_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
+ART_FOLDERS = ("art", "artwork", "cover", "covers", "scans")
+DISC_FOLDER_RE = re.compile(r"(?:CD|Disc|Disk) ?(\d+)", re.IGNORECASE)
+NUMBER_RE = re.compile(r"^\s*(?:\d+-)?\d+\s*[-._]*\s*")
+
+log = logging.getLogger(__name__)
+
+H = TypeVar("H", bound=Hashable)
+
+
+@dataclass
+class Change:
+    """What becomes of the album.toml of one album."""
+
+    folder: Path  # relative to the library
+    file: AlbumFile | None = None  # None if it could not be read
+    new: bool = False
+    added: list[str] = field(default_factory=list)
+    renamed: list[tuple[str, str]] = field(default_factory=list)
+    problems: list[str] = field(default_factory=list)
+
+    @property
+    def writes(self) -> bool:
+        return self.file is not None and bool(self.new or self.added or self.renamed)
+
+
+@dataclass
+class Found:
+    """An audio file without an entry in an album.toml yet."""
+
+    file: str  # relative to the album folder
+    tags: Tags
+    problem: str | None = None
+
+
+def describe(
+    library: Path,
+    *,
+    only: frozenset[Path] = frozenset(),
+    jobs: int = 4,
+    read: Reader = read_audio,
+) -> list[Change]:
+    """Return the album.toml files to write, one Change per album of the library.
+
+    Nothing is written. Existing entries are kept as they are; only files that no
+    entry names are read and added.
+    """
+    log.info("step 1 of 2: looking for albums in %s", library)
+    discovery = find_audio_folders(library, only=only)
+    folders = discovery.folders
+    known, unknown = split_known(library, folders)
+    changes = {album: open_known(library, album) for album in known}
+
+    wanted: dict[Path, list[str]] = {folder: folders[folder] for folder in unknown}
+    for album, discs in known.items():
+        if (file := changes[album].file) is None:
+            continue
+        listed = {nfc(t.file) for t in file.album.tracks}
+        for disc in discs:
+            names = [n for n in folders[disc] if nfc(rel(album, disc, n)) not in listed]
+            if names:
+                wanted[disc] = names
+    count = sum(map(len, wanted.values()))
+    log.info("step 2 of 2: reading the tags of %s without an entry", files(count))
+    tags = read_tags(library, wanted, jobs, read)
+
+    for album, discs in known.items():
+        if changes[album].file is not None:
+            found = found_in(album, discs, wanted, tags)
+            complete(changes[album], found, present(album, discs, folders))
+    grouped = group_albums({f: folder_tags(wanted[f], f, tags) for f in unknown})
+    albums: dict[Path, list[Path]] = {}
+    for folder, album in grouped.items():
+        albums.setdefault(album, []).append(folder)
+    for album, discs in albums.items():
+        found = found_in(album, discs, wanted, tags)
+        changes[album] = create(library, album, discs, found)
+    for folder, reason in discovery.unreadable.items():
+        changes.setdefault(folder, Change(folder)).problems.append(reason)
+    check_ids(changes.values())
+    return [changes[folder] for folder in sorted(changes)]
+
+
+def split_known(
+    library: Path, folders: dict[Path, list[str]]
+) -> tuple[dict[Path, list[Path]], list[Path]]:
+    """Return the folders that belong to an album with an album.toml, by album,
+    and the others.
+
+    A folder without an album.toml belongs to the album of a folder above it only
+    if that one holds no audio files itself. Otherwise it is an album of its own,
+    as group_albums has it.
+    """
+    described: dict[Path, bool] = {}
+
+    def has_file(folder: Path) -> bool:
+        if folder not in described:
+            described[folder] = (library / folder / NAME).is_file()
+        return described[folder]
+
+    known: dict[Path, list[Path]] = {}
+    unknown: list[Path] = []
+    for folder in folders:
+        above = (p for p in folder.parents if p != Path() and p not in folders)
+        album = folder if has_file(folder) else next(filter(has_file, above), None)
+        if album is None:
+            unknown.append(folder)
+        else:
+            known.setdefault(album, []).append(folder)
+    return known, unknown
+
+
+def open_known(library: Path, album: Path) -> Change:
+    change = Change(album)
+    try:
+        change.file = AlbumFile.read(library / album / NAME)
+    except (AlbumFileError, OSError) as e:
+        change.problems.append(f"{NAME}: {e}")
+    return change
+
+
+def read_tags(
+    library: Path, wanted: dict[Path, list[str]], jobs: int, read: Reader
+) -> dict[Path, Found]:
+    """Return tags and problems by the path of the file in the library."""
+
+    def one(path: Path) -> Found:
+        try:
+            return Found(path.name, read(library / path).tags)
+        except (TagError, OSError) as e:
+            return Found(path.name, Tags(), f"cannot read the tags of {path.name}: {e}")
+
+    paths = [folder / name for folder, names in wanted.items() for name in names]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        return dict(zip(paths, pool.map(one, paths), strict=True))
+
+
+def rel(album: Path, folder: Path, name: str) -> str:
+    return (folder / name).relative_to(album).as_posix()
+
+
+def present(album: Path, discs: list[Path], folders: dict[Path, list[str]]) -> set[str]:
+    return {nfc(rel(album, disc, name)) for disc in discs for name in folders[disc]}
+
+
+def found_in(
+    album: Path,
+    discs: list[Path],
+    wanted: dict[Path, list[str]],
+    tags: dict[Path, Found],
+) -> list[Found]:
+    return [
+        Found(rel(album, disc, name), tags[disc / name].tags, tags[disc / name].problem)
+        for disc in discs
+        for name in wanted.get(disc, [])
+    ]
+
+
+def folder_tags(names: list[str], folder: Path, tags: dict[Path, Found]) -> FolderTags:
+    every = [tags[folder / name].tags for name in names]
+    return FolderTags(
+        most_common(t.album for t in every),
+        most_common(t.musicbrainz_album_id for t in every),
+    )
+
+
+def create(library: Path, folder: Path, discs: list[Path], found: list[Found]) -> Change:
+    every = [f.tags for f in found]
+    named = parse_path(folder, [d.relative_to(folder) for d in discs])
+    artist = most_common(tuple(names(t, "album_artist")) or None for t in every)
+    artist = artist or most_common(tuple(names(t, "artist")) or None for t in every)
+    album = Album(
+        id="".join(secrets.choice(ID_CHARACTERS) for _ in range(8)),
+        title=most_common(t.album for t in every) or named.title,
+        artist=list(artist or (folder.parts[0],)),
+        date=album_date(every, named.year),
+        genres=list(most_common(tuple(t.genres) or None for t in every) or ()),
+        cover=find_cover(library, folder, discs),
+        musicbrainz=most_common(t.musicbrainz_album_id for t in every)
+        or named.musicbrainz_id,
+    )
+    change = Change(folder, AlbumFile(album), new=True)
+    add(change, album, found)
+    return change
+
+
+def complete(change: Change, found: list[Found], present: set[str]) -> None:
+    """Add the files found to an existing album.toml.
+
+    A new file with the disc and track number of an entry whose file is gone takes
+    the place of that file, so the id stays valid when files are renamed.
+    """
+    assert change.file is not None
+    album = change.file.album
+    missing = {t.id: t for t in album.tracks if nfc(t.file) not in present}
+    several = any(t.disc for t in album.tracks)
+    rest = []
+    for f in found:
+        if track := missing.pop(plain_id(f, several) or "", None):
+            change.renamed.append((track.file, f.file))
+            track.file = f.file
+        else:
+            rest.append(f)
+    add(change, album, rest)
+    change.problems += [f"{t.file} is listed but not there" for t in missing.values()]
+
+
+def add(change: Change, album: Album, found: list[Found]) -> None:
+    """Append tracks for the files found, in the order of disc and track number."""
+    discs = {disc_of(f) for f in found} | {t.disc for t in album.tracks}
+    several = len(discs - {None}) > 1
+    found = in_order(found)
+    taken = {t.id for t in album.tracks}
+    # One date for all tracks is that of the release, not of the recordings.
+    dated = len({date(f.tags) for f in found}) > 1
+    for f in found:
+        track = make_track(f, album, several, dated)
+        track.id = free_id(plain_id(f, several), taken)
+        taken.add(track.id)
+        album.tracks.append(track)
+        if f.problem:
+            change.problems.append(f.problem)
+        if not change.new:
+            change.added.append(f.file)
+
+
+def in_order(found: list[Found]) -> list[Found]:
+    """Sort by disc and track number, or by file name if numbers occur twice: then
+    the tags do not say which disc a track is on, but the file names often do."""
+    places = [(disc_of(f), f.tags.number) for f in found if f.tags.number]
+    if len(set(places)) < len(places):
+        return sorted(found, key=lambda f: f.file)
+    last = 1 << 16
+    return sorted(
+        found, key=lambda f: (disc_of(f) or last, f.tags.number or last, f.file)
+    )
+
+
+def make_track(f: Found, album: Album, several: bool, dated: bool) -> Track:
+    artist = names(f.tags, "artist")
+    performer = [n for n in names(f.tags, "performer") if n not in artist]
+    own_date = date(f.tags) if dated else None
+    return Track(
+        id="",
+        file=f.file,
+        title=f.tags.title or title_from(f.file),
+        disc=disc_of(f) if several else None,
+        artist=[] if artist == album.artist else artist,
+        composer=names(f.tags, "composer"),
+        performer=performer,
+        conductor=names(f.tags, "conductor"),
+        date=None if own_date == album.date else own_date,
+        genres=[] if f.tags.genres == album.genres else f.tags.genres,
+    )
+
+
+def plain_id(f: Found, several: bool) -> str | None:
+    if f.tags.number is None:
+        return None
+    disc = disc_of(f)
+    return f"{disc}-{f.tags.number:02}" if several and disc else str(f.tags.number)
+
+
+def free_id(wanted: str | None, taken: set[str]) -> str:
+    """Return wanted, or wanted with a letter or number to tell it from the others."""
+    if wanted is None:
+        return next(i for n in range(1, 1 << 16) if (i := f"x{n}") not in taken)
+    if wanted not in taken:
+        return wanted
+    letters = (f"{wanted}{c}" for c in "bcdefghijklmnopqrstuvwxyz")
+    more = (f"{wanted}z{n}" for n in range(1, 1 << 16))
+    return next(i for source in (letters, more) for i in source if i not in taken)
+
+
+def disc_of(f: Found) -> int | None:
+    if f.tags.disc is not None:
+        return f.tags.disc
+    match = DISC_FOLDER_RE.fullmatch(Path(f.file).parent.name)
+    return int(match.group(1)) if match else None
+
+
+def title_from(file: str) -> str:
+    stem = Path(file).stem
+    return NUMBER_RE.sub("", stem).strip() or stem
+
+
+def date(tags: Tags) -> str | None:
+    return tags.original_date or tags.date
+
+
+def names(tags: Tags, role: str) -> list[str]:
+    return [name for r, name in tags.credits if r == role]
+
+
+def most_common(values: Iterable[H | None]) -> H | None:
+    counts = Counter(v for v in values if v is not None)
+    return counts.most_common(1)[0][0] if counts else None
+
+
+def album_date(every: list[Tags], year: int | None) -> str | None:
+    """Return the date most tracks agree on, or the year in the folder name if it is
+    another one: tags often have the year of the reissue, the folder that of the
+    first release."""
+    tagged = most_common(map(date, every))
+    if year and (tagged is None or not tagged.startswith(str(year))):
+        return str(year)
+    return tagged
+
+
+def find_cover(library: Path, folder: Path, discs: list[Path]) -> str | None:
+    """Return the cover, relative to folder: a file with one of the usual names, or
+    else the only image or one that is called cover or front, or else the same in a
+    folder for artwork."""
+    places = [folder, *(d for d in discs if d != folder)]
+    images = [(place, images_in(library / place)) for place in places]
+    try:
+        below = sorted(p for p in (library / folder).iterdir() if p.is_dir())
+    except OSError:
+        below = []
+    art = [
+        (folder / p.name, images_in(p)) for p in below if p.name.lower() in ART_FOLDERS
+    ]
+    for candidates in (images, art):
+        for choose in (usual_cover, likely_cover):
+            for place, found in candidates:
+                if name := choose(found):
+                    return rel(folder, place, name)
+    return None
+
+
+def images_in(folder: Path) -> list[str]:
+    try:
+        found = [p.name for p in folder.iterdir() if not p.name.startswith(".")]
+    except OSError:
+        return []
+    return sorted(n for n in found if Path(n).suffix.lower() in COVER_SUFFIXES)
+
+
+def usual_cover(images: list[str]) -> str | None:
+    by_name = {name.lower(): name for name in images}
+    usual = (n + s for n in COVER_NAMES for s in COVER_SUFFIXES)
+    return next((by_name[name] for name in usual if name in by_name), None)
+
+
+def likely_cover(images: list[str]) -> str | None:
+    if len(images) == 1:
+        return images[0]
+    named = [n for n in images if COVER_WORD_RE.search(n) and "back" not in n.lower()]
+    return min(named, key=len, default=None)
+
+
+def check_ids(changes: Iterable[Change]) -> None:
+    """Report albums with the same id, as after copying an album folder."""
+    first: dict[str, Path] = {}
+    for change in changes:
+        if change.file is None:
+            continue
+        other = first.setdefault(change.file.album.id, change.folder)
+        if other != change.folder:
+            change.problems.append(
+                f"{NAME} has the same id as the one in {other}; if this folder is a "
+                f"copy, delete its {NAME} and run this command again"
+            )
+
+
+def nfc(name: str) -> str:
+    """macOS lists the names on a network share in another Unicode form than the
+    server, so names are compared in one form."""
+    return unicodedata.normalize("NFC", name)
+
+
+def files(count: int) -> str:
+    return f"{count:,} file" if count == 1 else f"{count:,} files"

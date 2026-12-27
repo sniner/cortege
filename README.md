@@ -21,6 +21,61 @@ Planned:
 - a REST API with login, and a player that can be installed as an app
 - a Docker image
 
+## Describing the library
+
+cortege takes titles, artists, dates and covers from a file named `album.toml` in every
+album folder. `cortege describe` writes these files from the tags of the audio files:
+
+```
+cortege --library /mnt/music describe --dry-run
+cortege --library /mnt/music describe
+```
+
+The library needs a folder per artist and in it a folder per album; an album can have
+subfolders for its discs. Audio files are never changed.
+
+```toml
+format = 1
+id = "3dh5ve63"
+title = "The Album"
+artist = "The Band"
+date = "1972-02-14"
+genres = ["Rock", "Folk Rock"]
+cover = "cover.jpg"
+
+[[tracks]]
+id = "1"
+file = "01 - First Song.flac"
+title = "First Song"
+composer = "Jane Doe"
+
+[[tracks]]
+id = "2"
+file = "02 - Second Song.flac"
+title = "Second Song"
+artist = ["The Band", "A Guest"]
+```
+
+From then on the file counts and not the tags. You can edit it: comments and
+everything else you change stay when cortege writes to the file. Only the ids must stay
+as they are, because playlists refer to them. A track can have its own `artist`, `date`
+and `genres` where they differ from those of the album, and `composer`, `performer`,
+`conductor` and `disc`.
+
+Run the command again after adding albums or tracks. It enters new files and leaves
+existing entries alone. If you rename an audio file, its entry keeps its id as long as
+the disc and track number in the tags are the same.
+
+If the year in the folder name, as in `The Album (1972)`, differs from the one in the
+tags, the folder name is used: tags often have the year of a reissue.
+
+- `-n`, `--dry-run`: show what would be written, write nothing
+- `-o DIR`, `--output DIR`: write the files below DIR instead of into the library
+- `--only DIR`: only this folder of the library, may be repeated
+
+Exit code 0 means that everything is described, 1 that there were problems (listed as
+warnings), 2 that the command did not start.
+
 ## Development
 
 ```

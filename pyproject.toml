@@ -7,11 +7,17 @@ authors = [{ name = "Stefan Schönberger", email = "stefan@sniner.dev" }]
 requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-dependencies = []
+dependencies = ["threnody", "tomlkit>=0.15"]
+
+[project.scripts]
+cortege = "cortege.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13.1,<0.15.0"]
 build-backend = "uv_build"
+
+[tool.uv.sources]
+threnody = { git = "https://github.com/sniner/threnody" }
 
 [dependency-groups]
 dev = ["basedpyright>=1.31.0", "pytest>=8.4.2", "ruff>=0.13.0"]

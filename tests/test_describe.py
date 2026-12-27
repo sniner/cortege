@@ -1,0 +1,242 @@
+import unicodedata
+from pathlib import Path
+
+import pytest
+from threnody.tags import AudioFile, Stream, TagError, Tags
+
+from cortege.albumfile import NAME, AlbumFile
+from cortege.cli import main
+from cortege.describe import Change, describe
+
+STREAM = Stream("flac", 180.0, 900_000, 44100, 2, 16)
+
+
+class Library:
+    """A library of empty files whose tags are kept here."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.tags: dict[Path, Tags] = {}
+        self.read_files: list[str] = []
+
+    def add(self, path: str, title: str | None = None, **tags: object) -> None:
+        file = self.root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.touch()
+        artist = tags.pop("artist", "Band")
+        credits = [("artist", artist), ("album_artist", "Band")]
+        values = {"album": "Album", "credits": credits, "genres": ["Rock"]} | tags
+        self.tags[file] = Tags(title=title, **values)  # pyright: ignore[reportArgumentType]
+
+    def read(self, path: Path) -> AudioFile:
+        self.read_files.append(path.name)
+        if path not in self.tags:
+            raise TagError("broken")
+        return AudioFile(STREAM, self.tags[path])
+
+    def describe(self, *only: str) -> dict[str, Change]:
+        """Describe the library and write the files."""
+        self.read_files.clear()
+        changes = describe(self.root, only=frozenset(map(Path, only)), read=self.read)
+        for c in changes:
+            if c.writes and c.file:
+                c.file.save(self.root / c.folder / NAME)
+        return {c.folder.as_posix(): c for c in changes}
+
+
+@pytest.fixture
+def library(tmp_path: Path) -> Library:
+    lib = Library(tmp_path)
+    lib.add("Band/First/01 - One.flac", "One", number=1, date="1972")
+    lib.add("Band/First/02 - Two.flac", "Two", number=2, date="1972", artist="Guest")
+    (tmp_path / "Band/First/Folder.jpg").touch()
+    return lib
+
+
+def ids(change: Change) -> list[tuple[str, str]]:
+    assert change.file
+    return [(t.id, t.file) for t in change.file.album.tracks]
+
+
+def test_an_album_is_described_from_its_tags(library: Library):
+    library.describe()
+    album = AlbumFile.read(library.root / "Band/First" / NAME).album
+    assert (album.title, album.artist, album.date) == ("Album", ["Band"], "1972")
+    assert (album.genres, album.cover) == (["Rock"], "Folder.jpg")
+    one, two = album.tracks
+    assert (one.id, one.file, one.title) == ("1", "01 - One.flac", "One")
+    # Only what differs from the album is repeated for a track.
+    assert (one.artist, one.date, one.genres) == ([], None, [])
+    assert two.artist == ["Guest"]
+
+
+def test_a_second_run_reads_and_changes_nothing(library: Library):
+    library.describe()
+    before = (library.root / "Band/First" / NAME).read_bytes()
+    change = library.describe()["Band/First"]
+    assert not change.writes and not change.problems and not library.read_files
+    assert (library.root / "Band/First" / NAME).read_bytes() == before
+
+
+def test_a_new_file_is_added_and_the_rest_kept(library: Library):
+    library.describe()
+    path = library.root / "Band/First" / NAME
+    path.write_text(path.read_text().replace('title = "One"', 'title = "Eins"  # sic'))
+    library.add("Band/First/03 - Three.flac", "Three", number=3)
+    change = library.describe()["Band/First"]
+    assert change.added == ["03 - Three.flac"]
+    assert library.read_files == ["03 - Three.flac"]
+    assert '"Eins"  # sic' in path.read_text()
+
+
+def test_a_renamed_file_keeps_its_id(library: Library):
+    library.describe()
+    old = library.root / "Band/First/02 - Two.flac"
+    old.unlink()
+    library.add("Band/First/02 - Two (live).flac", "Two", number=2)
+    change = library.describe()["Band/First"]
+    assert change.renamed == [("02 - Two.flac", "02 - Two (live).flac")]
+    assert ids(change)[1] == ("2", "02 - Two (live).flac")
+
+
+def test_a_missing_file_is_reported_and_kept(library: Library):
+    library.describe()
+    (library.root / "Band/First/02 - Two.flac").unlink()
+    change = library.describe()["Band/First"]
+    assert change.problems == ["02 - Two.flac is listed but not there"]
+    assert not change.writes and len(ids(change)) == 2
+
+
+def test_disc_folders_are_one_album(library: Library):
+    library.add("Band/Double/CD 2/01.flac", "C", number=1, disc=2, album="Double")
+    library.add("Band/Double/CD 1/01.flac", "A", number=1, disc=1, album="Double")
+    library.add("Band/Double/CD 1/02.flac", "B", number=2, disc=1, album="Double")
+    change = library.describe()["Band/Double"]
+    assert ids(change) == [
+        ("1-01", "CD 1/01.flac"),
+        ("1-02", "CD 1/02.flac"),
+        ("2-01", "CD 2/01.flac"),
+    ]
+    library.add("Band/Double/CD 3/01.flac", "D", number=1, disc=3, album="Double")
+    again = library.describe()
+    assert again["Band/Double"].added == ["CD 3/01.flac"]
+    assert "Band/Double/CD 3" not in again
+
+
+def test_an_album_below_an_album_with_files_is_its_own(library: Library):
+    library.describe()
+    library.add("Band/First/Bonus/01.flac", "Extra", number=1, album="Bonus")
+    changes = library.describe()
+    assert changes["Band/First/Bonus"].new
+    assert not changes["Band/First"].writes
+
+
+def test_ids_are_unique_without_usable_track_numbers(library: Library):
+    for name, number in (("a", 1), ("b", 1), ("c", None), ("d", None)):
+        library.add(f"Band/Odd/{name}.flac", number=number, album="Odd")
+    change = library.describe()["Band/Odd"]
+    assert [i for i, _ in ids(change)] == ["1", "1b", "x1", "x2"]
+    assert change.file and change.file.album.tracks[0].title == "a"
+
+
+def test_without_disc_numbers_the_file_names_give_the_order(library: Library):
+    for name, number in (("101", 1), ("102", 2), ("201", 1), ("202", 2)):
+        library.add(f"Band/Two/{name}.flac", number=number, album="Two")
+    assert ids(library.describe()["Band/Two"]) == [
+        ("1", "101.flac"),
+        ("2", "102.flac"),
+        ("1b", "201.flac"),
+        ("2b", "202.flac"),
+    ]
+
+
+def test_the_year_of_the_folder_replaces_that_of_a_reissue(library: Library):
+    library.add("Band/Old (1984)/1.flac", number=1, album="Old", date="2008")
+    library.add("Band/Old (1984)/2.flac", number=2, album="Old", date="2008")
+    change = library.describe()["Band/Old (1984)"]
+    assert change.file and change.file.album.date == "1984"
+    assert [t.date for t in change.file.album.tracks] == [None, None]
+
+
+def test_tracks_with_dates_of_their_own_keep_them(library: Library):
+    library.add("Band/Best (1984)/1.flac", number=1, album="Best", date="1971-02")
+    library.add("Band/Best (1984)/2.flac", number=2, album="Best", date="1984")
+    change = library.describe()["Band/Best (1984)"]
+    assert change.file and change.file.album.date == "1984"
+    assert [t.date for t in change.file.album.tracks] == ["1971-02", None]
+
+
+@pytest.mark.parametrize(
+    ("images", "cover"),
+    [
+        (["back.jpg", "Folder.jpg", "cover.png"], "cover.png"),
+        (["Band - First.jpg"], "Band - First.jpg"),
+        (["1 - cover.png", "1 - back cover.png"], "1 - cover.png"),
+        (["discovery.jpg", "b.jpg"], None),
+        (["Artwork/cd.jpg", "Artwork/folder.jpg"], "Artwork/folder.jpg"),
+        (["Extras/cover.jpg"], None),
+    ],
+)
+def test_the_cover(library: Library, images: list[str], cover: str | None):
+    (library.root / "Band/First/Folder.jpg").unlink()
+    for image in images:
+        path = library.root / "Band/First" / image
+        path.parent.mkdir(exist_ok=True)
+        path.touch()
+    change = library.describe()["Band/First"]
+    assert change.file and change.file.album.cover == cover
+
+
+def test_a_file_with_unreadable_tags_is_listed_by_its_name(library: Library):
+    (library.root / "Band/First/03 - Three.flac").touch()
+    change = library.describe()["Band/First"]
+    assert change.file and change.file.album.tracks[2].title == "Three"
+    assert "cannot read the tags of 03 - Three.flac" in change.problems[0]
+
+
+def test_names_are_the_same_in_either_unicode_form(library: Library):
+    library.add("Band/First/03 - Präludium.flac", "Präludium", number=3)
+    library.describe()
+    path = library.root / "Band/First" / NAME
+    path.write_text(
+        unicodedata.normalize("NFD", path.read_text("utf-8")), encoding="utf-8"
+    )
+    change = library.describe()["Band/First"]
+    assert not change.writes and not change.problems
+
+
+def test_a_broken_album_file_is_left_alone(library: Library):
+    path = library.root / "Band/First" / NAME
+    path.write_text("format = ")
+    change = library.describe()["Band/First"]
+    assert not change.writes and "not a valid TOML file" in change.problems[0]
+    assert path.read_text() == "format = "
+
+
+def test_a_copied_album_folder_is_reported(library: Library):
+    library.describe()
+    library.add("Band/Second/01 - One.flac", "One", number=1)
+    library.add("Band/Second/02 - Two.flac", "Two", number=2)
+    source = library.root / "Band/First" / NAME
+    (library.root / "Band/Second" / NAME).write_text(source.read_text())
+    assert "same id" in library.describe()["Band/Second"].problems[0]
+
+
+def test_only_limits_the_run(library: Library):
+    library.add("Other/Album/01.flac", "X", number=1)
+    assert list(library.describe("Other")) == ["Other/Album"]
+
+
+def test_dry_run_and_output(
+    library: Library, tmp_path_factory: pytest.TempPathFactory, capsys
+):
+    # The files are empty, so mutagen cannot read them: exit code 1.
+    root = str(library.root)
+    assert main(["--library", root, "describe", "-n"]) == 1
+    assert capsys.readouterr().out.startswith("dry run, nothing written: 1 album: 1")
+    assert not list(library.root.rglob(NAME))
+    target = tmp_path_factory.mktemp("out")
+    assert main(["--library", root, "describe", "-o", str(target)]) == 1
+    assert (target / "Band/First" / NAME).is_file()
+    assert not list(library.root.rglob(NAME))
+    assert main(["--library", root + "/none", "describe"]) == 2
