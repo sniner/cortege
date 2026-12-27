@@ -40,7 +40,15 @@ def test_what_is_written_can_be_read(tmp_path: Path):
         Track("1-01", "CD 1/01.flac", 'With "quotes"', disc=1, artist=["A", "B"]),
         Track("2-01", "CD 2/01.flac", "Zwei", disc=2, composer=["C"], date="1999-01"),
     ]
-    album = Album("q7m2x9kd", "Tïtle", ["X"], "2001", ["Rock", "Pop"], tracks=tracks)
+    album = Album(
+        "q7m2x9kd",
+        "Tïtle",
+        ["X"],
+        date="1984",
+        edition_date="2008",
+        genres=["Rock", "Pop"],
+        tracks=tracks,
+    )
     AlbumFile(album).save(tmp_path / "album.toml")
     assert AlbumFile.read(tmp_path / "album.toml").album == album
     assert [p.name for p in tmp_path.iterdir()] == ["album.toml"]

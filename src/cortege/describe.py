@@ -196,11 +196,13 @@ def create(library: Path, folder: Path, discs: list[Path], found: list[Found]) -
     named = parse_path(folder, [d.relative_to(folder) for d in discs])
     artist = most_common(tuple(names(t, "album_artist")) or None for t in every)
     artist = artist or most_common(tuple(names(t, "artist")) or None for t in every)
+    dates = album_dates(every, named.year)
     album = Album(
         id="".join(secrets.choice(ID_CHARACTERS) for _ in range(8)),
         title=most_common(t.album for t in every) or named.title,
         artist=list(artist or (folder.parts[0],)),
-        date=album_date(every, named.year),
+        date=dates.first,
+        edition_date=dates.edition,
         genres=list(most_common(tuple(t.genres) or None for t in every) or ()),
         cover=find_cover(library, folder, discs),
         musicbrainz=most_common(t.musicbrainz_album_id for t in every)
@@ -238,8 +240,8 @@ def add(change: Change, album: Album, found: list[Found]) -> None:
     several = len(discs - {None}) > 1
     found = in_order(found)
     taken = {t.id for t in album.tracks}
-    # One date for all tracks is that of the release, not of the recordings.
-    dated = len({date(f.tags) for f in found}) > 1
+    year = int(album.date[:4]) if album.date and album.date[:4].isdigit() else None
+    dated = has_own_dates([f.tags for f in found], year)
     for f in found:
         track = make_track(f, album, several, dated)
         track.id = free_id(plain_id(f, several), taken)
@@ -324,14 +326,39 @@ def most_common(values: Iterable[H | None]) -> H | None:
     return counts.most_common(1)[0][0] if counts else None
 
 
-def album_date(every: list[Tags], year: int | None) -> str | None:
-    """Return the date most tracks agree on, or the year in the folder name if it is
-    another one: tags often have the year of the reissue, the folder that of the
-    first release."""
-    tagged = most_common(map(date, every))
-    if year and (tagged is None or not tagged.startswith(str(year))):
-        return str(year)
-    return tagged
+@dataclass(frozen=True)
+class Dates:
+    first: str | None  # when the music was first released
+    edition: str | None  # when this edition was, if in a later year
+
+
+def album_dates(every: list[Tags], year: int | None) -> Dates:
+    """Tell the first release from that of the edition at hand.
+
+    Tags and folder name both may have either of them. As no edition is older than
+    the first one, the earliest is taken for the first release. The dates of the
+    tracks say nothing about the album if they differ, as on a compilation.
+    """
+    named = str(year) if year else None
+    known = [d for d in (most_common(t.original_date for t in every), named) if d]
+    if not has_own_dates(every, year):
+        known += [d for d in [most_common(t.date for t in every)] if d]
+    if not known:
+        return Dates(most_common(map(date, every)), None)
+    first = min(d[:4] for d in known)
+    last = max(d[:4] for d in known)
+
+    def longest(year: str) -> str:
+        return max((d for d in known if d[:4] == year), key=len)
+
+    return Dates(longest(first), longest(last) if last != first else None)
+
+
+def has_own_dates(every: list[Tags], year: int | None) -> bool:
+    """Whether the dates of the tracks are those of the recordings: they differ and
+    are not all later than the album, as those of a remastered edition are."""
+    dates = {d for t in every if (d := date(t))}
+    return len(dates) > 1 and not (year and min(dates)[:4] > str(year))
 
 
 def find_cover(library: Path, folder: Path, discs: list[Path]) -> str | None:

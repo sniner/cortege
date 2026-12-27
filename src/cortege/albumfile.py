@@ -40,7 +40,8 @@ class Album:
     id: str
     title: str
     artist: list[str]
-    date: str | None = None
+    date: str | None = None  # when the music was first released
+    edition_date: str | None = None  # when this edition was, if later
     genres: list[str] = field(default_factory=list)
     cover: str | None = None
     musicbrainz: str | None = None
@@ -48,7 +49,16 @@ class Album:
 
 
 # The fields in the order they are written, tracks aside.
-ALBUM_FIELDS = ("id", "title", "artist", "date", "genres", "cover", "musicbrainz")
+ALBUM_FIELDS = (
+    "id",
+    "title",
+    "artist",
+    "date",
+    "edition_date",
+    "genres",
+    "cover",
+    "musicbrainz",
+)
 TRACK_FIELDS = (
     "id",
     "file",
@@ -173,6 +183,7 @@ def parse(data: Mapping[str, object]) -> Album:
         title=get.text("title"),
         artist=get.names("artist"),
         date=get.optional("date"),
+        edition_date=get.optional("edition_date"),
         genres=get.names("genres"),
         cover=get.optional("cover"),
         musicbrainz=get.optional("musicbrainz"),

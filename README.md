@@ -31,15 +31,17 @@ cortege --library /mnt/music describe --dry-run
 cortege --library /mnt/music describe
 ```
 
-The library needs a folder per artist and in it a folder per album; an album can have
-subfolders for its discs. Audio files are never changed.
+The library needs a folder per artist and in it a folder per album.
+[How to lay out the music library](docs/library.md) describes this in detail, and what
+cortege reads from the folder names. Audio files are never changed.
 
 ```toml
 format = 1
 id = "3dh5ve63"
 title = "The Album"
 artist = "The Band"
-date = "1972-02-14"
+date = "1984-02-14"
+edition_date = "2008"
 genres = ["Rock", "Folk Rock"]
 cover = "cover.jpg"
 
@@ -66,8 +68,8 @@ Run the command again after adding albums or tracks. It enters new files and lea
 existing entries alone. If you rename an audio file, its entry keeps its id as long as
 the disc and track number in the tags are the same.
 
-If the year in the folder name, as in `The Album (1972)`, differs from the one in the
-tags, the folder name is used: tags often have the year of a reissue.
+`date` is the date the music was first released, `edition_date` that of a later edition,
+such as a remaster. See [The year](docs/library.md#the-year) for where they come from.
 
 - `-n`, `--dry-run`: show what would be written, write nothing
 - `-o DIR`, `--output DIR`: write the files below DIR instead of into the library

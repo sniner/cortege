@@ -150,20 +150,52 @@ def test_without_disc_numbers_the_file_names_give_the_order(library: Library):
     ]
 
 
-def test_the_year_of_the_folder_replaces_that_of_a_reissue(library: Library):
-    library.add("Band/Old (1984)/1.flac", number=1, album="Old", date="2008")
-    library.add("Band/Old (1984)/2.flac", number=2, album="Old", date="2008")
-    change = library.describe()["Band/Old (1984)"]
-    assert change.file and change.file.album.date == "1984"
-    assert [t.date for t in change.file.album.tracks] == [None, None]
-
-
-def test_tracks_with_dates_of_their_own_keep_them(library: Library):
-    library.add("Band/Best (1984)/1.flac", number=1, album="Best", date="1971-02")
-    library.add("Band/Best (1984)/2.flac", number=2, album="Best", date="1984")
-    change = library.describe()["Band/Best (1984)"]
-    assert change.file and change.file.album.date == "1984"
-    assert [t.date for t in change.file.album.tracks] == ["1971-02", None]
+@pytest.mark.parametrize(
+    ("folder", "dates", "originals", "first", "edition", "tracks"),
+    [
+        # Year of the music in the folder name, that of the reissue in the tags
+        ("Old (1984)", ("2008", "2008"), (None, None), "1984", "2008", (None, None)),
+        ("Old (1984)", ("2008", "2009"), (None, None), "1984", "2008", (None, None)),
+        # The other way round
+        ("Old (1988)", ("1976", "1976"), (None, None), "1976", "1988", (None, None)),
+        ("Old (2013)", ("2013", "2013"), ("1998-05", "1998-05"), "1998-05", "2013", None),
+        # The same year: the more precise date
+        ("Old (1972)", ("1972-02-14",) * 2, (None, None), "1972-02-14", None, None),
+        ("Old", ("1972", "1972"), (None, None), "1972", None, None),
+        # A compilation, whose tracks have dates of their own
+        (
+            "Best (1984)",
+            ("1971-02", "1984"),
+            (None, None),
+            "1984",
+            None,
+            ("1971-02", None),
+        ),
+        ("Best (1968)", ("1968", "2002"), (None, None), "1968", None, (None, "2002")),
+    ],
+)
+def test_the_first_release_and_the_edition(
+    library: Library,
+    folder: str,
+    dates: tuple[str, str],
+    originals: tuple[str | None, str | None],
+    first: str,
+    edition: str | None,
+    tracks: tuple[str | None, str | None] | None,
+):
+    for i, (day, original) in enumerate(zip(dates, originals, strict=True), start=1):
+        library.add(
+            f"Band/{folder}/{i}.flac",
+            number=i,
+            album="Old",
+            date=day,
+            original_date=original,
+        )
+    change = library.describe()[f"Band/{folder}"]
+    assert change.file
+    album = change.file.album
+    assert (album.date, album.edition_date) == (first, edition)
+    assert tuple(t.date for t in album.tracks) == (tracks or (None, None))
 
 
 @pytest.mark.parametrize(
