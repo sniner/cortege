@@ -1,0 +1,17 @@
+# VIM swap files
+*.sw[a-p]
+# macOS Finder metadata
+.DS_Store
+
+/.env
+/.venv/
+/dist/
+/build/
+__pycache__/
+*.egg-info/
+
+/data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
