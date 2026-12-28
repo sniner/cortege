@@ -116,8 +116,13 @@ CREATE TABLE audience (            -- a row whenever the number changes
 ) WITHOUT ROWID;
 """
 
+ICON_SCHEMA = """
+ALTER TABLE channel ADD COLUMN icon BLOB;         -- PNG
+ALTER TABLE channel ADD COLUMN icon_stamp TEXT;   -- changes with the icon
+"""
+
 # Entry n brings a database from version n to n + 1.
-MIGRATIONS = (SCHEMA, RADIO_SCHEMA)
+MIGRATIONS = (SCHEMA, RADIO_SCHEMA, ICON_SCHEMA)
 VERSION = len(MIGRATIONS)
 
 SORTS = {
@@ -126,6 +131,8 @@ SORTS = {
     "year": "a.year IS NULL, a.year, a.artist_sort, a.title_sort",
     "-year": "a.year IS NULL, a.year DESC, a.artist_sort, a.title_sort",
     "-added": "a.added DESC, a.artist_sort, a.year, a.title_sort",
+    "-plays": "(SELECT count(*) FROM play p WHERE p.album = a.id AND NOT p.failed) DESC, "
+    "a.artist_sort, a.year, a.title_sort",
 }
 ARTICLE_RE = re.compile(r"^(?:the|die|der|das)\s+(?=\S)")
 WORD_RE = re.compile(r"[^\W_]+")
@@ -262,6 +269,20 @@ def tracks(con: sqlite3.Connection, album_id: str) -> list[sqlite3.Row]:
     return con.execute(
         "SELECT * FROM track WHERE album = ? ORDER BY position", [album_id]
     ).fetchall()
+
+
+def plays(con: sqlite3.Connection, album_id: str) -> dict[str, sqlite3.Row]:
+    """How often each track of an album was played (count), when last (start) and on
+    which channel (channel, its id if it has been deleted)."""
+    # With max() SQLite takes the other columns from the row that has the maximum.
+    rows = con.execute(
+        "SELECT p.track, count(*) AS count, max(p.start) AS start, "
+        "coalesce(c.name, p.channel) AS channel "
+        "FROM play p LEFT JOIN channel c ON c.id = p.channel "
+        "WHERE p.album = ? AND NOT p.failed GROUP BY p.track",
+        [album_id],
+    )
+    return {r["track"]: r for r in rows}
 
 
 def first_file(con: sqlite3.Connection, album_id: str) -> str | None:

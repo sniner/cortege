@@ -16,6 +16,7 @@ import mutagen.mp4
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 SIZES = (96, 320, 800)
+ICON = 512
 FRONT = 3  # the picture type of a front cover, the same in ID3 and FLAC
 KEY_RE = re.compile(r"[0-9a-zA-Z_-]+")
 
@@ -94,6 +95,19 @@ def thumbnail(source: Path, key: str, size: int, cache: Path) -> Path:
         Path(name).unlink(missing_ok=True)
         raise
     return target
+
+
+def icon(data: bytes) -> bytes:
+    """Return a picture as a square PNG, cut at the longer sides."""
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            whole = ImageOps.exif_transpose(image).convert("RGBA")
+            small = ImageOps.fit(whole, (ICON, ICON), Image.Resampling.LANCZOS)
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError) as e:
+        raise CoverError("this is not a picture that can be read") from e
+    out = io.BytesIO()
+    small.save(out, "PNG", optimize=True)
+    return out.getvalue()
 
 
 def open_source(source: Path) -> Path | io.BytesIO:

@@ -16,7 +16,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 - **Channels**: `cortege serve` plays playlists as radio channels, as HLS and as MP3 with titles, and
   has a web player that shows what they play now. Needs ffmpeg
 - **Studio**: the pages for running the channels, below `/studio/`. They show what every channel
-  plays, played and is going to play and how many people listen, and hold the media library
+  plays, played and is going to play and how many people listened during the last day, and hold the
+  media library, which counts how often each track was played. Channels can have icons
 - **Playlist editor**: put playlists together beside the media library, with branches that chance
   chooses by weight. A channel goes on with the saved version after the current track
 - **`cortege import`**: makes a playlist from an M3U or text file and puts it on a channel

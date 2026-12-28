@@ -14,8 +14,6 @@ together stay together. The same playlist sounds different on every round.
 
 Planned:
 
-- the number of listeners over time
-- play counts in the media library
 - a login, and a player that can be installed as an app
 - a Docker image
 
@@ -88,7 +86,9 @@ cortege --library /mnt/music serve
 - http://127.0.0.1:8480/ is the web player for your listeners. It shows the channels and
   what they play now, but not what comes next.
 - http://127.0.0.1:8480/studio/ is for you: what every channel plays, played and is going
-  to play, the number of listeners, the media library, and the playlists and channels.
+  to play, how many people listened during the last day, the media library, and the
+  playlists and channels. To give a channel an icon, click the square before its name
+  under Playlists.
 
 Other players can use these addresses, with the name of the channel in lower case. The
 address stays when you rename the channel.
@@ -136,7 +136,8 @@ the file replaces an existing playlist.
 
 The studio shows the library in the browser. You can search for
 artists, albums and tracks, and choose albums by genre, by year of release or by artist.
-The search ignores case and accents and finds the beginnings of words.
+The search ignores case and accents and finds the beginnings of words. The page of an
+album shows how often each track was played, when last and on which channel.
 
 > [!WARNING]
 > There is no login yet. By default the service can only be reached from the same

@@ -42,11 +42,16 @@ export function cover(album, size) {
   return box;
 }
 
-/** A colour of its own for every name. */
+/** The icon of a channel, or its first letter on a colour of its own. */
 export function icon(channel) {
+  const box = el("span", { class: "icon", "aria-hidden": "true" });
+  if (channel.icon) {
+    box.append(el("img", { src: channel.icon, alt: "" }));
+    return box;
+  }
   let hue = 0;
   for (const c of channel.name) hue = (hue * 31 + c.codePointAt(0)) % 360;
-  const box = el("span", { class: "icon", "aria-hidden": "true" }, channel.name.trim().charAt(0).toUpperCase());
+  box.append(channel.name.trim().charAt(0).toUpperCase());
   box.style.background = `hsl(${hue} 45% 38%)`;
   return box;
 }

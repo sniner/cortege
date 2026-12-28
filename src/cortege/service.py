@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 
 from . import catalog, stations
-from .covers import SIZES, CoverError, thumbnail
+from .covers import SIZES, CoverError, icon, thumbnail
 from .playlist import START, Edge, Node, Playlist, PlaylistError
 from .radio import Radio, Station, find_file
 from .scan import Progress, Result, ScanRefused, scan
@@ -46,9 +46,10 @@ AUDIO_TYPES = {
     ".wav": "audio/wav",
 }
 SHOWN_PLAYS = 10  # before and after the current one
+MAX_ICON = 10_000_000  # bytes
 HEARD_PLAYS = 3  # a listener may still hear one that has ended
 
-Sort = Literal["artist", "title", "year", "-year", "-added"]
+Sort = Literal["artist", "title", "year", "-year", "-added", "-plays"]
 
 
 @dataclass(frozen=True)
@@ -119,6 +120,9 @@ class TrackItem(BaseModel):
     bit_depth: int | None
     track_gain: float | None
     missing: bool
+    plays: int
+    played: float | None  # when last, as Unix time
+    played_on: str | None  # name of the channel
 
 
 class AlbumDetail(AlbumItem):
@@ -166,10 +170,21 @@ class ChannelItem(BaseModel):
     id: str
     name: str
     playlist: int
+    icon: str | None  # address
     listeners: int
     now: PlayItem | None
     hls: str  # addresses of the streams
     mp3: str
+
+
+class AudienceItem(BaseModel):
+    time: float  # Unix time
+    listeners: int  # from then on
+
+
+class Audience(BaseModel):
+    end: float
+    changes: list[AudienceItem]  # the first is the number at the start
 
 
 class ChannelDetail(ChannelItem):
@@ -350,7 +365,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.radio = radio
     add_routes(app, settings, scanner)
     add_radio_routes(app, radio)
-    add_editor_routes(app, settings)
+    add_editor_routes(app, settings, radio)
     pages = resources.files(__package__) / "web"
     app.mount("/", StaticFiles(directory=str(pages), html=True))
     return app
@@ -411,7 +426,8 @@ def add_routes(app: FastAPI, settings: Settings, scanner: Scanner) -> None:
     def album(con: Database, album_id: str) -> AlbumDetail:
         if (row := catalog.album(con, album_id)) is None:
             raise HTTPException(404, "no such album")
-        return album_detail(row, catalog.tracks(con, album_id))
+        tracks = catalog.tracks(con, album_id)
+        return album_detail(row, tracks, catalog.plays(con, album_id))
 
     @app.get("/api/tracks")
     def tracks(
@@ -470,6 +486,23 @@ def add_radio_routes(app: FastAPI, radio: Radio) -> None:
         """For those who run the channel: also what comes next."""
         return channel_detail(con, station, SHOWN_PLAYS, SHOWN_PLAYS)
 
+    @app.get("/api/channels/{channel}/audience")
+    def audience(
+        con: Database,
+        station: OnAir,
+        hours: Annotated[int, Query(ge=1, le=24 * 366)] = 24,
+    ) -> Audience:
+        end = clock.time()
+        found = stations.audience(con, station.channel.id, end - hours * 3600, end)
+        changes = [AudienceItem(time=t, listeners=n) for t, n in found]
+        return Audience(end=end, changes=changes)
+
+    @app.get("/api/channels/{channel}/icon/{stamp}")
+    def channel_icon(con: Database, channel: str, stamp: str) -> Response:
+        if (png := stations.icon(con, channel, stamp)) is None:
+            raise HTTPException(404, "no such icon")
+        return Response(png, media_type="image/png", headers={"Cache-Control": FOREVER})
+
     @app.put("/api/channels/{channel}/listeners/{listener}", status_code=204)
     def listens(station: OnAir, listener: ListenerId) -> None:
         station.seen(listener)
@@ -507,7 +540,19 @@ def add_radio_routes(app: FastAPI, radio: Radio) -> None:
         )
 
 
-def add_editor_routes(app: FastAPI, settings: Settings) -> None:
+async def picture(request: Request) -> bytes:
+    data = bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > MAX_ICON:
+            raise HTTPException(413, "the picture is larger than 10 MB")
+    return bytes(data)
+
+
+PictureData = Annotated[bytes, Depends(picture)]
+
+
+def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
     @app.exception_handler(stations.StationError)
     def refused(_: Request, e: stations.StationError) -> JSONResponse:
         codes = {stations.NotFound: 404, stations.Conflict: 409}
@@ -542,6 +587,7 @@ def add_editor_routes(app: FastAPI, settings: Settings) -> None:
             [Edge(e.source, e.target, e.weight) for e in new.edges],
         )
         stations.change_playlist(con, id, new.name, graph, new.changed)
+        radio.update_now()
         return playlist_detail(con, id)
 
     @app.delete("/api/playlists/{id}", status_code=204)
@@ -550,15 +596,28 @@ def add_editor_routes(app: FastAPI, settings: Settings) -> None:
 
     @app.post("/api/channels", status_code=201)
     def add_channel(con: Database, new: ChannelChoice) -> dict[str, str]:
-        return {"id": stations.add_channel(con, new.name, new.playlist)}
+        id = stations.add_channel(con, new.name, new.playlist)
+        radio.update_now()
+        return {"id": id}
 
     @app.put("/api/channels/{channel}", status_code=204)
     def change_channel(con: Database, channel: str, new: ChannelChoice) -> None:
         stations.change_channel(con, channel, new.name, new.playlist)
+        radio.update_now()
+
+    @app.put("/api/channels/{channel}/icon", status_code=204)
+    def set_icon(con: Database, channel: str, data: PictureData) -> None:
+        """The body is the picture, in any usual format."""
+        try:
+            stations.set_icon(con, channel, icon(data))
+        except CoverError as e:
+            raise HTTPException(422, str(e)) from e
+        radio.update_now()
 
     @app.delete("/api/channels/{channel}", status_code=204)
     def delete_channel(con: Database, channel: str) -> None:
         stations.delete_channel(con, channel)
+        radio.update_now()
 
     @app.get("/api/albums/{album}/tracks/{track}/audio")
     def sound(con: Database, album: str, track: str) -> FileResponse:
@@ -616,11 +675,13 @@ def playlist_detail(con: sqlite3.Connection, id: int) -> PlaylistDetail:
 
 def channel_item(con: sqlite3.Connection, station: Station, now: float) -> ChannelItem:
     id = station.channel.id
+    stamp = station.channel.icon
     playing = play_items(con, station.timeline.around(now, 0, 0))
     return ChannelItem(
         id=id,
         name=station.channel.name,
         playlist=station.channel.playlist,
+        icon=f"/api/channels/{id}/icon/{stamp}" if stamp else None,
         listeners=station.listeners(),
         now=playing[0] if playing else None,
         hls=f"/live/{id}/index.m3u8",
@@ -672,7 +733,9 @@ def album_item(row: sqlite3.Row) -> AlbumItem:
     )
 
 
-def album_detail(row: sqlite3.Row, tracks: list[sqlite3.Row]) -> AlbumDetail:
+def album_detail(
+    row: sqlite3.Row, tracks: list[sqlite3.Row], plays: dict[str, sqlite3.Row]
+) -> AlbumDetail:
     return AlbumDetail(
         **album_item(row).model_dump(),
         folder=row["folder"],
@@ -682,14 +745,20 @@ def album_detail(row: sqlite3.Row, tracks: list[sqlite3.Row]) -> AlbumDetail:
         musicbrainz=row["musicbrainz"],
         gone=row["gone"],
         duration=sum(t["duration"] or 0 for t in tracks if not t["missing"]),
-        tracks=[track_item(t) for t in tracks],
+        tracks=[track_item(t, plays.get(t["id"])) for t in tracks],
     )
 
 
-def track_item(row: sqlite3.Row) -> TrackItem:
+def track_item(row: sqlite3.Row, played: sqlite3.Row | None) -> TrackItem:
     lists = ("artist", "composer", "performer", "conductor", "genres")
-    values = {k: row[k] for k in TrackItem.model_fields}
-    return TrackItem.model_validate(values | {k: catalog.names(row[k]) for k in lists})
+    values = {k: row[k] for k in TrackItem.model_fields if k in row.keys()}  # noqa: SIM118
+    values |= {k: catalog.names(row[k]) for k in lists}
+    values |= {
+        "plays": played["count"] if played else 0,
+        "played": played["start"] if played else None,
+        "played_on": played["channel"] if played else None,
+    }
+    return TrackItem.model_validate(values)
 
 
 def found_track(row: sqlite3.Row) -> FoundTrack:

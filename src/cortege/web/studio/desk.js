@@ -659,13 +659,11 @@ $("#air").onchange = async (event) => {
   try {
     if (choice === "+") await send("POST", "/api/channels", { name: list.name, playlist: list.id });
     else if (channel) await send("PUT", `/api/channels/${channel.id}`, { name: channel.name, playlist: list.id });
-    toast(dirty() ? "On air with the version that was saved last." : "On air within a few seconds.");
+    toast(dirty() ? "On air with the version that was saved last." : "On air.");
   } catch (e) {
     toast(`Not changed: ${e.message}.`);
   }
-  // The radio takes over changes every five seconds.
-  clearTimeout(watch.timer);
-  watch.timer = setTimeout(watch, 6000);
+  watch();
 };
 
 // Commands

@@ -66,7 +66,10 @@ class Radio:
         self.stations: dict[str, Station] = {}
         self._missing = missing
         self._folder = Path()
-        self._stop = threading.Event()
+        self._stop = False
+        self._asked = 0  # calls of update_now()
+        self._done = 0  # those answered
+        self._changed = threading.Condition()
         self._thread = threading.Thread(target=self._run, name="radio", daemon=True)
 
     def start(self) -> None:
@@ -82,7 +85,9 @@ class Radio:
         self._thread.start()
 
     def stop(self) -> None:
-        self._stop.set()
+        with self._changed:
+            self._stop = True
+            self._changed.notify_all()
         if self._thread.is_alive():
             self._thread.join(timeout=5)
         for station in self.stations.values():
@@ -91,14 +96,32 @@ class Radio:
 
     def _run(self) -> None:
         with contextlib.closing(catalog.connect(self.database)) as con:
-            while not self._stop.wait(TICK):
+            while True:
+                with self._changed:
+                    self._changed.wait_for(
+                        lambda: self._stop or self._asked > self._done, TICK
+                    )
+                    if self._stop:
+                        break
+                    asked = self._asked
                 try:
                     self.tick(con)
                 except sqlite3.Error as e:
                     log.error("radio: %s", e)
+                with self._changed:
+                    self._done = asked
+                    self._changed.notify_all()
             for station in self.stations.values():
                 with contextlib.suppress(sqlite3.Error):
                     station.timeline.store(con, time.time())
+
+    def update_now(self) -> None:
+        """Take over a change in the database and return when that is done."""
+        with self._changed:
+            self._asked += 1
+            asked = self._asked
+            self._changed.notify_all()
+            self._changed.wait_for(lambda: self._done >= asked, TICK)
 
     def tick(self, con: sqlite3.Connection) -> None:
         """Take over changed channels and playlists, and store what was played."""
@@ -128,8 +151,14 @@ class Radio:
             source = Source(timeline, self.locate, self._missing_file)
             station = Station(timeline, source, self._folder / channel.id)
             self.stations = {**self.stations, channel.id: station}
-        elif channel != station.channel:
+        elif (channel.playlist, channel.changed) != (
+            station.channel.playlist,
+            station.channel.changed,
+        ):
             station.timeline.replace(con, channel, now)
+        else:
+            # Another name or icon does not change what comes next.
+            station.timeline.channel = channel
 
     def _remove(self, id: str) -> None:
         station = self.stations[id]

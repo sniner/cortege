@@ -24,7 +24,7 @@ function draw() {
   document.title = heard ? `${heard.title} · cortege` : "cortege";
   $("#silent").textContent = problem || "There is no channel yet.";
   $("#silent").hidden = !problem && channels.length > 0;
-  const state = JSON.stringify([channels.map((c) => [c.id, c.name]), tracks, on, channel?.id]);
+  const state = JSON.stringify([channels.map((c) => [c.id, c.name, c.icon]), tracks, on, channel?.id]);
   if (state === shown) return;
   shown = state;
   $("#channels").replaceChildren(...channels.map(card));

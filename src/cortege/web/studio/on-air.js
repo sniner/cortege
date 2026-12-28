@@ -4,6 +4,7 @@
 import { active, button } from "../bar.js";
 import * as player from "../player.js";
 import { $, count, cover, duration, el, get, icon, remember, tools } from "./common.js";
+import { audience } from "./audience.js";
 import * as desk from "./desk.js";
 
 const POLL = 5_000;
@@ -16,10 +17,12 @@ export async function show() {
   try {
     const channels = await get("/api/channels");
     const programs = await Promise.all(channels.map((c) => get(`/api/channels/${c.id}/program`)));
+    const charts = new Map();
     const state = JSON.stringify(programs.map(({ time, ...rest }) => [rest, active(rest.id)]));
     if (state !== drawn || !page.childElementCount) {
       drawn = state;
-      page.replaceChildren(...(programs.length ? programs.map(channel)
+      await Promise.all(channels.map(async (c) => charts.set(c.id, await audience(c.id))));
+      page.replaceChildren(...(programs.length ? programs.map((c) => channel(c, charts.get(c.id)))
         : [el("p", {}, "There is no channel yet. Make a playlist and put it on air under Playlists.")]));
     }
   } catch (e) {
@@ -31,7 +34,7 @@ export async function show() {
 
 player.events.addEventListener("change", () => $("#on-air").hidden || show());
 
-function channel(c) {
+function channel(c, chart) {
   const i = c.plays.findLastIndex((p) => p.start <= c.time);
   const edit = el("button", { type: "button" }, "Edit playlist");
   edit.addEventListener("click", () => desk.open(c.playlist));
@@ -42,6 +45,7 @@ function channel(c) {
   ];
   return el("section", { class: "running" },
     el("h2", {}, button(c), icon(c), c.name, el("span", { class: "dim" }, count(c.listeners, "listener")), edit),
+    chart,
     ...lists.filter(([, plays]) => plays.length).map(([name, plays]) =>
       el("div", {}, el("h3", {}, name), el("ol", { class: "tracks" }, ...plays.map((p) => line(p, c.time))))));
 }

@@ -1,5 +1,6 @@
 """Playlists and channels in the database."""
 
+import hashlib
 import json
 import re
 import sqlite3
@@ -34,6 +35,7 @@ class Channel:
     name: str
     playlist: int
     changed: str  # when the playlist was changed last
+    icon: str | None = None  # stamp of the icon
 
 
 def reference(album: str, track: str) -> str:
@@ -172,6 +174,39 @@ def change_channel(con: sqlite3.Connection, id: str, name: str, playlist: int) -
         raise NotFound("there is no such channel")
 
 
+def set_icon(con: sqlite3.Connection, id: str, png: bytes) -> None:
+    stamp = hashlib.sha256(png).hexdigest()[:16]
+    if not con.execute(
+        "UPDATE channel SET icon = ?, icon_stamp = ? WHERE id = ?", [png, stamp, id]
+    ).rowcount:
+        raise NotFound("there is no such channel")
+
+
+def icon(con: sqlite3.Connection, id: str, stamp: str) -> bytes | None:
+    row = con.execute(
+        "SELECT icon FROM channel WHERE id = ? AND icon_stamp = ?", [id, stamp]
+    ).fetchone()
+    return row["icon"] if row else None
+
+
+def audience(
+    con: sqlite3.Connection, id: str, start: float, end: float
+) -> list[tuple[float, int]]:
+    """The number of listeners at start and at every change until end."""
+    before = con.execute(
+        "SELECT listeners FROM audience WHERE channel = ? AND time <= ? "
+        "ORDER BY time DESC LIMIT 1",
+        [id, start],
+    ).fetchone()
+    rows = con.execute(
+        "SELECT time, listeners FROM audience WHERE channel = ? AND time > ? "
+        "AND time <= ? ORDER BY time",
+        [id, start, end],
+    )
+    first = (start, before["listeners"] if before else 0)
+    return [first, *((r["time"], r["listeners"]) for r in rows)]
+
+
 def delete_channel(con: sqlite3.Connection, id: str) -> None:
     if not con.execute("DELETE FROM channel WHERE id = ?", [id]).rowcount:
         raise NotFound("there is no such channel")
@@ -179,9 +214,12 @@ def delete_channel(con: sqlite3.Connection, id: str) -> None:
 
 def channels(con: sqlite3.Connection) -> list[Channel]:
     return [
-        Channel(row["id"], row["name"], row["playlist"], row["changed"])
+        Channel(
+            row["id"], row["name"], row["playlist"], row["changed"], row["icon_stamp"]
+        )
         for row in con.execute(
-            "SELECT c.*, p.changed FROM channel c JOIN playlist p ON p.id = c.playlist "
+            "SELECT c.id, c.name, c.playlist, c.icon_stamp, p.changed "
+            "FROM channel c JOIN playlist p ON p.id = c.playlist "
             "ORDER BY c.position, c.name"
         )
     ]

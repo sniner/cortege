@@ -1,10 +1,14 @@
+import io
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from conftest import Library
+from conftest import Library, picture
 from fastapi.testclient import TestClient
+from PIL import Image
 
+from cortege import stations
 from cortege.service import Settings, create_app
 
 
@@ -90,6 +94,8 @@ def test_channels(client: TestClient) -> None:
     renamed = {"name": "Night", "playlist": playlist}
     assert client.put("/api/channels/late-night", json=renamed).status_code == 204
     assert client.get("/api/playlists").json()[0]["channels"] == ["Night"]
+    # The radio has taken over the change when the request returns.
+    assert client.get("/api/channels").json()[0]["name"] == "Night"
     assert client.delete("/api/channels/late-night").status_code == 204
     assert client.delete("/api/channels/late-night").status_code == 404
 
@@ -101,3 +107,47 @@ def test_sound_of_a_track(library: Library, client: TestClient) -> None:
     assert (response.status_code, response.content) == (206, b"234")
     assert response.headers["content-type"] == "audio/flac"
     assert client.get("/api/albums/a/tracks/9/audio").status_code == 404
+
+
+def test_icon_of_a_channel(client: TestClient) -> None:
+    playlist = client.post("/api/playlists", json={"name": "Evening"}).json()["id"]
+    client.post("/api/channels", json={"name": "Night", "playlist": playlist})
+    assert client.get("/api/channels").json()[0]["icon"] is None
+    address = "/api/channels/night/icon"
+    assert client.put(address, content=picture()).status_code == 204
+    icon = client.get("/api/channels").json()[0]["icon"]
+    with Image.open(io.BytesIO(client.get(icon).content)) as image:
+        assert (image.format, image.size) == ("PNG", (512, 512))
+    assert client.put(address, content=b"text").status_code == 422
+    assert client.put(address, content=bytes(10_000_001)).status_code == 413
+    assert client.put("/api/channels/x/icon", content=picture()).status_code == 404
+    assert client.get("/api/channels").json()[0]["icon"] == icon
+
+
+def test_audience(library: Library, client: TestClient) -> None:
+    playlist = client.post("/api/playlists", json={"name": "Evening"}).json()["id"]
+    client.post("/api/channels", json={"name": "Night", "playlist": playlist})
+    now = time.time()
+    rows = [("night", now - 3 * 3600, 2), ("night", now - 1800, 5), ("day", now - 60, 9)]
+    library.con.executemany("INSERT INTO audience VALUES (?, ?, ?)", rows)
+    found = client.get("/api/channels/night/audience?hours=1").json()["changes"]
+    assert [c["listeners"] for c in found] == [2, 5]
+    assert found[0]["time"] == pytest.approx(now - 3600, abs=5)
+
+
+def test_plays_of_a_track(library: Library, client: TestClient) -> None:
+    library.add("Band/Two", "b")
+    library.scan()
+    playlist = stations.save_playlist(library.con, "P", stations.empty())
+    stations.add_channel(library.con, "Night", playlist)
+    rows = [("night", 100.0, 0), ("gone", 50.0, 0), ("night", 200.0, 1)]
+    library.con.executemany(
+        "INSERT INTO play (channel, node, album, track, start, duration, gain, failed) "
+        "VALUES (?, 'n', 'b', '2', ?, 1, 0, ?)",
+        rows,
+    )
+    first, second = client.get("/api/albums/b").json()["tracks"]
+    assert (first["plays"], first["played"]) == (0, None)
+    assert (second["plays"], second["played"], second["played_on"]) == (2, 100, "Night")
+    albums = client.get("/api/albums?sort=-plays").json()["items"]
+    assert [a["id"] for a in albums] == ["b", "a"]

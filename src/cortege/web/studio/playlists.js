@@ -1,6 +1,6 @@
 // All playlists and channels: make, rename, assign and delete them.
 
-import { $, count, duration, el, get, send, toast } from "./common.js";
+import { $, count, duration, el, get, icon, send, toast } from "./common.js";
 import * as desk from "./desk.js";
 
 export async function show() {
@@ -78,6 +78,20 @@ function playlist(p) {
     }));
 }
 
+/** The icon, a click on it chooses another one. */
+function picture(c) {
+  const button = el("button", { type: "button", class: "picture", title: "Choose an icon", "aria-label": `Choose an icon for ${c.name}` }, icon(c));
+  button.addEventListener("click", () => {
+    const file = el("input", { type: "file", accept: "image/*" });
+    file.addEventListener("change", () => attempt(async () => {
+      const response = await fetch(`/api/channels/${c.id}/icon`, { method: "PUT", body: file.files[0] });
+      if (!response.ok) throw new Error((await response.json()).detail);
+    }));
+    file.click();
+  });
+  return button;
+}
+
 function channel(c, lists) {
   const name = el("input", { value: c.name, "aria-label": "Name of the channel", maxlength: 80 });
   const choice = el("select", { "aria-label": `Playlist of ${c.name}` }, ...lists.map((p) => new Option(p.name, p.id)));
@@ -87,7 +101,7 @@ function channel(c, lists) {
   name.addEventListener("change", change);
   choice.addEventListener("change", change);
   const link = (path, text) => el("a", { href: path }, text);
-  return el("li", {}, name, el("span", { class: "dim" }, "plays"), choice,
+  return el("li", {}, picture(c), name, el("span", { class: "dim" }, "plays"), choice,
     el("span", { class: "dim streams" }, "Streams: ", link(c.hls, "HLS"), " ", link(c.mp3, "MP3")),
     deleting(c.name, () => send("DELETE", `/api/channels/${c.id}`)));
 }

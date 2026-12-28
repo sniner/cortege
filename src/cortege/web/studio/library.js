@@ -190,6 +190,8 @@ function formats(album) {
   return [...new Set(all)].join(", ");
 }
 
+const day = (time) => new Date(time * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
 function rows(album) {
   const discs = new Set(album.tracks.map((t) => t.disc));
   const refs = new Map(tracksOf(album).map((t) => [t.id, remember(t)]));
@@ -211,7 +213,9 @@ function rows(album) {
       t.performer.length ? `With ${t.performer.join(", ")}` : null,
       t.date && !album.date?.startsWith(t.date.slice(0, 4)) ? t.date.slice(0, 4) : null,
     ].filter(Boolean).join(" · ");
-    const lines = [t.artist.join(", "), credits, t.missing ? "The file is missing" : ""].filter(Boolean);
+    const played = t.plays
+      ? `Played ${t.plays === 1 ? "once" : count(t.plays, "time")}, last on ${t.played_on}, ${day(t.played)}` : "";
+    const lines = [t.artist.join(", "), credits, played, t.missing ? "The file is missing" : ""].filter(Boolean);
     const ref = refs.get(t.id);
     out.push(el("tr", { class: t.missing ? "missing" : null, "data-ref": ref },
       el("td", { class: "number" }, String(number)),
