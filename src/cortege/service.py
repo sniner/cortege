@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import logging
+import re
 import sqlite3
 import threading
 import time as clock
@@ -580,8 +581,9 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
     @app.get("/api/playlists")
     def playlists(con: Database) -> list[PlaylistItem]:
         used = stations.channels(con)
-        rows = con.execute("SELECT id FROM playlist ORDER BY name COLLATE NOCASE")
-        return [playlist_item(con, r["id"], used) for r in rows.fetchall()]
+        ids = [r["id"] for r in con.execute("SELECT id FROM playlist").fetchall()]
+        items = [playlist_item(con, id, used) for id in ids]
+        return sorted(items, key=lambda item: natural(item.name))
 
     @app.post("/api/playlists", status_code=201)
     def add_playlist(con: Database, new: NewPlaylist) -> PlaylistDetail:
@@ -642,6 +644,12 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
             media_type=AUDIO_TYPES.get(path.suffix.lower()),
             content_disposition_type="inline",
         )
+
+
+def natural(name: str) -> list[tuple[int, str]]:
+    """A key that sorts Part 2 before Part 10."""
+    parts = re.split(r"([0-9]+)", name.casefold())
+    return [(int(p), "") if i % 2 else (0, p) for i, p in enumerate(parts)]
 
 
 def playlist_item(

@@ -182,3 +182,10 @@ def test_playlist_in_a_playlist(client: TestClient) -> None:
     response = client.delete(f"/api/playlists/{part['id']}")
     assert response.status_code == 409
     assert response.json()["detail"] == "the playlist is part of Outer"
+
+
+def test_playlists_are_sorted_by_number(client: TestClient) -> None:
+    for name in ["part 10", "Part 2", "Alone", "Part"]:
+        client.post("/api/playlists", json={"name": name})
+    names = [p["name"] for p in client.get("/api/playlists").json()]
+    assert names == ["Alone", "Part", "Part 2", "part 10"]
