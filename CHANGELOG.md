@@ -9,7 +9,7 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 - **Login**: the web player and the studio need an account now. After five wrong passwords the next
   attempts have to wait, longer each time
 - **Settings**: the gear in the studio leads to a page where admins add, lock and delete accounts
-- **Open channels**: under "Timeline" on the card of a channel an admin can let everyone listen to it
+- **Open channels**: under "Sharing" on the card of a channel an admin can let everyone listen to it
   without an account
 - **Tokens**: players that cannot sign in, such as VLC, play a channel with a token in the address.
   Everyone manages their own on the page of the account: create, name, show and delete them, and copy

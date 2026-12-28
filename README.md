@@ -170,7 +170,7 @@ settings, where you add, lock and delete accounts, change what they can do and g
 new passwords. Only an admin sees them there. The last admin cannot be locked or
 deleted.
 
-To let everyone listen to a channel, an admin can unfold "Timeline" on its card and turn
+To let everyone listen to a channel, an admin can unfold "Sharing" on its card and turn
 on "Everyone can listen, without an account". Its streams need no token then. The other
 channels stay hidden from people without an account.
 

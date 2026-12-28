@@ -11,7 +11,7 @@ import { facts, unreachable } from "./status.js";
 
 const POLL = 5_000;
 let drawn = "";
-const unfolded = new Set(); // ids of the channels whose program is shown
+const unfolded = new Set(); // which parts of which channels are shown
 const adding = new Set(); // ids of the channels a file is being sent to
 
 export async function show() {
@@ -68,41 +68,53 @@ function card(c, chart) {
   const i = Math.max(c.plays.findLastIndex((p) => p.start <= c.time), 0);
   const now = c.plays[i];
   const waiting = c.plays.slice(i + 1).filter((p) => p.clip);
-  const [fold, program] = folded(c, i);
+  const [showTimeline, program] = timeline(c, i);
+  const [showSharing, access] = sharing(c);
   const node = el("section", { class: "station", "data-playlist": c.playlist },
     el("div", { class: "head" }, picture(c), el("button", { type: "button", class: "name", title: "Show the playlist" }, c.name)),
     now ? current(now, c.time) : el("p", { class: "dim" }, "Nothing to play. The playlist is empty, or its files are missing."),
     ...waiting.map((p) => next(c, p)),
     chart,
-    el("div", { class: "foot" }, fold, now ? insertButton(c) : null, listenButton(c)),
-    program);
+    el("div", { class: "foot" }, el("div", { class: "folds" }, showTimeline, showSharing), now ? insertButton(c) : null, listenButton(c)),
+    program,
+    access);
   node.addEventListener("click", (e) => {
     if (!e.target.closest("button:not(.name), a, .program")) select(c);
   });
   return node;
 }
 
-/** The program and the button that shows it. */
-function folded(c, i) {
-  const list = (plays) => el("ol", { class: "tracks" }, ...plays.map((p) => planned(p, c.time)));
-  const link = (path, text) => el("a", { href: path }, text);
-  const lists = [["Up next", c.plays.slice(i + 1)], ["Played", c.plays.slice(0, i).reverse()]];
-  const program = el("div", { class: "program" },
-    ...lists.filter(([, plays]) => plays.length).flatMap(([name, plays]) => [el("h3", {}, name), list(plays)]),
-    el("p", { class: "dim streams" }, "For other players: ", link(c.hls, "HLS"), " ", link(c.mp3, "MP3"),
-      ...(c.open ? [] : [" with a ", link("/account/#tokens", "token")])),
-    user.role === "admin" ? openSwitch(c) : c.open ? el("p", { class: "dim" }, "Everyone can listen, without an account.") : null);
-  const fold = el("button", { type: "button", class: "fold" }, "Timeline");
+/** A part of the card that can be hidden, and the button that shows it. */
+function folded(c, name, ...content) {
+  const key = `${name} ${c.id}`;
+  const part = el("div", { class: "program" }, ...content);
+  const fold = el("button", { type: "button", class: "fold" }, name);
   const draw = () => {
-    program.hidden = !unfolded.has(c.id);
-    fold.setAttribute("aria-expanded", String(!program.hidden));
+    part.hidden = !unfolded.has(key);
+    fold.setAttribute("aria-expanded", String(!part.hidden));
   };
   fold.addEventListener("click", () => {
-    if (!unfolded.delete(c.id)) unfolded.add(c.id);
+    if (!unfolded.delete(key)) unfolded.add(key);
     draw();
   });
   draw();
-  return [fold, program];
+  return [fold, part];
+}
+
+function timeline(c, i) {
+  const list = (plays) => el("ol", { class: "tracks" }, ...plays.map((p) => planned(p, c.time)));
+  const lists = [["Up next", c.plays.slice(i + 1)], ["Played", c.plays.slice(0, i).reverse()]];
+  return folded(c, "Timeline",
+    ...lists.filter(([, plays]) => plays.length).flatMap(([name, plays]) => [el("h3", {}, name), list(plays)]));
+}
+
+/** How others can listen. */
+function sharing(c) {
+  const link = (path, text) => el("a", { href: path }, text);
+  return folded(c, "Sharing",
+    el("p", { class: "dim streams" }, "For other players: ", link(c.hls, "HLS"), " ", link(c.mp3, "MP3"),
+      ...(c.open ? [] : [" with a ", link("/account/#tokens", "token")])),
+    user.role === "admin" ? openSwitch(c) : c.open ? el("p", { class: "dim" }, "Everyone can listen, without an account.") : null);
 }
 
 /** Whether people without an account can listen. */
