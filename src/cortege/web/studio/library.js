@@ -1,7 +1,7 @@
 // The media library: a list of albums with search and filters, and a page per album.
 // What is shown is in the address after the "#", so links and the back button work.
 
-import { $, count, cover, duration, el, get } from "./common.js";
+import { $, count, cover, duration, el, get, remember, tools, tracksOf } from "./common.js";
 
 const PAGE = 100;
 const form = $("#filter");
@@ -74,7 +74,7 @@ function range(years) {
 }
 
 function item(album) {
-  return el("a", { class: "item", href: `#/album/${album.id}` },
+  return el("a", { class: "item", href: `#/album/${album.id}`, "data-album": album.id },
     cover(album, 320),
     el("span", { class: "title", title: album.title }, album.title),
     el("span", { class: "sub", title: album.artist.join(", ") }, album.artist.join(", ")),
@@ -82,11 +82,12 @@ function item(album) {
 }
 
 function track(t) {
-  return el("li", {}, el("a", { href: `#/album/${t.album.id}` },
+  const ref = remember(t);
+  return el("li", { "data-ref": ref }, el("a", { href: `#/album/${t.album.id}` },
     cover(t.album, 96),
     el("span", { class: "text" }, t.title,
       el("span", { class: "sub" }, `${t.artist.join(", ")} · ${t.album.title}`)),
-    el("span", { class: "time" }, duration(t.duration))));
+    el("span", { class: "time" }, duration(t.duration))), tools(ref));
 }
 
 function describe(total, values) {
@@ -154,7 +155,7 @@ export async function showAlbum(id) {
   if (location.hash !== place) return;
   document.title = `${album.title} · cortege`;
   page.append(
-    el("div", { class: "top" }, cover(album, 800), facts(album)),
+    el("div", { class: "top" }, el("div", { "data-album": album.id }, cover(album, 800)), facts(album)),
     el("table", {}, el("tbody", {}, ...rows(album))));
 }
 
@@ -176,7 +177,8 @@ function facts(album) {
       : null,
     el("p", { class: "facts" }, [count(present, "track"), duration(album.duration || null), formats(album)].filter(Boolean).join(" · ")),
     album.gone ? el("p", { class: "facts" }, "This album is no longer in the library.") : null,
-    el("p", { class: "facts folder" }, album.folder));
+    el("p", { class: "facts folder" }, album.folder),
+    present ? el("button", { type: "button", class: "whole", "data-add-album": album.id }, "Add all to the playlist") : null);
 }
 
 function formats(album) {
@@ -190,6 +192,7 @@ function formats(album) {
 
 function rows(album) {
   const discs = new Set(album.tracks.map((t) => t.disc));
+  const refs = new Map(tracksOf(album).map((t) => [t.id, remember(t)]));
   const out = [];
   let disc = null;
   let number = 0;
@@ -197,7 +200,7 @@ function rows(album) {
     if (discs.size > 1 && t.disc !== disc) {
       disc = t.disc;
       number = 0;
-      out.push(el("tr", {}, el("th", { colspan: 3 }, disc ? `Disc ${disc}` : "Other tracks")));
+      out.push(el("tr", {}, el("th", { colspan: 4 }, disc ? `Disc ${disc}` : "Other tracks")));
     }
     number += 1;
     const artist = t.artist.length ? t.artist : album.artist;
@@ -209,10 +212,12 @@ function rows(album) {
       t.date && !album.date?.startsWith(t.date.slice(0, 4)) ? t.date.slice(0, 4) : null,
     ].filter(Boolean).join(" · ");
     const lines = [t.artist.join(", "), credits, t.missing ? "The file is missing" : ""].filter(Boolean);
-    out.push(el("tr", { class: t.missing ? "missing" : null },
+    const ref = refs.get(t.id);
+    out.push(el("tr", { class: t.missing ? "missing" : null, "data-ref": ref },
       el("td", { class: "number" }, String(number)),
       el("td", {}, t.title, ...lines.map((c) => el("span", { class: "sub" }, c))),
-      el("td", { class: "time" }, duration(t.duration))));
+      el("td", { class: "time" }, duration(t.duration)),
+      el("td", { class: "buttons" }, ref ? tools(ref) : null)));
   }
   return out;
 }

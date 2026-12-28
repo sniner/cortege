@@ -1,8 +1,7 @@
 # <img src="src/cortege/web/icon.svg" alt="" width="40" height="40"> cortege
 
 > [!NOTE]
-> Work in progress. Channels play, but there is no editor for playlists with branches and
-> no login yet.
+> Work in progress. Channels play and playlists can be edited, but there is no login yet.
 
 A radio station for your own music library. Each channel plays one or more
 playlists in a loop, around the clock, and you listen in the browser, on the
@@ -15,9 +14,7 @@ together stay together. The same playlist sounds different on every round.
 
 Planned:
 
-- a graphical playlist editor
-- a dashboard with the current and the next track of every channel and the number
-  of listeners over time
+- the number of listeners over time
 - play counts in the media library
 - a login, and a player that can be installed as an app
 - a Docker image
@@ -81,22 +78,20 @@ warnings), 2 that the command did not start.
 
 ## Channels
 
-A channel plays a playlist over and over, whether anybody listens or not. For now a
-playlist is made from an M3U file, or a text file with one path per line, absolute or
-relative to the library:
+A channel plays a playlist over and over, whether anybody listens or not. `cortege serve`
+runs the channels and has two web pages. It needs [ffmpeg](https://ffmpeg.org/).
 
 ```
-cortege --library /mnt/music import evening.m3u --channel Evening
 cortege --library /mnt/music serve
 ```
 
-This needs [ffmpeg](https://ffmpeg.org/). `import` reads the paths from the database, so
-the library has to be read first, by `cortege serve` or `cortege scan`. With `--replace` it
-changes an existing playlist; a running service goes on with it after the current track.
+- http://127.0.0.1:8480/ is the web player for your listeners. It shows the channels and
+  what they play now, but not what comes next.
+- http://127.0.0.1:8480/studio/ is for you: what every channel plays, played and is going
+  to play, the number of listeners, the media library, and the playlists and channels.
 
-Open http://127.0.0.1:8480/ to listen. The page shows what the channels play, what comes
-next and what came before, and the player goes on while you browse the library. Other
-players can use these addresses, with the name of the channel in lower case:
+Other players can use these addresses, with the name of the channel in lower case. The
+address stays when you rename the channel.
 
 - `/live/evening/index.m3u8`: HLS with AAC, 256 kbit/s
 - `/live/evening.mp3`: MP3, 192 kbit/s, with titles for players such as VLC
@@ -109,16 +104,44 @@ Sound is only encoded while somebody listens. The short files for HLS are writte
 folder for temporary files (`TMPDIR`), about 2 MB per channel; on a server it should be in
 memory, because they are written all the time.
 
+## Playlists
+
+Create a playlist in the studio under Playlists. It opens beside the library and stays
+there while you search and browse. Drag tracks or whole albums into it, or use their +
+button. The ▶ button plays a track on its own; a channel you are listening to is silent
+in the meantime.
+
+Every track has its cover on a line. Between two tracks there is a symbol for a new
+branch: drop a track on it, or click it and choose one. The circle at the beginning of a
+branch shows how often it is chosen. Click the circle to change its factor, a number up
+to 1: a branch with the factor 0.5 is chosen half as often as one with 1. To let a branch
+end later or earlier, drag the symbol where it joins to another track. "Try a round"
+shows one of the possible rounds.
+
+Changes are kept in the browser until you save them. A channel that plays the playlist
+goes on with the saved version after the current track. "Put on air" gives the playlist
+to a channel or creates a new one.
+
+You can also make a playlist from an M3U file, or a text file with one path per line,
+absolute or relative to the library:
+
+```
+cortege --library /mnt/music import evening.m3u --channel Evening
+```
+
+The library has to be read first, by `cortege serve` or `cortege scan`. With `--replace`
+the file replaces an existing playlist.
+
 ## The media library
 
-`cortege serve` shows the library in the browser. You can search for
+The studio shows the library in the browser. You can search for
 artists, albums and tracks, and choose albums by genre, by year of release or by artist.
 The search ignores case and accents and finds the beginnings of words.
 
 > [!WARNING]
 > There is no login yet. By default the service can only be reached from the same
-> computer. With another `--host`, everyone who can reach the port can browse the
-> library and listen.
+> computer. With another `--host`, everyone who can reach the port can listen, browse
+> the library and change or delete playlists and channels.
 
 The library is read when the service starts, once a day and when you press "Read library
 again". Files in it are never changed. The first time takes a few minutes, because length,

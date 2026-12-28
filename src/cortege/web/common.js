@@ -41,3 +41,12 @@ export function cover(album, size) {
   box.append(image);
   return box;
 }
+
+/** A colour of its own for every name. */
+export function icon(channel) {
+  let hue = 0;
+  for (const c of channel.name) hue = (hue * 31 + c.codePointAt(0)) % 360;
+  const box = el("span", { class: "icon", "aria-hidden": "true" }, channel.name.trim().charAt(0).toUpperCase());
+  box.style.background = `hsl(${hue} 45% 38%)`;
+  return box;
+}

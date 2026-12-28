@@ -268,9 +268,16 @@ def run_import(args: argparse.Namespace) -> int:
                     con, name, stations.in_order(tracks), replace=args.replace
                 )
                 if args.channel:
-                    stations.add_channel(con, args.channel, playlist)
-        except stations.StationError as e:
+                    known = {c.id: c for c in stations.channels(con)}
+                    if channel := known.get(stations.slug(args.channel)):
+                        stations.change_channel(con, channel.id, channel.name, playlist)
+                    else:
+                        stations.add_channel(con, args.channel, playlist)
+        except stations.Conflict as e:
             log.error("%s; choose another --name, or use --replace", e)
+            return 2
+        except stations.StationError as e:
+            log.error("%s", e)
             return 2
         except PlaylistError as e:
             log.error("%s: %s", args.file, e)

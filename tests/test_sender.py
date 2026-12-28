@@ -137,3 +137,10 @@ def test_icy_title() -> None:
     assert len(block) == block[0] * 16 + 1
     assert block[1:].rstrip(b"\0") == b"StreamTitle='Band - It's';"
     assert b"';" not in icy_title("a';b")[1:].rstrip(b"\0")[:-2]
+
+
+def test_only_the_program_tells_what_comes_next(client: TestClient) -> None:
+    heard = client.get("/api/channels/test").json()
+    assert heard["plays"] and all(p["start"] <= heard["time"] for p in heard["plays"])
+    program = client.get("/api/channels/test/program").json()
+    assert any(p["start"] > program["time"] for p in program["plays"])

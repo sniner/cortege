@@ -6,49 +6,16 @@
 <title>cortege</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
-<script type="module" src="app.js"></script>
+<script type="module" src="radio.js"></script>
 </head>
 <body>
 <header>
-  <a class="brand" href="#/"><img src="icon.svg" alt="" width="32" height="32">cortege</a>
-  <nav><a href="#/">Radio</a><a href="#/library">Library</a></nav>
-  <form id="filter" role="search" hidden>
-    <input type="search" name="q" placeholder="Artist, album or track" aria-label="Search"
-      autocomplete="off" spellcheck="false">
-    <select name="genre" aria-label="Genre"></select>
-    <select name="years" aria-label="Year of release"></select>
-    <select name="sort" aria-label="Order">
-      <option value="artist">By artist</option>
-      <option value="title">By title</option>
-      <option value="year">Oldest first</option>
-      <option value="-year">Newest first</option>
-      <option value="-added">Recently added</option>
-    </select>
-  </form>
+  <a class="brand" href="./"><img src="icon.svg" alt="" width="32" height="32">cortege</a>
 </header>
 <main>
-  <section id="radio" hidden>
-    <p id="silent" hidden></p>
-    <div id="channels"></div>
-    <div id="program"></div>
-  </section>
-  <section id="list" hidden>
-    <p id="result" role="status"></p>
-    <div id="albums"></div>
-    <div id="more"></div>
-    <section id="found" hidden>
-      <h2></h2>
-      <ol></ol>
-    </section>
-  </section>
-  <article id="album" hidden></article>
+  <p id="silent" hidden></p>
+  <div id="channels"></div>
 </main>
-<footer hidden>
-  <span id="totals"></span>
-  <span id="scan" role="status"></span>
-  <button id="rescan" type="button">Read library again</button>
-  <details id="problems" hidden><summary></summary><ul></ul></details>
-</footer>
 <section id="player" aria-label="Player" hidden>
   <span id="playing-cover"></span>
   <div class="text">

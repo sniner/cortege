@@ -1,0 +1,103 @@
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from conftest import Library
+from fastapi.testclient import TestClient
+
+from cortege.service import Settings, create_app
+
+
+@pytest.fixture
+def client(library: Library, tmp_path: Path) -> Iterator[TestClient]:
+    library.add("Band/One", "a", ["A1", "A2"])
+    library.scan()
+    settings = Settings(library.root, library.data, tmp_path / "cache", None, False)
+    with TestClient(create_app(settings)) as client:
+        yield client
+
+
+def branched(changed: str, **values: object) -> dict[str, object]:
+    """Either track, the first three times as often."""
+    return {
+        "name": "Evening",
+        "changed": changed,
+        "nodes": [{"id": "x", "track": "a/1"}, {"id": "y", "track": "a/2"}],
+        "edges": [
+            {"source": "start", "target": "x", "weight": 1},
+            {"source": "start", "target": "y", "weight": 0.5},
+            {"source": "x", "target": "end"},
+            {"source": "y", "target": "end"},
+        ],
+    } | values
+
+
+def test_playlist_from_empty_to_deleted(client: TestClient) -> None:
+    new = client.post("/api/playlists", json={"name": " Evening "}).json()
+    assert (new["name"], new["nodes"]) == ("Evening", [])
+    assert client.post("/api/playlists", json={"name": "Evening"}).status_code == 409
+    assert client.post("/api/playlists", json={"name": "  "}).status_code == 422
+
+    address = f"/api/playlists/{new['id']}"
+    saved = client.put(address, json=branched(new["changed"])).json()
+    assert saved["tracks"]["a/2"]["title"] == "A2"
+    assert not saved["tracks"]["a/2"]["missing"]
+    assert client.get(address).json() == saved
+    [item] = client.get("/api/playlists").json()
+    assert (item["tracks"], item["duration"]) == (2, pytest.approx(100))
+
+    assert client.delete(address).status_code == 204
+    assert client.get(address).status_code == 404
+
+
+def test_older_version_does_not_replace_a_newer_one(client: TestClient) -> None:
+    new = client.post("/api/playlists", json={"name": "Evening"}).json()
+    address = f"/api/playlists/{new['id']}"
+    client.put(address, json=branched(new["changed"]))
+    response = client.put(address, json=branched(new["changed"], name="Mine"))
+    assert response.status_code == 409
+    assert "elsewhere" in response.json()["detail"]
+
+
+def test_circle_is_refused(client: TestClient) -> None:
+    new = client.post("/api/playlists", json={"name": "Evening"}).json()
+    edges = [
+        {"source": "start", "target": "x"},
+        {"source": "x", "target": "y"},
+        {"source": "y", "target": "x"},
+        {"source": "y", "target": "end"},
+    ]
+    body = branched(new["changed"], edges=edges)
+    response = client.put(f"/api/playlists/{new['id']}", json=body)
+    assert response.status_code == 422
+    assert "circle" in response.json()["detail"]
+
+
+def test_channels(client: TestClient) -> None:
+    playlist = client.post("/api/playlists", json={"name": "Evening"}).json()["id"]
+    choice = {"name": "Late Night", "playlist": playlist}
+    assert client.post("/api/channels", json=choice).json() == {"id": "late-night"}
+    assert client.post("/api/channels", json=choice).status_code == 409
+    missing = {"name": "Other", "playlist": 99}
+    assert client.post("/api/channels", json=missing).status_code == 404
+    assert client.put("/api/channels/late-night", json=missing).status_code == 404
+
+    response = client.delete(f"/api/playlists/{playlist}")
+    assert (response.status_code, response.json()["detail"]) == (
+        409,
+        "the playlist is played on Late Night",
+    )
+    renamed = {"name": "Night", "playlist": playlist}
+    assert client.put("/api/channels/late-night", json=renamed).status_code == 204
+    assert client.get("/api/playlists").json()[0]["channels"] == ["Night"]
+    assert client.delete("/api/channels/late-night").status_code == 204
+    assert client.delete("/api/channels/late-night").status_code == 404
+
+
+def test_sound_of_a_track(library: Library, client: TestClient) -> None:
+    (library.root / "Band/One/01 A1.flac").write_bytes(b"0123456789")
+    address = "/api/albums/a/tracks/1/audio"
+    response = client.get(address, headers={"Range": "bytes=2-4"})
+    assert (response.status_code, response.content) == (206, b"234")
+    assert response.headers["content-type"] == "audio/flac"
+    assert client.get("/api/albums/a/tracks/9/audio").status_code == 404

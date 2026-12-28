@@ -25,7 +25,8 @@ def filled(library: Library) -> Library:
 def on_air(library: Library, *tracks: str, now: float = NOW) -> Timeline:
     playlist = stations.in_order(tracks)
     id = stations.save_playlist(library.con, "p", playlist, replace=True)
-    stations.add_channel(library.con, "C", id)
+    if not stations.channels(library.con):
+        stations.add_channel(library.con, "C", id)
     return tune(library.con, now)
 
 
@@ -144,6 +145,8 @@ def test_paths(filled: Library, tmp_path: Path) -> None:
 def test_channel_id(filled: Library) -> None:
     id = stations.save_playlist(filled.con, "p", stations.in_order(["a/1"]))
     assert stations.add_channel(filled.con, "Früh & spät", id) == "fruh-spat"
+    with pytest.raises(stations.Conflict, match="address"):
+        stations.add_channel(filled.con, "Fruh Spat", id)
     with pytest.raises(stations.StationError, match="no letter"):
         stations.add_channel(filled.con, "!!", id)
     with pytest.raises(stations.StationError, match="already"):

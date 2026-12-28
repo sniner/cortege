@@ -15,13 +15,14 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParameter
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StringConstraints
 
 from . import catalog, stations
 from .covers import SIZES, CoverError, thumbnail
-from .radio import Radio, Station
+from .playlist import START, Edge, Node, Playlist, PlaylistError
+from .radio import Radio, Station, find_file
 from .scan import Progress, Result, ScanRefused, scan
 from .sender import ICY_EVERY
 from .timeline import Play
@@ -35,7 +36,17 @@ POLICY = (
     "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; "
     "frame-ancestors 'none'"
 )
+# Browsers do not play every type that Python would name.
+AUDIO_TYPES = {
+    ".flac": "audio/flac",
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+    ".ogg": "audio/ogg",
+    ".opus": "audio/ogg",
+    ".wav": "audio/wav",
+}
 SHOWN_PLAYS = 10  # before and after the current one
+HEARD_PLAYS = 3  # a listener may still hear one that has ended
 
 Sort = Literal["artist", "title", "year", "-year", "-added"]
 
@@ -106,6 +117,7 @@ class TrackItem(BaseModel):
     format: str | None
     sample_rate: int | None
     bit_depth: int | None
+    track_gain: float | None
     missing: bool
 
 
@@ -125,6 +137,7 @@ class FoundTrack(BaseModel):
     title: str
     artist: list[str]
     duration: float | None
+    track_gain: float | None  # dB
     album: AlbumItem
 
 
@@ -144,6 +157,7 @@ class Choices(BaseModel):
 
 
 class PlayItem(FoundTrack):
+    node: str  # of the playlist
     start: float  # Unix time
     failed: bool
 
@@ -151,6 +165,7 @@ class PlayItem(FoundTrack):
 class ChannelItem(BaseModel):
     id: str
     name: str
+    playlist: int
     listeners: int
     now: PlayItem | None
     hls: str  # addresses of the streams
@@ -159,7 +174,60 @@ class ChannelItem(BaseModel):
 
 class ChannelDetail(ChannelItem):
     time: float  # of the server, as Unix time
-    plays: list[PlayItem]  # some before the current one, and those that follow
+    plays: list[PlayItem]
+
+
+Name = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)
+]
+
+
+class NodeItem(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    track: str = Field(max_length=200)  # album id, slash, track id
+
+
+class EdgeItem(BaseModel):
+    source: str
+    target: str
+    weight: float = 1.0
+
+
+class PlaylistItem(BaseModel):
+    id: int
+    name: str
+    tracks: int
+    duration: float  # of one round, on average
+    channels: list[str]  # names of the channels that play it
+
+
+class PlaylistTrack(FoundTrack):
+    missing: bool
+
+
+class PlaylistDetail(BaseModel):
+    id: int
+    name: str
+    changed: str  # names this version when it is saved again
+    nodes: list[NodeItem]
+    edges: list[EdgeItem]
+    tracks: dict[str, PlaylistTrack]  # by album id, slash, track id
+
+
+class NewPlaylist(BaseModel):
+    name: Name
+
+
+class ChangedPlaylist(BaseModel):
+    name: Name
+    changed: str  # of the version this one was made from
+    nodes: list[NodeItem]
+    edges: list[EdgeItem]
+
+
+class ChannelChoice(BaseModel):
+    name: Name
+    playlist: int
 
 
 class Scanner:
@@ -282,6 +350,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.radio = radio
     add_routes(app, settings, scanner)
     add_radio_routes(app, radio)
+    add_editor_routes(app, settings)
     pages = resources.files(__package__) / "web"
     app.mount("/", StaticFiles(directory=str(pages), html=True))
     return app
@@ -393,13 +462,13 @@ def add_radio_routes(app: FastAPI, radio: Radio) -> None:
 
     @app.get("/api/channels/{channel}")
     def channel(con: Database, station: OnAir) -> ChannelDetail:
-        now = clock.time()
-        plays = station.timeline.around(now, SHOWN_PLAYS, SHOWN_PLAYS)
-        return ChannelDetail(
-            **channel_item(con, station, now).model_dump(),
-            time=now,
-            plays=play_items(con, plays),
-        )
+        """For listeners: the current track and the ones that may still be heard."""
+        return channel_detail(con, station, HEARD_PLAYS, 0)
+
+    @app.get("/api/channels/{channel}/program")
+    def program(con: Database, station: OnAir) -> ChannelDetail:
+        """For those who run the channel: also what comes next."""
+        return channel_detail(con, station, SHOWN_PLAYS, SHOWN_PLAYS)
 
     @app.put("/api/channels/{channel}/listeners/{listener}", status_code=204)
     def listens(station: OnAir, listener: ListenerId) -> None:
@@ -438,16 +507,135 @@ def add_radio_routes(app: FastAPI, radio: Radio) -> None:
         )
 
 
+def add_editor_routes(app: FastAPI, settings: Settings) -> None:
+    @app.exception_handler(stations.StationError)
+    def refused(_: Request, e: stations.StationError) -> JSONResponse:
+        codes = {stations.NotFound: 404, stations.Conflict: 409}
+        return JSONResponse({"detail": str(e)}, codes.get(type(e), 422))
+
+    @app.exception_handler(PlaylistError)
+    def unplayable(_: Request, e: PlaylistError) -> JSONResponse:
+        return JSONResponse({"detail": str(e)}, 422)
+
+    @app.get("/api/playlists")
+    def playlists(con: Database) -> list[PlaylistItem]:
+        used = stations.channels(con)
+        rows = con.execute("SELECT * FROM playlist ORDER BY name COLLATE NOCASE")
+        return [
+            playlist_item(con, r, [c.name for c in used if c.playlist == r["id"]])
+            for r in rows.fetchall()
+        ]
+
+    @app.post("/api/playlists", status_code=201)
+    def add_playlist(con: Database, new: NewPlaylist) -> PlaylistDetail:
+        id = stations.save_playlist(con, new.name, stations.empty())
+        return playlist_detail(con, id)
+
+    @app.get("/api/playlists/{id}")
+    def playlist(con: Database, id: int) -> PlaylistDetail:
+        return playlist_detail(con, id)
+
+    @app.put("/api/playlists/{id}")
+    def change_playlist(con: Database, id: int, new: ChangedPlaylist) -> PlaylistDetail:
+        graph = Playlist(
+            [Node(n.id, n.track) for n in new.nodes],
+            [Edge(e.source, e.target, e.weight) for e in new.edges],
+        )
+        stations.change_playlist(con, id, new.name, graph, new.changed)
+        return playlist_detail(con, id)
+
+    @app.delete("/api/playlists/{id}", status_code=204)
+    def delete_playlist(con: Database, id: int) -> None:
+        stations.delete_playlist(con, id)
+
+    @app.post("/api/channels", status_code=201)
+    def add_channel(con: Database, new: ChannelChoice) -> dict[str, str]:
+        return {"id": stations.add_channel(con, new.name, new.playlist)}
+
+    @app.put("/api/channels/{channel}", status_code=204)
+    def change_channel(con: Database, channel: str, new: ChannelChoice) -> None:
+        stations.change_channel(con, channel, new.name, new.playlist)
+
+    @app.delete("/api/channels/{channel}", status_code=204)
+    def delete_channel(con: Database, channel: str) -> None:
+        stations.delete_channel(con, channel)
+
+    @app.get("/api/albums/{album}/tracks/{track}/audio")
+    def sound(con: Database, album: str, track: str) -> FileResponse:
+        """The audio file as it is, to listen to a track on its own."""
+        path = find_file(con, settings.library, album, track)
+        if path is None:
+            raise HTTPException(404, "the file is not there")
+        return FileResponse(
+            path,
+            media_type=AUDIO_TYPES.get(path.suffix.lower()),
+            content_disposition_type="inline",
+        )
+
+
+def playlist_item(
+    con: sqlite3.Connection, row: sqlite3.Row, channels: list[str]
+) -> PlaylistItem:
+    graph = stations.from_json(row["graph"])
+    chances = graph.probabilities()
+    tracks = stations.track_rows(con, [n.track for n in graph.nodes.values()])
+    known = [(id, tracks.get(n.track)) for id, n in graph.nodes.items()]
+    return PlaylistItem(
+        id=row["id"],
+        name=row["name"],
+        tracks=len(graph.nodes),
+        duration=sum(chances[id] * (t["duration"] or 0) for id, t in known if t),
+        channels=channels,
+    )
+
+
+def playlist_detail(con: sqlite3.Connection, id: int) -> PlaylistDetail:
+    row = con.execute("SELECT * FROM playlist WHERE id = ?", [id]).fetchone()
+    if row is None:
+        raise stations.NotFound("there is no such playlist")
+    graph = stations.from_json(row["graph"])
+    tracks = stations.track_rows(con, [n.track for n in graph.nodes.values()])
+    return PlaylistDetail(
+        id=id,
+        name=row["name"],
+        changed=row["changed"],
+        nodes=[NodeItem(id=n.id, track=n.track) for n in graph.nodes.values()],
+        edges=[
+            EdgeItem(source=e.source, target=e.target, weight=e.weight)
+            for source in (START, *graph.nodes)
+            for e in graph.after(source)
+        ],
+        tracks={
+            ref: PlaylistTrack(
+                **found_track(t).model_dump(), missing=bool(t["missing"] or t["gone"])
+            )
+            for ref, t in tracks.items()
+        },
+    )
+
+
 def channel_item(con: sqlite3.Connection, station: Station, now: float) -> ChannelItem:
     id = station.channel.id
     playing = play_items(con, station.timeline.around(now, 0, 0))
     return ChannelItem(
         id=id,
         name=station.channel.name,
+        playlist=station.channel.playlist,
         listeners=station.listeners(),
         now=playing[0] if playing else None,
         hls=f"/live/{id}/index.m3u8",
         mp3=f"/live/{id}.mp3",
+    )
+
+
+def channel_detail(
+    con: sqlite3.Connection, station: Station, before: int, after: int
+) -> ChannelDetail:
+    now = clock.time()
+    return ChannelDetail(
+        **channel_item(con, station, now).model_dump(),
+        time=now,
+        plays=play_items(con, station.timeline.around(now, before, after)),
     )
 
 
@@ -457,6 +645,7 @@ def play_items(con: sqlite3.Connection, plays: list[Play]) -> list[PlayItem]:
         PlayItem(
             **found_track(rows[p.track]).model_dump(exclude={"duration"}),
             duration=p.duration,
+            node=p.node,
             start=p.start,
             failed=p.failed,
         )
@@ -516,5 +705,6 @@ def found_track(row: sqlite3.Row) -> FoundTrack:
         title=row["title"],
         artist=catalog.names(row["artist"]) or album.artist,
         duration=row["duration"],
+        track_gain=row["track_gain"],
         album=album,
     )

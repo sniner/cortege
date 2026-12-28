@@ -11,6 +11,7 @@ const listener = [...crypto.getRandomValues(new Uint8Array(16))]
 let hls = null;
 let library = null; // the loading of hls.js
 let reporting = null;
+let silent = false;
 
 export const state = { channel: null, on: false, problem: "" };
 export const events = new EventTarget();
@@ -26,7 +27,7 @@ export function heard() {
 
 function load() {
   library ??= new Promise((resolve, reject) => {
-    const script = el("script", { src: "vendor/hls.js" });
+    const script = el("script", { src: new URL("vendor/hls.js", import.meta.url) });
     script.onload = () => resolve(window.Hls);
     script.onerror = () => {
       library = null;
@@ -134,19 +135,34 @@ audio.addEventListener("playing", () => {
   changed();
 });
 // Paused from outside, for example because headphones were removed.
-audio.addEventListener("pause", () => state.on && !audio.ended && audio.readyState > 2 && pause());
+audio.addEventListener("pause", () => state.on && !silent && !audio.ended && audio.readyState > 2 && pause());
 audio.addEventListener("error", () => state.on && !hls && audio.getAttribute("src") && again());
 addEventListener("pagehide", () => state.on && leave());
 
 const volume = $("#volume");
-audio.volume = Number(localStorage.getItem("volume") ?? 1);
-volume.value = audio.volume;
-volume.addEventListener("input", () => {
-  audio.volume = volume.value;
-  localStorage.setItem("volume", volume.value);
-});
+volume.value = localStorage.getItem("volume") ?? 1;
 // On an iPhone only the buttons of the device change the volume.
-const before = audio.volume;
 audio.volume = 0.5;
-volume.hidden = audio.volume !== 0.5;
-audio.volume = before;
+const fixed = audio.volume !== 0.5;
+volume.hidden = fixed;
+volume.addEventListener("input", () => {
+  localStorage.setItem("volume", volume.value);
+  level();
+});
+
+export const loudness = () => Number(volume.value);
+
+function level() {
+  if (fixed) audio.muted = silent;
+  else audio.volume = silent ? 0 : loudness();
+  events.dispatchEvent(new Event("volume"));
+}
+level();
+
+/** Let the channel go on without sound while something else is played. */
+export function silence(on) {
+  silent = on;
+  level();
+  // Some phones stop the channel when something else plays.
+  if (!on && state.on && audio.paused) play(state.channel);
+}

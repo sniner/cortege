@@ -14,5 +14,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   only be reached from the same computer
 - **`cortege scan`**: reads the library into the database without the web service
 - **Channels**: `cortege serve` plays playlists as radio channels, as HLS and as MP3 with titles, and
-  has a page with a player that shows the current, next and previous tracks. Needs ffmpeg
+  has a web player that shows what they play now. Needs ffmpeg
+- **Studio**: the pages for running the channels, below `/studio/`. They show what every channel
+  plays, played and is going to play and how many people listen, and hold the media library
+- **Playlist editor**: put playlists together beside the media library, with branches that chance
+  chooses by weight. A channel goes on with the saved version after the current track
 - **`cortege import`**: makes a playlist from an M3U or text file and puts it on a channel

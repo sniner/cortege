@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from . import catalog
 from .describe import nfc
 from .playlist import END, START, Edge, Node, Playlist
 
@@ -17,6 +18,14 @@ SLUG_RE = re.compile(r"[^a-z0-9]+")
 
 class StationError(Exception):
     """A playlist or channel cannot be stored; the message says why."""
+
+
+class NotFound(StationError):
+    """There is no such playlist or channel."""
+
+
+class Conflict(StationError):
+    """The change does not go together with what is stored."""
 
 
 @dataclass(frozen=True)
@@ -63,6 +72,11 @@ def in_order(tracks: Iterable[str]) -> Playlist:
     return Playlist(nodes, [Edge(a, b) for a, b in pairs])
 
 
+def empty() -> Playlist:
+    """A playlist to be filled. A channel with it has nothing to play."""
+    return Playlist([], [Edge(START, END)])
+
+
 def save_playlist(
     con: sqlite3.Connection, name: str, playlist: Playlist, *, replace: bool = False
 ) -> int:
@@ -76,7 +90,7 @@ def save_playlist(
         assert cursor.lastrowid is not None
         return cursor.lastrowid
     if not replace:
-        raise StationError(f"there is a playlist {name!r} already")
+        raise Conflict(f"there is a playlist {name!r} already")
     con.execute(
         "UPDATE playlist SET graph = ?, changed = ? WHERE id = ?",
         [to_json(playlist), now, known["id"]],
@@ -87,8 +101,38 @@ def save_playlist(
 def load_playlist(con: sqlite3.Connection, id: int) -> Playlist:
     row = con.execute("SELECT graph FROM playlist WHERE id = ?", [id]).fetchone()
     if row is None:
-        raise StationError(f"there is no playlist {id}")
+        raise NotFound(f"there is no playlist {id}")
     return from_json(row["graph"])
+
+
+def change_playlist(
+    con: sqlite3.Connection, id: int, name: str, playlist: Playlist, base: str
+) -> str:
+    """Store a new version and return when it was changed. base is the same of the
+    version it was made from; if that is not the current one, Conflict is raised."""
+    now = datetime.now(UTC).isoformat()
+    with catalog.transaction(con):
+        row = con.execute("SELECT changed FROM playlist WHERE id = ?", [id]).fetchone()
+        if row is None:
+            raise NotFound("the playlist has been deleted")
+        if row["changed"] != base:
+            raise Conflict("the playlist has been changed elsewhere in the meantime")
+        try:
+            con.execute(
+                "UPDATE playlist SET name = ?, graph = ?, changed = ? WHERE id = ?",
+                [name, to_json(playlist), now, id],
+            )
+        except sqlite3.IntegrityError:
+            raise Conflict(f"there is a playlist {name!r} already") from None
+    return now
+
+
+def delete_playlist(con: sqlite3.Connection, id: int) -> None:
+    used = [c.name for c in channels(con) if c.playlist == id]
+    if used:
+        raise Conflict(f"the playlist is played on {', '.join(used)}")
+    if not con.execute("DELETE FROM playlist WHERE id = ?", [id]).rowcount:
+        raise NotFound("there is no such playlist")
 
 
 def slug(name: str) -> str:
@@ -98,16 +142,39 @@ def slug(name: str) -> str:
 
 
 def add_channel(con: sqlite3.Connection, name: str, playlist: int) -> str:
-    """Return the id. A channel of that name gets the playlist."""
+    """Return the id, which is made from the name and part of the addresses."""
     if not (id := slug(name)):
         raise StationError(f"{name!r} has no letter or digit for the address")
-    con.execute(
-        "INSERT INTO channel (id, name, position, playlist) "
-        "VALUES (?, ?, (SELECT count(*) FROM channel), ?) "
-        "ON CONFLICT (id) DO UPDATE SET playlist = excluded.playlist",
-        [id, name, playlist],
-    )
+    try:
+        con.execute(
+            "INSERT INTO channel (id, name, position, playlist) VALUES "
+            "(?, ?, (SELECT coalesce(max(position), 0) + 1 FROM channel), ?)",
+            [id, name, playlist],
+        )
+    except sqlite3.IntegrityError:
+        if any(c.id == id for c in channels(con)):
+            raise Conflict(
+                f"there is a channel with the address {id!r} already"
+            ) from None
+        raise NotFound("there is no such playlist") from None
     return id
+
+
+def change_channel(con: sqlite3.Connection, id: str, name: str, playlist: int) -> None:
+    """The id stays, or the addresses people have stored would no longer work."""
+    try:
+        cursor = con.execute(
+            "UPDATE channel SET name = ?, playlist = ? WHERE id = ?", [name, playlist, id]
+        )
+    except sqlite3.IntegrityError:
+        raise NotFound("there is no such playlist") from None
+    if not cursor.rowcount:
+        raise NotFound("there is no such channel")
+
+
+def delete_channel(con: sqlite3.Connection, id: str) -> None:
+    if not con.execute("DELETE FROM channel WHERE id = ?", [id]).rowcount:
+        raise NotFound("there is no such channel")
 
 
 def channels(con: sqlite3.Connection) -> list[Channel]:

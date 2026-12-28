@@ -73,6 +73,7 @@ def test_scan_on_request(library: Library, client: TestClient) -> None:
 
 def test_pages(client: TestClient) -> None:
     assert "<title>cortege</title>" in client.get("/").text
+    assert "<title>cortege studio</title>" in client.get("/studio").text
     assert client.get("/icon.svg").headers["content-type"].startswith("image/svg+xml")
 
 

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cortege studio</title>
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="studio.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="#/"><img src="../icon.svg" alt="" width="32" height="32">cortege studio</a>
+  <nav><a href="#/">On air</a><a href="#/library">Library</a><a href="#/playlists">Playlists</a><a href="../" target="_blank">Web player ↗</a></nav>
+  <form id="filter" role="search" hidden>
+    <input type="search" name="q" placeholder="Artist, album or track" aria-label="Search"
+      autocomplete="off" spellcheck="false">
+    <select name="genre" aria-label="Genre"></select>
+    <select name="years" aria-label="Year of release"></select>
+    <select name="sort" aria-label="Order">
+      <option value="artist">By artist</option>
+      <option value="title">By title</option>
+      <option value="year">Oldest first</option>
+      <option value="-year">Newest first</option>
+      <option value="-added">Recently added</option>
+    </select>
+  </form>
+  <button id="desk-toggle" type="button" hidden></button>
+</header>
+<div id="work">
+<main>
+  <section id="on-air" hidden></section>
+  <section id="list" hidden>
+    <p id="result" role="status"></p>
+    <div id="albums"></div>
+    <div id="more"></div>
+    <section id="found" hidden>
+      <h2></h2>
+      <ol></ol>
+    </section>
+  </section>
+  <article id="album" hidden></article>
+  <section id="playlists" hidden></section>
+</main>
+<aside id="desk" aria-label="Playlist" hidden>
+  <div class="bar">
+    <input id="desk-name" aria-label="Name of the playlist" maxlength="80" autocomplete="off">
+    <button id="save" type="button" class="main" title="⌘S">Save</button>
+    <button id="desk-close" type="button" aria-label="Close the playlist" title="Close">×</button>
+  </div>
+  <div class="bar">
+    <button id="undo" type="button" title="⌘Z">Undo</button>
+    <button id="redo" type="button" title="⇧⌘Z">Redo</button>
+    <button id="roll" type="button" title="Let chance choose one round">Try a round</button>
+    <button id="unroll" type="button" hidden>Show all</button>
+    <select id="air" aria-label="Channel"></select>
+  </div>
+  <p id="stats" class="dim"></p>
+  <p id="conflict" hidden>This playlist has been changed elsewhere in the meantime.
+    <button id="keep" type="button">Save mine over it</button>
+    <button id="discard" type="button">Drop mine</button></p>
+  <div id="graph"><div id="canvas"><svg id="lines"></svg><div id="rows"></div>
+    <div id="factor" hidden>
+      <div id="target"></div>
+      <label>Factor <input id="slider" type="range" min="0.05" max="1" step="0.05"></label>
+      <input id="exact" type="number" min="0.01" max="1" step="0.05" aria-label="Factor as a number">
+      <span id="percent"></span>
+      <button id="cut" type="button">Remove branch</button>
+    </div>
+  </div></div>
+  <details>
+    <summary>How it works</summary>
+    <ul>
+      <li>Drag tracks or whole albums here. The upper half of a track means before it, the
+        lower half after it. The + button adds after the selected track, or at the end.</li>
+      <li>The branch symbol between two tracks: drop a track on it to begin a branch. Or
+        click it and choose a track with +, or the track of the playlist it leads to.</li>
+      <li>The symbol where a branch joins: drag it to the track where the branch is to end.</li>
+      <li>The right third of a track: a branch as an alternative to it.</li>
+      <li>The circle of a branch: drop a track on it to put it at the beginning of the
+        branch. Drop the track where the branches meet, and it belongs to this one only.</li>
+      <li>The circle shows how often a branch is chosen. Click it to set the factor or to
+        remove the branch.</li>
+      <li>Click a track and press Delete to remove it.</li>
+    </ul>
+  </details>
+</aside>
+</div>
+<footer hidden>
+  <span id="totals"></span>
+  <span id="scan" role="status"></span>
+  <button id="rescan" type="button">Read library again</button>
+  <details id="problems" hidden><summary></summary><ul></ul></details>
+</footer>
+<section id="player" aria-label="Player" hidden>
+  <span id="playing-cover"></span>
+  <div class="text">
+    <span id="playing-title"></span>
+    <span id="playing-artist" class="sub"></span>
+    <span id="playing-state" class="sub" role="status"></span>
+  </div>
+  <input id="seek" type="range" min="0" step="1" aria-label="Position in the track" hidden>
+  <input id="volume" type="range" min="0" max="1" step="0.02" aria-label="Volume">
+  <button id="toggle" type="button"></button>
+</section>
+<audio id="audio"></audio>
+<audio id="preview"></audio>
+<div id="ghost" hidden></div>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

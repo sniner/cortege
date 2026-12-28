@@ -155,22 +155,27 @@ class Radio:
 
     def locate(self, play: Play) -> Path | None:
         """The file as the catalog knows it now, or None if it is not there."""
-        album, track = split(play.track)
         with contextlib.closing(catalog.connect(self.database)) as con:
-            row = con.execute(
-                "SELECT a.folder, t.file FROM track t JOIN album a ON a.id = t.album "
-                "WHERE t.album = ? AND t.id = ?",
-                [album, track],
-            ).fetchone()
-        if row is None:
-            return None
-        path = self.library / row["folder"] / row["file"]
-        if not path.is_file():
-            # album.toml and the disk may use different Unicode forms.
-            with contextlib.suppress(OSError):
-                same = (p for p in path.parent.iterdir() if nfc(p.name) == nfc(path.name))
-                path = next(same, path)
-        # The name comes from album.toml and must not lead out of the library.
-        if path.is_file() and path.resolve().is_relative_to(self.library):
-            return path
+            return find_file(con, self.library, *split(play.track))
+
+
+def find_file(
+    con: sqlite3.Connection, library: Path, album: str, track: str
+) -> Path | None:
+    row = con.execute(
+        "SELECT a.folder, t.file FROM track t JOIN album a ON a.id = t.album "
+        "WHERE t.album = ? AND t.id = ?",
+        [album, track],
+    ).fetchone()
+    if row is None:
         return None
+    path = library / row["folder"] / row["file"]
+    if not path.is_file():
+        # album.toml and the disk may use different Unicode forms.
+        with contextlib.suppress(OSError):
+            same = (p for p in path.parent.iterdir() if nfc(p.name) == nfc(path.name))
+            path = next(same, path)
+    # The name comes from album.toml and must not lead out of the library.
+    if path.is_file() and path.resolve().is_relative_to(library.resolve()):
+        return path
+    return None
