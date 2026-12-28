@@ -268,7 +268,7 @@ def run_import(args: argparse.Namespace) -> int:
                     con, name, stations.in_order(tracks), replace=args.replace
                 )
                 if args.channel:
-                    known = {c.id: c for c in stations.channels(con)}
+                    known = {c.id: c for c in stations.channels(con, all=True)}
                     if channel := known.get(stations.slug(args.channel)):
                         stations.change_channel(con, channel.id, channel.name, playlist)
                     else:

@@ -165,7 +165,9 @@ def change_playlist(
     version it was made from; if that is not the current one, Conflict is raised."""
     now = datetime.now(UTC).isoformat()
     with catalog.transaction(con):
-        row = con.execute("SELECT changed FROM playlist WHERE id = ?", [id]).fetchone()
+        row = con.execute(
+            "SELECT name, changed FROM playlist WHERE id = ?", [id]
+        ).fetchone()
         if row is None:
             raise NotFound("the playlist has been deleted")
         if row["changed"] != base:
@@ -177,18 +179,46 @@ def change_playlist(
             )
         except sqlite3.IntegrityError:
             raise Conflict(f"there is a playlist {name!r} already") from None
+        con.execute(
+            "UPDATE channel SET name = ? WHERE playlist = ? AND name = ?",
+            [name, id, row["name"]],
+        )
         _store_parts(con, id, playlist)
     return now
 
 
 def delete_playlist(con: sqlite3.Connection, id: int) -> None:
-    used = [c.name for c in channels(con) if c.playlist == id]
-    if used:
-        raise Conflict(f"the playlist is played on {', '.join(used)}")
+    if any(c.playlist == id for c in channels(con)):
+        raise Conflict("the playlist is on air, switch that off first")
     if used := users(con, id):
         raise Conflict(f"the playlist is part of {', '.join(used)}")
-    if not con.execute("DELETE FROM playlist WHERE id = ?", [id]).rowcount:
-        raise NotFound("there is no such playlist")
+    with catalog.transaction(con):
+        con.execute("DELETE FROM channel WHERE playlist = ?", [id])
+        if not con.execute("DELETE FROM playlist WHERE id = ?", [id]).rowcount:
+            raise NotFound("there is no such playlist")
+
+
+def put_on_air(con: sqlite3.Connection, playlist: int) -> None:
+    """Start the channel of the playlist; it is created the first time."""
+    with catalog.transaction(con):
+        row = con.execute("SELECT name FROM playlist WHERE id = ?", [playlist]).fetchone()
+        if row is None:
+            raise NotFound("there is no such playlist")
+        if con.execute(
+            "UPDATE channel SET on_air = 1 WHERE playlist = ?", [playlist]
+        ).rowcount:
+            return
+        taken = {r["id"] for r in con.execute("SELECT id FROM channel")}
+        address = first = slug(row["name"]) or f"playlist-{playlist}"
+        number = 1
+        while address in taken:
+            number += 1
+            address = f"{first}-{number}"
+        _insert_channel(con, address, row["name"], playlist)
+
+
+def take_off_air(con: sqlite3.Connection, playlist: int) -> None:
+    con.execute("UPDATE channel SET on_air = 0 WHERE playlist = ?", [playlist])
 
 
 def slug(name: str) -> str:
@@ -202,13 +232,9 @@ def add_channel(con: sqlite3.Connection, name: str, playlist: int) -> str:
     if not (id := slug(name)):
         raise StationError(f"{name!r} has no letter or digit for the address")
     try:
-        con.execute(
-            "INSERT INTO channel (id, name, position, playlist) VALUES "
-            "(?, ?, (SELECT coalesce(max(position), 0) + 1 FROM channel), ?)",
-            [id, name, playlist],
-        )
+        _insert_channel(con, id, name, playlist)
     except sqlite3.IntegrityError:
-        if any(c.id == id for c in channels(con)):
+        if any(c.id == id for c in channels(con, all=True)):
             raise Conflict(
                 f"there is a channel with the address {id!r} already"
             ) from None
@@ -216,11 +242,21 @@ def add_channel(con: sqlite3.Connection, name: str, playlist: int) -> str:
     return id
 
 
+def _insert_channel(con: sqlite3.Connection, id: str, name: str, playlist: int) -> None:
+    con.execute(
+        "INSERT INTO channel (id, name, position, playlist) VALUES "
+        "(?, ?, (SELECT coalesce(max(position), 0) + 1 FROM channel), ?)",
+        [id, name, playlist],
+    )
+
+
 def change_channel(con: sqlite3.Connection, id: str, name: str, playlist: int) -> None:
-    """The id stays, or the addresses people have stored would no longer work."""
+    """Also puts it on air. The id stays, or the addresses people have stored would no
+    longer work."""
     try:
         cursor = con.execute(
-            "UPDATE channel SET name = ?, playlist = ? WHERE id = ?", [name, playlist, id]
+            "UPDATE channel SET name = ?, playlist = ?, on_air = 1 WHERE id = ?",
+            [name, playlist, id],
         )
     except sqlite3.IntegrityError:
         raise NotFound("there is no such playlist") from None
@@ -261,15 +297,13 @@ def audience(
     return [first, *((r["time"], r["listeners"]) for r in rows)]
 
 
-def delete_channel(con: sqlite3.Connection, id: str) -> None:
-    if not con.execute("DELETE FROM channel WHERE id = ?", [id]).rowcount:
-        raise NotFound("there is no such channel")
-
-
-def channels(con: sqlite3.Connection) -> list[Channel]:
+def channels(con: sqlite3.Connection, *, all: bool = False) -> list[Channel]:
+    """The channels that are on air, or all of them."""
     found = []
     for row in con.execute(
-        "SELECT id, name, playlist, icon_stamp FROM channel ORDER BY position, name"
+        "SELECT id, name, playlist, icon_stamp FROM channel WHERE on_air OR ? "
+        "ORDER BY position, name",
+        [all],
     ).fetchall():
         contained = parts(con, row["playlist"])
         # The text of the times sorts like the times.

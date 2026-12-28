@@ -227,7 +227,7 @@ class PlaylistItem(BaseModel):
     longest: float
     covers: list[str]  # addresses of up to four
     parts: list[int]  # itself and all playlists in it
-    channels: list[str]  # names of the channels that play it
+    on_air: bool  # by itself, not as a part of another one
 
 
 class PlaylistTrack(FoundTrack):
@@ -256,9 +256,8 @@ class ChangedPlaylist(BaseModel):
     edges: list[EdgeItem]
 
 
-class ChannelChoice(BaseModel):
-    name: Name
-    playlist: int
+class Switch(BaseModel):
+    on: bool
 
 
 class Scanner:
@@ -608,15 +607,12 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
     def delete_playlist(con: Database, id: int) -> None:
         stations.delete_playlist(con, id)
 
-    @app.post("/api/channels", status_code=201)
-    def add_channel(con: Database, new: ChannelChoice) -> dict[str, str]:
-        id = stations.add_channel(con, new.name, new.playlist)
-        radio.update_now()
-        return {"id": id}
-
-    @app.put("/api/channels/{channel}", status_code=204)
-    def change_channel(con: Database, channel: str, new: ChannelChoice) -> None:
-        stations.change_channel(con, channel, new.name, new.playlist)
+    @app.put("/api/playlists/{id}/on-air", status_code=204)
+    def set_on_air(con: Database, id: int, new: Switch) -> None:
+        if new.on:
+            stations.put_on_air(con, id)
+        else:
+            stations.take_off_air(con, id)
         radio.update_now()
 
     @app.put("/api/channels/{channel}/icon", status_code=204)
@@ -626,11 +622,6 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
             stations.set_icon(con, channel, icon(data))
         except CoverError as e:
             raise HTTPException(422, str(e)) from e
-        radio.update_now()
-
-    @app.delete("/api/channels/{channel}", status_code=204)
-    def delete_channel(con: Database, channel: str) -> None:
-        stations.delete_channel(con, channel)
         radio.update_now()
 
     @app.get("/api/albums/{album}/tracks/{track}/audio")
@@ -675,7 +666,7 @@ def playlist_item(
         longest=length.longest,
         covers=list(pictures)[:4],
         parts=sorted(nested.playlists),
-        channels=[c.name for c in channels if id in c.parts],
+        on_air=any(c.playlist == id for c in channels),
     )
 
 

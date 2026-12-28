@@ -78,27 +78,40 @@ def test_circle_is_refused(client: TestClient) -> None:
     assert "circle" in response.json()["detail"]
 
 
-def test_channels(client: TestClient) -> None:
-    playlist = client.post("/api/playlists", json={"name": "Evening"}).json()["id"]
-    choice = {"name": "Late Night", "playlist": playlist}
-    assert client.post("/api/channels", json=choice).json() == {"id": "late-night"}
-    assert client.post("/api/channels", json=choice).status_code == 409
-    missing = {"name": "Other", "playlist": 99}
-    assert client.post("/api/channels", json=missing).status_code == 404
-    assert client.put("/api/channels/late-night", json=missing).status_code == 404
-
-    response = client.delete(f"/api/playlists/{playlist}")
-    assert (response.status_code, response.json()["detail"]) == (
-        409,
-        "the playlist is played on Late Night",
-    )
-    renamed = {"name": "Night", "playlist": playlist}
-    assert client.put("/api/channels/late-night", json=renamed).status_code == 204
-    assert client.get("/api/playlists").json()[0]["channels"] == ["Night"]
+def test_on_air(client: TestClient) -> None:
+    playlist = client.post("/api/playlists", json={"name": "Late Night"}).json()
+    address = f"/api/playlists/{playlist['id']}"
+    assert not client.get("/api/playlists").json()[0]["on_air"]
+    assert client.put(f"{address}/on-air", json={"on": True}).status_code == 204
     # The radio has taken over the change when the request returns.
+    [channel] = client.get("/api/channels").json()
+    assert (channel["id"], channel["name"]) == ("late-night", "Late Night")
+    assert client.get("/api/playlists").json()[0]["on_air"]
+    client.put("/api/channels/late-night/icon", content=picture())
+
+    response = client.delete(address)
+    assert response.status_code == 409
+    assert response.json()["detail"] == "the playlist is on air, switch that off first"
+    client.put(address, json=branched(playlist["changed"], name="Night"))
     assert client.get("/api/channels").json()[0]["name"] == "Night"
-    assert client.delete("/api/channels/late-night").status_code == 204
-    assert client.delete("/api/channels/late-night").status_code == 404
+
+    client.put(f"{address}/on-air", json={"on": False})
+    assert client.get("/api/channels").json() == []
+    # The address and the icon are the same the next time.
+    client.put(f"{address}/on-air", json={"on": True})
+    [channel] = client.get("/api/channels").json()
+    assert channel["id"] == "late-night" and channel["icon"]
+    client.put(f"{address}/on-air", json={"on": False})
+    assert client.delete(address).status_code == 204
+    assert client.put(f"{address}/on-air", json={"on": True}).status_code == 404
+
+
+def test_addresses_of_channels_differ(client: TestClient) -> None:
+    for name in ["Früh", "Fruh", "!!"]:
+        id = client.post("/api/playlists", json={"name": name}).json()["id"]
+        client.put(f"/api/playlists/{id}/on-air", json={"on": True})
+    channels = [c["id"] for c in client.get("/api/channels").json()]
+    assert channels == ["fruh", "fruh-2", f"playlist-{id}"]
 
 
 def test_sound_of_a_track(library: Library, client: TestClient) -> None:
@@ -111,8 +124,8 @@ def test_sound_of_a_track(library: Library, client: TestClient) -> None:
 
 
 def test_icon_of_a_channel(client: TestClient) -> None:
-    playlist = client.post("/api/playlists", json={"name": "Evening"}).json()["id"]
-    client.post("/api/channels", json={"name": "Night", "playlist": playlist})
+    playlist = client.post("/api/playlists", json={"name": "Night"}).json()["id"]
+    client.put(f"/api/playlists/{playlist}/on-air", json={"on": True})
     assert client.get("/api/channels").json()[0]["icon"] is None
     address = "/api/channels/night/icon"
     assert client.put(address, content=picture()).status_code == 204
@@ -126,8 +139,8 @@ def test_icon_of_a_channel(client: TestClient) -> None:
 
 
 def test_audience(library: Library, client: TestClient) -> None:
-    playlist = client.post("/api/playlists", json={"name": "Evening"}).json()["id"]
-    client.post("/api/channels", json={"name": "Night", "playlist": playlist})
+    playlist = client.post("/api/playlists", json={"name": "Night"}).json()["id"]
+    client.put(f"/api/playlists/{playlist}/on-air", json={"on": True})
     now = time.time()
     rows = [("night", now - 3 * 3600, 2), ("night", now - 1800, 5), ("day", now - 60, 9)]
     library.con.executemany("INSERT INTO audience VALUES (?, ?, ?)", rows)
@@ -175,7 +188,7 @@ def test_playlist_in_a_playlist(client: TestClient) -> None:
     assert save(saved, {}).status_code == 422
     assert save(saved, {"playlist": 99}).status_code == 404
 
-    client.post("/api/channels", json={"name": "C", "playlist": outer["id"]})
+    client.put(f"/api/playlists/{outer['id']}/on-air", json={"on": True})
     [channel] = client.get("/api/channels").json()
     assert channel["parts"] == [part["id"], outer["id"]]
     assert [p["node"] for p in channel["now"]["places"]][0] == "n"

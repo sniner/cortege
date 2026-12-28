@@ -114,12 +114,15 @@ class Desk extends EventTarget {
     }
   }
 
+  /** Return whether it was saved. */
   async save(store = (draft) => draft.save()) {
     const { draft } = this;
-    if (!draft) return;
+    if (!draft) return false;
+    let saved = false;
     $("#save").disabled = true;
     try {
       await store(draft);
+      saved = true;
       $("#conflict").hidden = true;
       toast(this.#onAir.node ? "Saved. The channel goes on with it after the current track." : "Saved.");
       this.dispatchEvent(new Event("saved"));
@@ -127,9 +130,10 @@ class Desk extends EventTarget {
       if (e.status === 409 && e.message.includes("elsewhere")) $("#conflict").hidden = false;
       else toast(`Not saved: ${e.message}.`);
     }
-    if (this.draft !== draft) return;
+    if (this.draft !== draft) return saved;
     $("#desk-name").value = draft.name;
     this.draw();
+    return saved;
   }
 
   // Changing

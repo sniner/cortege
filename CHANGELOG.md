@@ -20,6 +20,7 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   media library, which counts how often each track was played. Channels can have icons
 - **Playlist editor**: put playlists together beside the media library, with branches that chance
   chooses by weight. A channel goes on with the saved version after the current track
+- **On air**: every playlist has a switch that makes it a channel of its own
 - **Playlists in playlists**: a playlist can be part of another one, so a long one can be split into
   parts that are edited on their own
 - **`cortege import`**: makes a playlist from an M3U or text file and puts it on a channel

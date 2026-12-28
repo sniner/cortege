@@ -130,8 +130,11 @@ CREATE TABLE part (                -- which playlists are in which, taken from g
 CREATE INDEX part_by_contained ON part (contains);
 """
 
+# A channel that is off keeps its address and its icon for the next time.
+ON_AIR_SCHEMA = "ALTER TABLE channel ADD COLUMN on_air INTEGER NOT NULL DEFAULT 1;"
+
 # Entry n brings a database from version n to n + 1.
-MIGRATIONS = (SCHEMA, RADIO_SCHEMA, ICON_SCHEMA, NESTED_SCHEMA)
+MIGRATIONS = (SCHEMA, RADIO_SCHEMA, ICON_SCHEMA, NESTED_SCHEMA, ON_AIR_SCHEMA)
 VERSION = len(MIGRATIONS)
 
 SORTS = {

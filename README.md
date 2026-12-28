@@ -87,11 +87,13 @@ cortege --library /mnt/music serve
   what they play now, but not what comes next.
 - http://127.0.0.1:8480/studio/ is for you: what every channel plays, played and is going
   to play, how many people listened during the last day, the media library, and the
-  playlists and channels. To give a channel an icon, click the square before its name
-  under Playlists.
+  playlists. To give a channel an icon, click the square before its name under On air.
 
-Other players can use these addresses, with the name of the channel in lower case. The
-address stays when you rename the channel.
+Every playlist has a switch "On air". When it is on, the playlist is a channel of its own
+that your listeners can choose. Any number of playlists can be on air at the same time.
+
+Other players can use these addresses, with the name of the playlist in lower case. The
+address stays when you rename the playlist or switch it off and on again.
 
 - `/live/evening/index.m3u8`: HLS with AAC, 256 kbit/s
 - `/live/evening.mp3`: MP3, 192 kbit/s, with titles for players such as VLC
@@ -126,8 +128,7 @@ back is above its name. The same playlist can be part of several others, and a c
 it applies to all of them.
 
 Changes are kept in the browser until you save them. A channel that plays the playlist
-goes on with the saved version after the current track. "Put on air" gives the playlist
-to a channel or creates a new one.
+goes on with the saved version after the current track.
 
 You can also make a playlist from an M3U file, or a text file with one path per line,
 absolute or relative to the library:
