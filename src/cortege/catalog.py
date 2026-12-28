@@ -218,6 +218,10 @@ def statements(script: str) -> Iterator[str]:
 
 @contextmanager
 def transaction(con: sqlite3.Connection) -> Iterator[None]:
+    """Store all changes or none. Within another transaction it is a part of that one."""
+    if con.in_transaction:
+        yield
+        return
     con.execute("BEGIN IMMEDIATE")
     try:
         yield

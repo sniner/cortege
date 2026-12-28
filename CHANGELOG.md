@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
+## [Unreleased]
+
+### Fixed
+
+- **`cortege import`**: works again; it always stopped with "cannot start a transaction within a
+  transaction"
+
 ## [0.1.0] - 2026-12-28
 
 ### Added
