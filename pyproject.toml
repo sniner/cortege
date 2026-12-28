@@ -11,7 +11,8 @@ dependencies = [
     "fastapi>=0.169.1",
     "mutagen>=1.48.1",
     "pillow>=13.0.0",
-    "threnody",
+    # Not on PyPI, so the package has to name the place or it could not be installed.
+    "threnody @ git+https://github.com/sniner/threnody@a3786ec64d4068fcfb46b88f6232976b05e5ea67",
     "tomlkit>=0.15",
     "uvicorn>=0.58.0",
 ]
@@ -22,9 +23,6 @@ cortege = "cortege.cli:main"
 [build-system]
 requires = ["uv_build>=0.13.1,<0.15.0"]
 build-backend = "uv_build"
-
-[tool.uv.sources]
-threnody = { git = "https://github.com/sniner/threnody" }
 
 [dependency-groups]
 dev = [

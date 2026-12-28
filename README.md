@@ -17,6 +17,15 @@ Planned:
 - a login, and a player that can be installed as an app
 - a Docker image
 
+## Installing
+
+cortege needs Python 3.12 or later, [ffmpeg](https://ffmpeg.org/) and git. With
+[uv](https://docs.astral.sh/uv/):
+
+```
+uv tool install git+https://github.com/sniner/cortege@v0.1.0
+```
+
 ## Describing the library
 
 cortege takes titles, artists, dates and covers from a file named `album.toml` in every

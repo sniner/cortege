@@ -2,13 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
-## [Unreleased]
+## [0.1.0] - 2026-12-28
 
 ### Added
 
 - **`cortege describe`**: writes an `album.toml` for every album of the music library, with the
   titles, names, dates and genres from the tags of the audio files. How the library has to be laid
-  out is described in [docs/library.md](docs/library.md)
+  out is described in [docs/library.md](https://github.com/sniner/cortege/blob/v0.1.0/docs/library.md)
 - **`cortege serve`**: shows the music library in the browser, with covers, a search for artists,
   albums and tracks, and a choice by genre and year. There is no login yet, so by default it can
   only be reached from the same computer
