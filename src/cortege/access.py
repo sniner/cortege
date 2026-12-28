@@ -27,11 +27,12 @@ class Access(Enum):
     CHANNEL = auto()  # every account, and everyone if the channel is open
     STREAM = auto()  # the same, and every token
     ACCOUNT = auto()
-    EDITOR = auto()
+    EDITOR = auto()  # accounts that can use the studio, admins included
+    ADMIN = auto()
 
 
 def allow[F: Callable[..., object]](access: Access) -> Callable[[F], F]:
-    """Mark the function of a route. Without a mark the route is for editors only."""
+    """Mark the function of a route. Without a mark the route is for editors."""
 
     def mark(function: F) -> F:
         setattr(function, "access", access)  # noqa: B010
@@ -61,6 +62,8 @@ class Gate:
                 raise HTTPException(401, "not signed in")
         elif access is Access.EDITOR and not session.account.edits:
             raise HTTPException(403, "this account may only listen")
+        elif access is Access.ADMIN and not session.account.manages:
+            raise HTTPException(403, "only an admin may do this")
 
     def _session(self, request: Request) -> Session | None:
         if (secret := request.cookies.get(COOKIE)) is None:

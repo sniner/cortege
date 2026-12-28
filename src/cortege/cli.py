@@ -134,7 +134,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         epilog=(
             "The environment variables CORTEGE_ADMIN_NAME and CORTEGE_ADMIN_PASSWORD, or "
             "CORTEGE_ADMIN_PASSWORD_FILE for a file with the password, name an account "
-            "that can edit. It is added at the start if there is none of that name."
+            "with the role admin. It is added at the start if there is none of that name."
         ),
     )
     add_data(p)
@@ -199,8 +199,8 @@ def add_user_commands(parser: argparse.ArgumentParser) -> None:
         "--role",
         choices=list(accounts.Role),
         default=accounts.Role.LISTEN,
-        help="'listen' for the web player only, 'edit' also for the studio and the "
-        "accounts (default: %(default)s)",
+        help="'listen' for the web player only, 'edit' also for the studio, 'admin' also "
+        "for managing accounts (default: %(default)s)",
     )
     command("list", "list the accounts")
     command(
@@ -396,14 +396,13 @@ def add_user(con: sqlite3.Connection, args: argparse.Namespace) -> str:
             "to give it a new password"
         )
     added = accounts.add(con, args.name, ask_password(), accounts.Role(args.role))
-    can = "can listen and edit" if added.edits else "can listen"
-    return f"account {added.name} added in {args.data}, it {can}"
+    return f"account {added.name} added in {args.data}, its role is {added.role}"
 
 
 def list_users(con: sqlite3.Connection, _: argparse.Namespace) -> str:
     found = accounts.accounts(con)
     if not found:
-        return "no accounts yet; add one with `cortege user add NAME --role edit`"
+        return "no accounts yet; add one with `cortege user add NAME --role admin`"
     width = max(len(a.name) for a in found)
     return "\n".join(
         f"{a.name:{width}}  {a.role:6}  {'locked' if a.locked else '':6}  {last_used(a)}"
@@ -470,8 +469,8 @@ def add_admin(con: sqlite3.Connection) -> None:
     try:
         accounts.find(con, name)
     except accounts.NotFound:
-        added = accounts.add(con, name, password, accounts.Role.EDIT)
-        log.info("account %s added, it can listen and edit", added.name)
+        added = accounts.add(con, name, password, accounts.Role.ADMIN)
+        log.info("account %s added, its role is %s", added.name, added.role)
 
 
 def run_serve(args: argparse.Namespace) -> int:
@@ -495,7 +494,7 @@ def run_serve(args: argparse.Namespace) -> int:
         if not accounts.any_accounts(con):
             log.warning(
                 "there is no account yet, so nobody can sign in; add one with "
-                "`cortege user add NAME --role edit --data %s`",
+                "`cortege user add NAME --role admin --data %s`",
                 shlex.quote(str(args.data.resolve())),
             )
     log.info("http://%s:%s/", args.host, args.port)

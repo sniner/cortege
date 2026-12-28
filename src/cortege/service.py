@@ -728,6 +728,7 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
         radio.update_now()
 
     @app.put("/api/channels/{channel}/open", status_code=204)
+    @allow(Access.ADMIN)
     def set_open(con: Database, channel: str, new: Switch) -> None:
         """Whether people without an account can listen."""
         stations.set_open(con, channel, new.on)

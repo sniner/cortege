@@ -4,7 +4,7 @@
 import { active } from "../channels.js";
 import * as player from "../player.js";
 import { audience } from "./audience.js";
-import { $, count, cover, duration, el, get, icon, request, send, toast } from "./common.js";
+import { $, count, cover, duration, el, get, icon, request, send, toast, user } from "./common.js";
 import { desk } from "./editor/desk.js";
 import { Track, remember } from "./items.js";
 import { facts, unreachable } from "./status.js";
@@ -91,7 +91,7 @@ function folded(c, i) {
     ...lists.filter(([, plays]) => plays.length).flatMap(([name, plays]) => [el("h3", {}, name), list(plays)]),
     el("p", { class: "dim streams" }, "For other players: ", link(c.hls, "HLS"), " ", link(c.mp3, "MP3"),
       ...(c.open ? [] : [" with a ", link("/account/#tokens", "token")])),
-    openSwitch(c));
+    user.role === "admin" ? openSwitch(c) : c.open ? el("p", { class: "dim" }, "Everyone can listen, without an account.") : null);
   const fold = el("button", { type: "button", class: "fold" }, "Timeline");
   const draw = () => {
     program.hidden = !unfolded.has(c.id);

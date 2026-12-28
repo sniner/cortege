@@ -1,11 +1,14 @@
 // The settings: the accounts. The part about the library is in library.js.
 
-import { $, date, deleting, el, get, send, toast } from "./common.js";
+import { $, date, deleting, el, get, send, toast, user } from "./common.js";
 
 const form = $("#new-account");
 
 export async function show() {
   document.title = "Settings · cortege";
+  const manages = user.role === "admin";
+  $("#manage-accounts").hidden = !manages;
+  if (!manages) return;
   try {
     $("#accounts").replaceChildren(...(await get("/api/accounts")).map(card));
   } catch (e) {
@@ -32,9 +35,9 @@ function card(account) {
   const state = locked ? "Locked" : account.used ? `Last used ${date(account.used)}` : "Not used yet";
   const text = el("span", { class: "text" }, el("span", { class: "name" }, name), el("span", { class: "sub" }, own ? "Your account" : state));
   if (own) {
-    return el("li", {}, text, el("span", { class: "dim" }, "Can edit"), el("a", { href: "/account/" }, "Password, devices and tokens"));
+    return el("li", {}, text, el("span", { class: "dim" }, "Admin"), el("a", { href: "/account/" }, "Password, devices and tokens"));
   }
-  const role = el("select", { "aria-label": `What ${name} can do` }, new Option("Can listen", "listen"), new Option("Can edit", "edit"));
+  const role = el("select", { "aria-label": `What ${name} can do` }, new Option("Can listen", "listen"), new Option("Can edit", "edit"), new Option("Admin", "admin"));
   role.value = account.role;
   role.addEventListener("change", () => change({ role: role.value }));
   const lock = el("button", { type: "button", "aria-label": `${locked ? "Unlock" : "Lock"} ${name}`,

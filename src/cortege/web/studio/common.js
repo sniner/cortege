@@ -4,6 +4,9 @@ import { $ } from "../common.js";
 
 export * from "../common.js";
 
+/** The account that uses the studio. app.js sets it before the pages are shown. */
+export const user = { name: "", role: "edit" };
+
 export function toast(text, stay = false) {
   const box = $("#toast");
   box.textContent = text ?? "";

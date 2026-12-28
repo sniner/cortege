@@ -62,13 +62,20 @@ LISTENERS = {
     ("GET", "/live/evening/index.m3u8"),
     ("GET", "/live/evening/1.m4s"),
 }
+ADMIN = {
+    ("PUT", "/api/channels/evening/open"),
+    ("GET", "/api/accounts"),
+    ("POST", "/api/accounts"),
+    ("PATCH", "/api/accounts/99"),
+    ("DELETE", "/api/accounts/99"),
+}
 # These would go on, or start ffmpeg.
 STREAMS = {("GET", "/live/evening.mp3"), ("GET", "/live/evening/index.m3u8")}
 
 
 def open_channel(client: TestClient, library: Library, open: bool) -> None:
     if not accounts.any_accounts(library.con):
-        accounts.add(library.con, "Ada", PASSWORD, Role.EDIT)
+        accounts.add(library.con, "Ada", PASSWORD, Role.ADMIN)
     client.post("/api/login", json={"name": "Ada", "password": PASSWORD})
     assert client.put("/api/channels/evening/open", json={"on": open}).status_code == 204
     assert client.get("/api/channels").json()[0]["open"] is open
@@ -94,6 +101,15 @@ def test_listeners_can_only_listen(library: Library, client: TestClient) -> None
     assert [c["id"] for c in client.get("/api/channels").json()] == ["evening", "morning"]
 
 
+def test_editors_do_not_manage(library: Library, client: TestClient) -> None:
+    sign_in(client, library, "Eve", Role.EDIT)
+    found = set(routes(client))
+    assert found > ADMIN
+    for method, path in found - ANYONE - STREAMS:
+        status = client.request(method, path).status_code
+        assert (status == 403) == ((method, path) in ADMIN), (method, path)
+
+
 def test_open_channel(library: Library, client: TestClient) -> None:
     open_channel(client, library, True)
     for method, path in LISTENERS - STREAMS:
@@ -109,8 +125,8 @@ def test_open_channel(library: Library, client: TestClient) -> None:
 
 def test_sign_in_and_out(library: Library, client: TestClient) -> None:
     assert client.get("/api/me").json() == {"me": None, "empty": True}
-    sign_in(client, library, "Ada", Role.EDIT)
-    assert client.get("/api/me").json()["me"] == {"name": "Ada", "role": "edit"}
+    sign_in(client, library, "Ada", Role.ADMIN)
+    assert client.get("/api/me").json()["me"] == {"name": "Ada", "role": "admin"}
     assert client.get("/api/playlists").status_code == 200
     secret = client.cookies[COOKIE]
     assert client.post("/api/logout").status_code == 204
@@ -121,7 +137,7 @@ def test_sign_in_and_out(library: Library, client: TestClient) -> None:
 
 
 def test_cookie(library: Library, client: TestClient) -> None:
-    accounts.add(library.con, "Ada", PASSWORD, Role.EDIT)
+    accounts.add(library.con, "Ada", PASSWORD, Role.ADMIN)
     login = {"name": "Ada", "password": PASSWORD}
     cookie = client.post("/api/login", json=login).headers["set-cookie"]
     assert "HttpOnly" in cookie and "SameSite=lax" in cookie and "Secure" not in cookie
@@ -149,7 +165,7 @@ def test_new_password(library: Library, client: TestClient) -> None:
 
 def test_sessions_of_others_stay(library: Library, client: TestClient) -> None:
     sign_in(client, library, "Bob", Role.LISTEN)
-    ada = accounts.add(library.con, "Ada", PASSWORD, Role.EDIT)
+    ada = accounts.add(library.con, "Ada", PASSWORD, Role.ADMIN)
     found = accounts.log_in(library.con, "Ada", PASSWORD, "")
     assert found
     [session] = accounts.sessions(library.con, ada.id)
@@ -200,7 +216,7 @@ def test_token_is_only_for_streams(library: Library, client: TestClient) -> None
 
 
 def test_accounts(library: Library, client: TestClient) -> None:
-    sign_in(client, library, "Ada", Role.EDIT)
+    sign_in(client, library, "Ada", Role.ADMIN)
     new = {"name": "Bob", "password": PASSWORD}
     bob = client.post("/api/accounts", json=new).json()
     assert (bob["role"], bob["locked"], bob["used"], bob["own"]) == (
@@ -227,9 +243,9 @@ def test_accounts(library: Library, client: TestClient) -> None:
 
 
 def test_locked_account(library: Library, client: TestClient) -> None:
-    sign_in(client, library, "Ada", Role.EDIT)
+    sign_in(client, library, "Ada", Role.ADMIN)
     client.post("/api/logout")
-    sign_in(client, library, "Eve", Role.EDIT)
+    sign_in(client, library, "Eve", Role.ADMIN)
     accounts.lock(library.con, accounts.find(library.con, "Eve").id)
     assert client.get("/api/playlists").status_code == 401
     wrong = client.post("/api/login", json={"name": "Eve", "password": "wrong"})
@@ -239,7 +255,7 @@ def test_locked_account(library: Library, client: TestClient) -> None:
 
 
 def test_waiting_after_failures(library: Library, client: TestClient) -> None:
-    accounts.add(library.con, "Ada", PASSWORD, Role.EDIT)
+    accounts.add(library.con, "Ada", PASSWORD, Role.ADMIN)
     for _ in range(5):
         login = client.post("/api/login", json={"name": "Ada", "password": "wrong"})
         assert login.status_code == 401
@@ -285,7 +301,7 @@ def test_throttle() -> None:
 def test_requests_from_other_sites(
     library: Library, client: TestClient, headers: dict[str, str], refused: bool
 ) -> None:
-    sign_in(client, library, "Ada", Role.EDIT)
+    sign_in(client, library, "Ada", Role.ADMIN)
     copy = client.post("/api/playlists/1/copy", headers=headers)
     assert copy.status_code == (403 if refused else 201)
     assert client.get("/api/playlists", headers=headers).status_code == 200

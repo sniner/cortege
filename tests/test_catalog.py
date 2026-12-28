@@ -67,3 +67,24 @@ def test_other_version_is_refused(tmp_path: Path) -> None:
     con.close()
     with pytest.raises(catalog.CatalogError, match="version 99"):
         catalog.connect(path)
+
+
+def test_accounts_that_managed_others_become_admins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "x.db"
+    with monkeypatch.context() as before:
+        before.setattr(catalog, "VERSION", 7)
+        before.setattr(catalog, "MIGRATIONS", catalog.MIGRATIONS[:7])
+        con = catalog.connect(path)
+        for name, role in (("Ada", "edit"), ("Bob", "listen")):
+            con.execute(
+                "INSERT INTO account (name, key, password, role, created) "
+                "VALUES (?, ?, '', ?, 0)",
+                [name, name, role],
+            )
+        con.close()
+    con = catalog.connect(path)
+    roles = [r["role"] for r in con.execute("SELECT role FROM account ORDER BY name")]
+    con.close()
+    assert roles == ["admin", "listen"]

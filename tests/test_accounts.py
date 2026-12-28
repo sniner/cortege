@@ -16,7 +16,7 @@ def con(library: Library) -> sqlite3.Connection:
 
 @pytest.fixture
 def ada(con: sqlite3.Connection) -> Account:
-    return accounts.add(con, "Ada", PASSWORD, Role.EDIT)
+    return accounts.add(con, "Ada", PASSWORD, Role.ADMIN)
 
 
 def signed_in(con: sqlite3.Connection, account: Account, device: str = "") -> str:
@@ -90,9 +90,9 @@ def test_lock(con: sqlite3.Connection, ada: Account) -> None:
     assert signed_in(con, bob)
 
 
-def test_an_editor_is_left(con: sqlite3.Connection, ada: Account) -> None:
-    accounts.add(con, "Bob", PASSWORD, Role.LISTEN)
-    eve = accounts.add(con, "Eve", PASSWORD, Role.EDIT)
+def test_an_admin_is_left(con: sqlite3.Connection, ada: Account) -> None:
+    accounts.add(con, "Bob", PASSWORD, Role.EDIT)
+    eve = accounts.add(con, "Eve", PASSWORD, Role.ADMIN)
     accounts.lock(con, eve.id)
     with pytest.raises(Conflict, match="Ada is the only"):
         accounts.remove(con, ada.id)
@@ -103,7 +103,7 @@ def test_an_editor_is_left(con: sqlite3.Connection, ada: Account) -> None:
     accounts.unlock(con, eve.id)
     accounts.set_role(con, ada.id, Role.LISTEN)
     accounts.remove(con, ada.id)
-    accounts.set_role(con, eve.id, Role.EDIT)
+    accounts.set_role(con, eve.id, Role.ADMIN)
     assert [a.name for a in accounts.accounts(con)] == ["Bob", "Eve"]
 
 

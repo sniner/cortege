@@ -51,7 +51,11 @@ await sessions(); // leads to the login if necessary
 await tokens.show();
 const { me } = await get("/api/me");
 $("#name").textContent = me.name;
-$("#role").textContent = me.role === "edit" ? "This account can listen and edit." : "This account can listen.";
-$("#studio").hidden = me.role !== "edit";
+$("#role").textContent = {
+  listen: "This account can listen.",
+  edit: "This account can listen and use the studio.",
+  admin: "This account can listen, use the studio and manage accounts.",
+}[me.role];
+$("#studio").hidden = me.role === "listen";
 $("main").hidden = false;
 if (location.hash) $(location.hash)?.scrollIntoView();

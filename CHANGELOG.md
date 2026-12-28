@@ -8,15 +8,15 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 - **Login**: the web player and the studio need an account now. After five wrong passwords the next
   attempts have to wait, longer each time
-- **Settings**: the gear in the studio leads to a page where accounts are added, locked and deleted
-- **Open channels**: under "Timeline" on the card of a channel you can let everyone listen to it
+- **Settings**: the gear in the studio leads to a page where admins add, lock and delete accounts
+- **Open channels**: under "Timeline" on the card of a channel an admin can let everyone listen to it
   without an account
 - **Tokens**: players that cannot sign in, such as VLC, play a channel with a token in the address.
   Everyone manages their own on the page of the account: create, name, show and delete them, and copy
   the finished addresses
-- **`cortege user`**: adds, lists, locks and deletes accounts, and sets their passwords. An account
-  can either only listen or also use the studio. Add the first one with
-  `cortege user add NAME --role edit`; until then nobody can sign in
+- **`cortege user`**: adds, lists, locks and deletes accounts, and sets their passwords. The role
+  says whether an account can only listen, also use the studio, or also manage the accounts. Add the
+  first one with `cortege user add NAME --role admin`; until then nobody can sign in
 - **First account from the environment**: `cortege serve` adds the account named by
   `CORTEGE_ADMIN_NAME` and `CORTEGE_ADMIN_PASSWORD` (or `CORTEGE_ADMIN_PASSWORD_FILE`) if there is
   none of that name, for example in a container

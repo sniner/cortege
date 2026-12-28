@@ -207,16 +207,19 @@ def account_routes(app: FastAPI, database: Path) -> None:
             accounts.delete_token(con, own.account.id, id)
 
     @app.get("/api/accounts")
+    @allow(Access.ADMIN)
     def all_accounts(own: OwnSession) -> list[AccountItem]:
         with connect() as con:
             return [account_item(a, own) for a in accounts.accounts(con)]
 
     @app.post("/api/accounts", status_code=201)
+    @allow(Access.ADMIN)
     def add_account(own: OwnSession, new: NewAccount) -> AccountItem:
         with connect() as con:
             return account_item(accounts.add(con, new.name, new.password, new.role), own)
 
     @app.patch("/api/accounts/{id}")
+    @allow(Access.ADMIN)
     def change_account(own: OwnSession, id: int, change: ChangedAccount) -> AccountItem:
         with connect() as con, catalog.transaction(con):
             if change.role is not None:
@@ -228,6 +231,7 @@ def account_routes(app: FastAPI, database: Path) -> None:
             return account_item(accounts.account(con, id), own)
 
     @app.delete("/api/accounts/{id}", status_code=204)
+    @allow(Access.ADMIN)
     def remove_account(id: int) -> None:
         with connect() as con:
             accounts.remove(con, id)

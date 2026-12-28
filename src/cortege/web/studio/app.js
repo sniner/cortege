@@ -3,7 +3,7 @@
 // stay when the page changes.
 
 import * as bar from "./bar.js";
-import { $, get, showAccount } from "./common.js";
+import { $, get, showAccount, user } from "./common.js";
 import { desk } from "./editor/desk.js";
 import * as library from "./library.js";
 import * as onAir from "./on-air.js";
@@ -51,6 +51,7 @@ if (visitor.me?.role === "listen") {
   await new Promise(() => {});
 }
 showAccount(visitor);
+Object.assign(user, visitor.me);
 
 history.scrollRestoration = "manual";
 addEventListener("hashchange", route);

@@ -48,15 +48,18 @@
   <article id="album" hidden></article>
   <section id="playlists" hidden></section>
   <section id="settings" hidden>
+    <section id="manage-accounts" hidden>
     <h2>Accounts</h2>
     <form id="new-account" class="adding">
       <input name="name" placeholder="Name" aria-label="Name" maxlength="80" autocomplete="off" autocapitalize="none" spellcheck="false" required>
       <input name="password" type="password" placeholder="Password" aria-label="Password" minlength="8" maxlength="1000" autocomplete="new-password" required>
-      <select name="role" aria-label="What the account can do"><option value="listen">Can listen</option><option value="edit">Can edit</option></select>
+      <select name="role" aria-label="What the account can do"><option value="listen">Can listen</option><option value="edit">Can edit</option><option value="admin">Admin</option></select>
       <button type="submit">Create</button>
     </form>
-    <p class="dim">"Can listen" is for the web player. "Can edit" is also for the studio, including this page.</p>
+    <p class="dim">"Can listen" is for the web player. "Can edit" is also for the studio. An admin can also manage
+      the accounts and open channels to everyone.</p>
     <ul id="accounts"></ul>
+    </section>
     <h2>Library management</h2>
     <div id="management">
       <button id="rescan" type="button">Read library again</button>

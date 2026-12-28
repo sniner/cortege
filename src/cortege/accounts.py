@@ -26,7 +26,8 @@ _checks = threading.BoundedSemaphore(2)
 
 class Role(StrEnum):
     LISTEN = "listen"
-    EDIT = "edit"  # may also listen, and manages the accounts
+    EDIT = "edit"  # may also use the studio
+    ADMIN = "admin"  # may also manage accounts and open channels to everyone
 
 
 class AccountError(Exception):
@@ -52,7 +53,11 @@ class Account:
 
     @property
     def edits(self) -> bool:
-        return self.role is Role.EDIT
+        return self.role in (Role.EDIT, Role.ADMIN)
+
+    @property
+    def manages(self) -> bool:
+        return self.role is Role.ADMIN
 
 
 @dataclass(frozen=True)
@@ -195,8 +200,8 @@ def set_password(
 
 def set_role(con: sqlite3.Connection, id: int, role: Role) -> None:
     with catalog.transaction(con):
-        if role is not Role.EDIT:
-            _keep_an_editor(con, id)
+        if role is not Role.ADMIN:
+            _keep_an_admin(con, id)
         if not con.execute(
             "UPDATE account SET role = ? WHERE id = ?", [role, id]
         ).rowcount:
@@ -206,7 +211,7 @@ def set_role(con: sqlite3.Connection, id: int, role: Role) -> None:
 def lock(con: sqlite3.Connection, id: int) -> None:
     """End the sessions of the account and refuse new ones and its tokens."""
     with catalog.transaction(con):
-        _keep_an_editor(con, id)
+        _keep_an_admin(con, id)
         con.execute("UPDATE account SET locked = 1 WHERE id = ?", [id])
         con.execute("DELETE FROM session WHERE account = ?", [id])
 
@@ -219,21 +224,19 @@ def unlock(con: sqlite3.Connection, id: int) -> None:
 def remove(con: sqlite3.Connection, id: int) -> None:
     """Delete the account with its sessions and tokens."""
     with catalog.transaction(con):
-        _keep_an_editor(con, id)
+        _keep_an_admin(con, id)
         con.execute("DELETE FROM account WHERE id = ?", [id])
 
 
-def _keep_an_editor(con: sqlite3.Connection, id: int) -> None:
+def _keep_an_admin(con: sqlite3.Connection, id: int) -> None:
     """Raise Conflict if nobody could manage the accounts without this one."""
     changed = account(con, id)
     others = con.execute(
         "SELECT 1 FROM account WHERE role = ? AND NOT locked AND id != ? LIMIT 1",
-        [Role.EDIT, id],
+        [Role.ADMIN, id],
     ).fetchone()
-    if changed.edits and not changed.locked and others is None:
-        raise Conflict(
-            f"{changed.name} is the only account that may edit, add another one first"
-        )
+    if changed.manages and not changed.locked and others is None:
+        raise Conflict(f"{changed.name} is the only admin, add another one first")
 
 
 _nobody = ""

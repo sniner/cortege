@@ -41,19 +41,19 @@ def test_user_commands(
         monkeypatch.setattr("sys.stdin", io.StringIO(f"{password}\n"))
         return main(["user", *args, "--data", str(library.data)])
 
-    assert user("add", "Ada", "--role", "edit", password="correct horse") == 0
+    assert user("add", "Ada", "--role", "admin", password="correct horse") == 0
     assert user("add", "ada", password="correct horse") == 2, "the name is in use"
     assert user("add", "Bob", password="short") == 2
     assert user("add", "Bob", password="battery staple") == 0
     assert accounts.log_in(library.con, "ADA", "correct horse", "")
     assert user("password", "Ada", password="another horse") == 0
     assert not accounts.log_in(library.con, "Ada", "correct horse", "")
-    assert user("lock", "Ada") == 2, "nobody else can edit"
+    assert user("lock", "Ada") == 2, "nobody else is an admin"
     assert user("lock", "Bob") == 0
     capsys.readouterr()
     assert user("list") == 0
     ada, bob = capsys.readouterr().out.splitlines()
-    assert ada.startswith("Ada  edit") and "last used" in ada
+    assert ada.startswith("Ada  admin") and "last used" in ada
     assert bob.split() == ["Bob", "listen", "locked", "never", "used"]
     assert user("unlock", "Bob") == 0
     assert user("remove", "Bob") == 0
@@ -83,7 +83,7 @@ def test_admin_from_the_environment(
     monkeypatch.setenv("CORTEGE_ADMIN_PASSWORD_FILE", str(tmp_path / "secret"))
     add_admin(con)
     [ada] = accounts.accounts(con)
-    assert ada.edits and accounts.has_password(con, ada.id, "correct horse")
+    assert ada.manages and accounts.has_password(con, ada.id, "correct horse")
 
     accounts.set_password(con, ada.id, "battery staple")
     monkeypatch.setenv("CORTEGE_ADMIN_PASSWORD", "another horse")

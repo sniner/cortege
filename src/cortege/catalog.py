@@ -175,6 +175,9 @@ CREATE TABLE token (               -- for players that cannot sign in
 ALTER TABLE channel ADD COLUMN open INTEGER NOT NULL DEFAULT 0;
 """
 
+# There were two roles before, and "edit" was the one that manages the accounts.
+ADMIN_SCHEMA = "UPDATE account SET role = 'admin' WHERE role = 'edit';"
+
 # Entry n brings a database from version n to n + 1.
 MIGRATIONS = (
     SCHEMA,
@@ -184,6 +187,7 @@ MIGRATIONS = (
     ON_AIR_SCHEMA,
     CLIP_SCHEMA,
     ACCOUNT_SCHEMA,
+    ADMIN_SCHEMA,
 )
 VERSION = len(MIGRATIONS)
 

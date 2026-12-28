@@ -210,7 +210,7 @@ header nav { margin-right: auto; }
 #gear:hover, #gear[aria-current] { color: var(--accent); }
 #gear svg { display: block; width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 #settings { max-width: 60rem; }
-#settings h2:first-child { margin-top: 0; }
+#settings > :not([hidden]) > h2:first-child, #settings > [hidden] + h2 { margin-top: 0; }
 #new-account { flex-wrap: wrap; margin-bottom: .5rem; }
 #new-account input { flex: 1 1 10rem; min-width: 0; }
 #accounts { list-style: none; display: grid; gap: .8rem; margin: 1rem 0 0; padding: 0; }

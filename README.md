@@ -138,12 +138,17 @@ everyone. Add the first one on the computer where cortege runs. The command asks
 password:
 
 ```
-cortege user add ada --role edit
+cortege user add ada --role admin
 ```
 
-If you start `cortege serve` with `--data`, use the same `--data` here. An account with the
-role `edit` can use the studio; one with the role `listen`, the default, only the web
-player. The name at the top right leads to the page of the account, where you change your
+If you start `cortege serve` with `--data`, use the same `--data` here. There are three
+roles, each of which can also do what those before it can:
+
+- `listen`, the default: the web player.
+- `edit`: the studio with the playlists, the channels and the media library.
+- `admin`: manage the accounts, and open channels to everyone.
+
+The name at the top right leads to the page of the account, where you change your
 password, see on which devices you are signed in and sign out. A device stays signed in
 until it has not been used for 90 days.
 
@@ -154,26 +159,26 @@ until it has not been used for 90 days.
 
 Players that cannot sign in need a token. Create one for each player on the page of your
 account. The eye shows the token and the addresses of all channels with it. A token can
-only be used to listen. Delete it, and a player that uses it stops after about ten seconds.
-Your tokens stay valid when you change your password.
+only be used to listen. Delete it, and a player that uses it stops after about ten
+seconds. Your tokens stay valid when you change your password.
 
-After five wrong passwords from the same internet address the next attempt has to wait 30
-seconds, and the time doubles with each further one, up to an hour.
+After five wrong passwords from the same internet address the next attempt has to wait
+30 seconds, and the time doubles with each further one, up to an hour.
 
 Accounts can also be managed in the studio: the gear at the top right leads to the
-settings, where you add, lock and delete accounts, change what they can do and give them new
-passwords. There is always at least one account that can edit; the last one cannot be
-locked or deleted.
+settings, where you add, lock and delete accounts, change what they can do and give them
+new passwords. Only an admin sees them there. The last admin cannot be locked or
+deleted.
 
-To let everyone listen to a channel, unfold "Timeline" on its card and turn on "Everyone
-can listen, without an account". Its streams need no token then. The other channels stay
-hidden from people without an account.
+To let everyone listen to a channel, an admin can unfold "Timeline" on its card and turn
+on "Everyone can listen, without an account". Its streams need no token then. The other
+channels stay hidden from people without an account.
 
 Where it is hard to run a command, as in a container, `cortege serve` can add the first
-account: set the environment variables `CORTEGE_ADMIN_NAME` and `CORTEGE_ADMIN_PASSWORD`,
-or `CORTEGE_ADMIN_PASSWORD_FILE` with the path of a file that has the password in it. The
-account can edit. If there is an account of that name already, it stays as it is, also its
-password.
+account: set the environment variables `CORTEGE_ADMIN_NAME` and
+`CORTEGE_ADMIN_PASSWORD`, or `CORTEGE_ADMIN_PASSWORD_FILE` with the path of a file that
+has the password in it. The account is an admin. If there is an account of that name
+already, it stays as it is, also its password.
 
 ### On the internet
 
