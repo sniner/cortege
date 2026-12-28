@@ -131,6 +131,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
             "library when it starts and once a day. The accounts for it are added with "
             "`cortege user add`. By default it can only be reached from this computer."
         ),
+        epilog=(
+            "The environment variables CORTEGE_ADMIN_NAME and CORTEGE_ADMIN_PASSWORD, or "
+            "CORTEGE_ADMIN_PASSWORD_FILE for a file with the password, name an account "
+            "that can edit. It is added at the start if there is none of that name."
+        ),
     )
     add_data(p)
     p.add_argument(
@@ -449,6 +454,26 @@ def ask_password() -> str:
     return password
 
 
+def add_admin(con: sqlite3.Connection) -> None:
+    """Add the account that the environment names, unless it exists. For containers, in
+    which it is hard to run a command."""
+    name = os.environ.get("CORTEGE_ADMIN_NAME", "")
+    password = os.environ.get("CORTEGE_ADMIN_PASSWORD", "")
+    if not password and (file := os.environ.get("CORTEGE_ADMIN_PASSWORD_FILE")):
+        password = Path(file).read_text(encoding="utf-8").rstrip("\r\n")
+    if not name and not password:
+        return
+    if not name or not password:
+        raise accounts.AccountError(
+            f"the {'password' if name else 'name'} is missing; set both or none"
+        )
+    try:
+        accounts.find(con, name)
+    except accounts.NotFound:
+        added = accounts.add(con, name, password, accounts.Role.EDIT)
+        log.info("account %s added, it can listen and edit", added.name)
+
+
 def run_serve(args: argparse.Namespace) -> int:
     settings = Settings(
         library=args.library,
@@ -462,6 +487,11 @@ def run_serve(args: argparse.Namespace) -> int:
         return 2
     args.data.mkdir(parents=True, exist_ok=True)
     with contextlib.closing(catalog.connect(settings.database)) as con:
+        try:
+            add_admin(con)
+        except accounts.AccountError as e:
+            log.error("CORTEGE_ADMIN_NAME, CORTEGE_ADMIN_PASSWORD: %s", e)
+            return 2
         if not accounts.any_accounts(con):
             log.warning(
                 "there is no account yet, so nobody can sign in; add one with "

@@ -14,6 +14,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 - **`cortege user`**: adds, lists, locks and deletes accounts, and sets their passwords. An account
   can either only listen or also use the studio. Add the first one with
   `cortege user add NAME --role edit`; until then nobody can sign in
+- **First account from the environment**: `cortege serve` adds the account named by
+  `CORTEGE_ADMIN_NAME` and `CORTEGE_ADMIN_PASSWORD` (or `CORTEGE_ADMIN_PASSWORD_FILE`) if there is
+  none of that name, for example in a container
 - **Page of the account**: change your password, see on which devices you are signed in, and sign out
 - **`--proxy`** for `cortege serve`: the address of a reverse proxy on another computer. See
   "On the internet" in the README

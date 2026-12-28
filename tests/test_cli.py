@@ -5,7 +5,7 @@ import pytest
 from conftest import Library
 
 from cortege import accounts, stations
-from cortege.cli import main
+from cortege.cli import add_admin, main
 
 
 def test_import(library: Library, tmp_path: Path) -> None:
@@ -68,3 +68,24 @@ def test_user_commands_do_not_create_a_database(tmp_path: Path) -> None:
 def test_library_is_needed_except_for_accounts() -> None:
     with pytest.raises(SystemExit):
         main(["scan"])
+
+
+def test_admin_from_the_environment(
+    library: Library, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    con = library.con
+    add_admin(con)
+    assert not accounts.any_accounts(con)
+    monkeypatch.setenv("CORTEGE_ADMIN_NAME", "Ada")
+    with pytest.raises(accounts.AccountError, match="password is missing"):
+        add_admin(con)
+    (tmp_path / "secret").write_text("correct horse\n")
+    monkeypatch.setenv("CORTEGE_ADMIN_PASSWORD_FILE", str(tmp_path / "secret"))
+    add_admin(con)
+    [ada] = accounts.accounts(con)
+    assert ada.edits and accounts.has_password(con, ada.id, "correct horse")
+
+    accounts.set_password(con, ada.id, "battery staple")
+    monkeypatch.setenv("CORTEGE_ADMIN_PASSWORD", "another horse")
+    add_admin(con)
+    assert accounts.has_password(con, ada.id, "battery staple"), "it stays as it is"

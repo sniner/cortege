@@ -159,6 +159,12 @@ Your tokens stay valid when you change your password.
 After five wrong passwords from the same internet address the next attempt has to wait 30
 seconds, and the time doubles with each further one, up to an hour.
 
+Where it is hard to run a command, as in a container, `cortege serve` can add the first
+account: set the environment variables `CORTEGE_ADMIN_NAME` and `CORTEGE_ADMIN_PASSWORD`,
+or `CORTEGE_ADMIN_PASSWORD_FILE` with the path of a file that has the password in it. The
+account can edit. If there is an account of that name already, it stays as it is, also its
+password.
+
 ### On the internet
 
 Passwords must not be sent without encryption, so put a reverse proxy with HTTPS before
