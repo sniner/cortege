@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from fastapi import Depends, HTTPException, Request
 
 from . import accounts, catalog
-from .accounts import Session
+from .accounts import Account, Role, Session
 from .radio import Radio
 
 COOKIE = "cortege"
@@ -25,7 +25,7 @@ class Access(Enum):
     ANYONE = auto()
     LISTENER = auto()  # every account, and everyone while any channel is open
     CHANNEL = auto()  # every account, and everyone if the channel is open
-    STREAM = auto()  # the same, and every token
+    STREAM = auto()  # the same, and every token for listening
     ACCOUNT = auto()
     EDITOR = auto()  # accounts that can use the studio, admins included
     ADMIN = auto()
@@ -43,27 +43,48 @@ def allow[F: Callable[..., object]](access: Access) -> Callable[[F], F]:
 
 class Gate:
     """Checks every request to a route. Files of the web pages are not checked: they
-    have no data in them."""
+    have no data in them.
+
+    A browser sends the cookie of a session. A program sends a token for editing in the
+    header Authorization; it can do what its account can, except for what belongs to an
+    account or needs an admin. A token for listening is a part of the address, because
+    players can send nothing else, and is only good for the streams.
+    """
 
     def __init__(self, radio: Radio) -> None:
         self.radio = radio
 
     def __call__(self, request: Request) -> None:
         access = getattr(request.scope["endpoint"], "access", Access.EDITOR)
-        session = self._session(request)
-        request.state.session = session
-        request.state.token = None
+        state = request.state
+        state.session = state.token = None
+        # A browser may send a password for the proxy here, which is no business of ours.
+        scheme, _, secret = request.headers.get("authorization", "").partition(" ")
+        if scheme.lower() == "bearer":
+            state.account = self._program(secret.strip())
+            if access in (Access.ACCOUNT, Access.ADMIN):
+                raise HTTPException(403, "this cannot be done with a token")
+        else:
+            state.session = self._session(request)
+            state.account = state.session and state.session.account
         if access is Access.ANYONE:
             return
         if access is Access.STREAM and (token := self._token(request)):
-            request.state.token = token
-        elif session is None:
+            state.token = token
+        elif state.account is None:
             if not self._open(access, request):
                 raise HTTPException(401, "not signed in")
-        elif access is Access.EDITOR and not session.account.edits:
+        elif access is Access.EDITOR and not state.account.edits:
             raise HTTPException(403, "this account may only listen")
-        elif access is Access.ADMIN and not session.account.manages:
+        elif access is Access.ADMIN and not state.account.manages:
             raise HTTPException(403, "only an admin may do this")
+
+    def _program(self, secret: str) -> Account:
+        with contextlib.closing(catalog.connect(self.radio.database)) as con:
+            found = accounts.token_account(con, secret, Role.EDIT)
+        if found is None:
+            raise HTTPException(401, "this is not a valid token for editing")
+        return found
 
     def _session(self, request: Request) -> Session | None:
         if (secret := request.cookies.get(COOKIE)) is None:
@@ -76,7 +97,7 @@ class Gate:
         if (token := request.query_params.get("token")) is None:
             return None
         with contextlib.closing(catalog.connect(self.radio.database)) as con:
-            return token if accounts.token_account(con, token) else None
+            return token if accounts.token_account(con, token, Role.LISTEN) else None
 
     def _open(self, access: Access, request: Request) -> bool:
         stations = self.radio.stations
@@ -100,6 +121,10 @@ def signed_in(request: Request) -> Session | None:
     return request.state.session
 
 
+def known_account(request: Request) -> Account | None:
+    return request.state.account
+
+
 def used_token(request: Request) -> str | None:
     return request.state.token
 
@@ -111,6 +136,7 @@ def own_session(request: Request) -> Session:
 
 
 Visitor = Annotated[Session | None, Depends(signed_in)]
+Caller = Annotated[Account | None, Depends(known_account)]
 UsedToken = Annotated[str | None, Depends(used_token)]
 OwnSession = Annotated[Session, Depends(own_session)]
 

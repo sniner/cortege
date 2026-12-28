@@ -202,9 +202,17 @@ until it has not been used for 90 days.
   `cortege user unlock ada`.
 
 Players that cannot sign in need a token. Create one for each player on the page of your
-account. The eye shows the token and the addresses of all channels with it. A token can
-only be used to listen. Delete it, and a player that uses it stops after about ten
+account. The eye shows the token and the addresses of all channels with it. Such a token
+can only be used to listen. Delete it, and a player that uses it stops after about ten
 seconds. Your tokens stay valid when you change your password.
+
+A program that works with the API, or an AI that helps with your playlists, needs a token
+that can edit. It can do what the role `edit` can and never manages accounts. Copy it when
+you create it, because it is not shown again. It is sent in a header, not in the address:
+
+```
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8480/api/playlists
+```
 
 After five wrong passwords from the same internet address the next attempt has to wait
 30 seconds, and the time doubles with each further one, up to an hour.

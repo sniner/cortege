@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 
 from . import catalog, clips, stations
-from .access import Access, Gate, UsedToken, Visitor, allow, from_elsewhere
+from .access import Access, Caller, Gate, UsedToken, allow, from_elsewhere
 from .account_routes import account_routes
 from .covers import SIZES, CoverError, icon, thumbnail
 from .playlist import START, Edge, Node, Playlist, PlaylistError
@@ -33,6 +33,15 @@ from .timeline import Play
 
 log = logging.getLogger(__name__)
 
+API = """The API of a radio station. A program needs a token that can edit, made on the
+page /account/, and sends it as `Authorization: Bearer <token>`.
+
+A playlist is a graph without circles. Its nodes are tracks, or other playlists that are
+played from start to end. The `track` of a node is the id of the album, a slash, and the
+id of the track. The edges lead from `start` through the nodes to `end`; where several
+leave a node, chance chooses one by their weight, up to 1. The ids of the nodes are free
+to choose within the playlist. An empty playlist has the one edge from `start` to `end`.
+"""
 SHOWN_PROBLEMS = 200
 FOREVER = "private, max-age=31536000, immutable"
 # hls.js hands the sound to the browser as a blob.
@@ -404,7 +413,11 @@ def create_app(settings: Settings) -> FastAPI:
 
     gate = Gate(radio)
     app = FastAPI(
-        title="cortege", lifespan=lifespan, openapi_url=None, dependencies=[Depends(gate)]
+        title="cortege",
+        description=API,
+        lifespan=lifespan,
+        openapi_url=None,
+        dependencies=[Depends(gate)],
     )
     app.middleware("http")(secure)
     app.state.settings = settings
@@ -500,6 +513,7 @@ def add_routes(app: FastAPI, settings: Settings, scanner: Scanner) -> None:
         q: str,
         limit: Annotated[int, Query(ge=1, le=500)] = 50,
     ) -> TrackPage:
+        """Find tracks by the beginnings of words in title, artist and album."""
         total, rows = catalog.find_tracks(con, q, limit)
         refs = [stations.reference(r["album"], r["id"]) for r in rows]
         uses = stations.uses(con, refs)
@@ -547,12 +561,12 @@ OnAir = Annotated[Station, Depends(station)]
 def add_radio_routes(app: FastAPI, radio: Radio, gate: Gate) -> None:
     @app.get("/api/channels")
     @allow(Access.LISTENER)
-    def channels(con: Database, visitor: Visitor) -> list[ChannelItem]:
+    def channels(con: Database, caller: Caller) -> list[ChannelItem]:
         now = clock.time()
         return [
             channel_item(con, s, now)
             for s in radio.stations.values()
-            if visitor or s.channel.open
+            if caller or s.channel.open
         ]
 
     @app.get("/api/channels/{channel}")
@@ -694,6 +708,7 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
 
     @app.post("/api/playlists", status_code=201)
     def add_playlist(con: Database, new: NewPlaylist) -> PlaylistDetail:
+        """Make an empty playlist, to be filled with PUT."""
         id = stations.save_playlist(con, new.name, stations.empty())
         return playlist_detail(con, id)
 
@@ -703,6 +718,9 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
 
     @app.put("/api/playlists/{id}")
     def change_playlist(con: Database, id: int, new: ChangedPlaylist) -> PlaylistDetail:
+        """Save a new version with all nodes and edges. `changed` is that of the version
+        it was made from; if there is a newer one, the answer is 409. A channel goes on
+        with the new version after the current track."""
         graph = Playlist(
             [Node(n.id, n.track, n.playlist) for n in new.nodes],
             [Edge(e.source, e.target, e.weight) for e in new.edges],
@@ -721,6 +739,7 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
 
     @app.put("/api/playlists/{id}/on-air", status_code=204)
     def set_on_air(con: Database, id: int, new: Switch) -> None:
+        """Make the playlist a channel of its own, or stop that channel."""
         if new.on:
             stations.put_on_air(con, id)
         else:

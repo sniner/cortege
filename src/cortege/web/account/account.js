@@ -48,8 +48,8 @@ $("#logout").addEventListener("click", async () => {
 });
 
 await sessions(); // leads to the login if necessary
-await tokens.show();
 const { me } = await get("/api/me");
+await tokens.start(me);
 $("#name").textContent = me.name;
 $("#role").textContent = {
   listen: "This account can listen.",

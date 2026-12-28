@@ -178,6 +178,9 @@ ALTER TABLE channel ADD COLUMN open INTEGER NOT NULL DEFAULT 0;
 # There were two roles before, and "edit" was the one that manages the accounts.
 ADMIN_SCHEMA = "UPDATE account SET role = 'admin' WHERE role = 'edit';"
 
+# What a token is good for. If that is more than listening, secret is only its hash.
+TOKEN_ROLE_SCHEMA = "ALTER TABLE token ADD COLUMN role TEXT NOT NULL DEFAULT 'listen';"
+
 # Entry n brings a database from version n to n + 1.
 MIGRATIONS = (
     SCHEMA,
@@ -188,6 +191,7 @@ MIGRATIONS = (
     CLIP_SCHEMA,
     ACCOUNT_SCHEMA,
     ADMIN_SCHEMA,
+    TOKEN_ROLE_SCHEMA,
 )
 VERSION = len(MIGRATIONS)
 

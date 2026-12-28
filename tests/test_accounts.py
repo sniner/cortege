@@ -79,13 +79,15 @@ def test_lock(con: sqlite3.Connection, ada: Account) -> None:
     bob = accounts.add(con, "Bob", PASSWORD, Role.LISTEN)
     secret = signed_in(con, bob)
     token = accounts.add_token(con, bob.id, "VLC")
-    assert accounts.token_account(con, token.secret) == accounts.account(con, bob.id)
+    assert accounts.token_account(
+        con, token.secret or "", Role.LISTEN
+    ) == accounts.account(con, bob.id)
     accounts.lock(con, bob.id)
     assert accounts.session(con, secret) is None
     assert accounts.log_in(con, "Bob", PASSWORD, "") is None
-    assert accounts.token_account(con, token.secret) is None
+    assert accounts.token_account(con, token.secret or "", Role.LISTEN) is None
     accounts.unlock(con, bob.id)
-    assert accounts.token_account(con, token.secret)
+    assert accounts.token_account(con, token.secret or "", Role.LISTEN)
     assert accounts.session(con, secret) is None, "has to sign in again"
     assert signed_in(con, bob)
 
@@ -114,7 +116,7 @@ def test_removed_account_takes_its_sessions_and_tokens_along(
     secret, token = signed_in(con, bob), accounts.add_token(con, bob.id, "VLC")
     accounts.remove(con, bob.id)
     assert accounts.session(con, secret) is None
-    assert accounts.token_account(con, token.secret) is None
+    assert accounts.token_account(con, token.secret or "", Role.LISTEN) is None
 
 
 def test_tokens(con: sqlite3.Connection, ada: Account) -> None:
@@ -124,12 +126,12 @@ def test_tokens(con: sqlite3.Connection, ada: Account) -> None:
     with pytest.raises(Conflict):
         accounts.add_token(con, ada.id, "Kitchen radio")
     accounts.add_token(con, bob.id, "Kitchen radio")
-    accounts.token_account(con, token.secret)
+    accounts.token_account(con, token.secret or "", Role.LISTEN)
     assert accounts.tokens(con, ada.id)[0].used
     with pytest.raises(NotFound):
         accounts.delete_token(con, bob.id, token.id)
     accounts.delete_token(con, ada.id, token.id)
-    assert accounts.token_account(con, token.secret) is None
+    assert accounts.token_account(con, token.secret or "", Role.LISTEN) is None
 
 
 @pytest.mark.parametrize(

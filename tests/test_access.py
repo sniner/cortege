@@ -242,6 +242,57 @@ def test_accounts(library: Library, client: TestClient) -> None:
     assert client.patch(address, json={"locked": False}).status_code == 404
 
 
+def test_token_for_editing(library: Library, client: TestClient) -> None:
+    sign_in(client, library, "Ada", Role.ADMIN)
+    make = "/api/account/tokens"
+    token = client.post(make, json={"name": "AI", "role": "edit"}).json()
+    [listed] = client.get(make).json()
+    assert token["secret"] and listed["secret"] is None
+    [stored] = library.con.execute("SELECT secret FROM token").fetchone()
+    assert stored != token["secret"]
+    assert client.post(make, json={"name": "x", "role": "admin"}).status_code == 422
+    client.post("/api/logout")
+
+    bearer = {"Authorization": f"Bearer {token['secret']}"}
+    for method, path in set(routes(client)) - ANYONE - STREAMS:
+        status = client.request(method, path, headers=bearer).status_code
+        refused = (method, path) in ADMIN | ACCOUNT
+        assert (status == 403) == refused and status != 401, (method, path)
+    assert client.get("/api/me", headers=bearer).json()["me"]["name"] == "Ada"
+    new = client.post("/api/playlists", json={"name": "By AI"}, headers=bearer)
+    assert new.status_code == 201
+    # Not in an address, where it would be written to logs, and not its hash.
+    query = {"token": token["secret"]}
+    assert client.get("/live/evening/1.m4s", params=query).status_code == 401
+    for wrong in (stored, "wrong", ""):
+        headers = {"Authorization": f"Bearer {wrong}"}
+        assert client.get("/api/playlists", headers=headers).status_code == 401
+
+    # It can never do more than its account.
+    accounts.add(library.con, "Eve", PASSWORD, Role.ADMIN)
+    ada = accounts.find(library.con, "Ada")
+    accounts.set_role(library.con, ada.id, Role.LISTEN)
+    assert client.get("/api/playlists", headers=bearer).status_code == 403
+    with pytest.raises(accounts.AccountError):
+        accounts.add_token(library.con, ada.id, "y", Role.EDIT)
+    accounts.lock(library.con, ada.id)
+    assert client.get("/api/channels", headers=bearer).status_code == 401
+
+
+def test_token_for_listening_is_not_for_programs(
+    library: Library, client: TestClient
+) -> None:
+    ada = accounts.add(library.con, "Ada", PASSWORD, Role.ADMIN)
+    token = accounts.add_token(library.con, ada.id, "VLC")
+    headers = {"Authorization": f"Bearer {token.secret}"}
+    assert client.get("/api/channels", headers=headers).status_code == 401
+    # The password for a proxy does not get in the way of the login.
+    login = {"name": "Ada", "password": PASSWORD}
+    basic = {"Authorization": "Basic eDp5"}
+    assert client.post("/api/login", json=login, headers=basic).status_code == 200
+    assert client.get("/api/playlists", headers=basic).status_code == 200
+
+
 def test_locked_account(library: Library, client: TestClient) -> None:
     sign_in(client, library, "Ada", Role.ADMIN)
     client.post("/api/logout")

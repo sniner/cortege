@@ -12,8 +12,8 @@
 .panel li { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center; padding: .55rem 0; border-top: 1px solid var(--line); }
 .panel li .text { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
 .panel li .sub { display: block; }
-.panel .line { display: flex; gap: .5rem; }
-.panel .line input { flex: 1; min-width: 0; }
+.panel .line { display: flex; flex-wrap: wrap; gap: .5rem; }
+.panel .line input { flex: 1 1 12rem; min-width: 0; width: auto; }
 .eye { width: 2.4rem; padding-left: 0; padding-right: 0; }
 .eye svg { display: block; width: 1.2rem; height: 1.4em; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.5;
   stroke-linecap: round; stroke-linejoin: round; }

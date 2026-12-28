@@ -18,6 +18,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 - **Tokens**: players that cannot sign in, such as VLC, play a channel with a token in the address.
   Everyone manages their own on the page of the account: create, name, show and delete them, and copy
   the finished addresses
+- **Tokens that can edit**: a program or an AI can work on the playlists over the API without your
+  password. Such a token cannot manage accounts and is shown only once, when it is created
 - **`cortege user`**: adds, lists, locks and deletes accounts, and sets their passwords. The role
   says whether an account can only listen, also use the studio, or also manage the accounts. Add the
   first one with `cortege user add NAME --role admin`; until then nobody can sign in
@@ -32,7 +34,7 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 - **Streams**: `/live/` needs a login or a token. Players such as VLC need a new address, which you
   can copy on the page of your account
-- **API**: `/api/` needs a login
+- **API**: `/api/` needs a login or a token that can edit
 - **"Read library again"** and the notes about the last reading are in the settings of the studio. At
   the end of the media library they were out of reach, because more albums are loaded on the way
 - **Database**: it is converted at the first start, and cortege 0.1.0 cannot open it afterwards. Make

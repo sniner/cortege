@@ -25,13 +25,15 @@
     <ul id="sessions"></ul>
   </section>
   <section id="tokens" class="panel">
-    <h2>Tokens for other players</h2>
-    <p class="dim">Players such as VLC or a kitchen radio cannot sign in. A token in the address of a
-      channel lets them play it. Make one for every player, so that you can delete it on its own.
-      Whoever has the address can listen with it, but do nothing else.</p>
+    <h2>Tokens</h2>
+    <p class="dim">For players and programs that cannot sign in. Make one for each, so that you can delete
+      it on its own. A player such as VLC needs a token that can listen, as a part of the address of
+      a channel.<span id="editing" hidden> A program or an AI that works on your playlists needs one that can edit. It
+      cannot manage accounts.</span></p>
     <ul></ul>
     <form class="line">
       <input name="name" placeholder="Name, for example Kitchen" aria-label="Name of the new token" maxlength="80" autocomplete="off" required>
+      <select name="role" aria-label="What the token can do" hidden><option value="listen">Can listen</option><option value="edit">Can edit</option></select>
       <button type="submit">Create</button>
     </form>
     <p id="token-problem" class="problem" role="alert" hidden></p>

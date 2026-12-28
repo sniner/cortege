@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import accounts, catalog
-from .access import COOKIE, Access, OwnSession, Throttle, Visitor, allow
+from .access import COOKIE, Access, Caller, OwnSession, Throttle, Visitor, allow
 from .accounts import Account, Role, Session, Token
 
 # The service decides when a session ends; browsers allow no more than this.
@@ -64,12 +64,14 @@ class SessionItem(BaseModel):
 
 class NewToken(BaseModel):
     name: str = Field(max_length=200)
+    role: Role = Role.LISTEN
 
 
 class TokenItem(BaseModel):
     id: int
     name: str
-    secret: str
+    role: Role
+    secret: str | None  # of a token for editing only in the answer that made it
     created: float  # Unix time
     used: float | None
 
@@ -124,9 +126,9 @@ def account_routes(app: FastAPI, database: Path) -> None:
 
     @app.get("/api/me")
     @allow(Access.ANYONE)
-    def me(visitor: Visitor) -> Welcome:
-        if visitor:
-            return Welcome(me=who(visitor.account), empty=False)
+    def me(caller: Caller) -> Welcome:
+        if caller:
+            return Welcome(me=who(caller), empty=False)
         with connect() as con:
             return Welcome(me=None, empty=not accounts.any_accounts(con))
 
@@ -198,7 +200,7 @@ def account_routes(app: FastAPI, database: Path) -> None:
     @allow(Access.ACCOUNT)
     def add_token(own: OwnSession, new: NewToken) -> TokenItem:
         with connect() as con:
-            return token_item(accounts.add_token(con, own.account.id, new.name))
+            return token_item(accounts.add_token(con, own.account.id, new.name, new.role))
 
     @app.delete("/api/account/tokens/{id}", status_code=204)
     @allow(Access.ACCOUNT)
@@ -253,6 +255,7 @@ def token_item(token: Token) -> TokenItem:
     return TokenItem(
         id=token.id,
         name=token.name,
+        role=token.role,
         secret=token.secret,
         created=token.created,
         used=token.used,

@@ -8,7 +8,7 @@ import sqlite3
 import threading
 import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from . import catalog
@@ -73,7 +73,8 @@ class Session:
 class Token:
     id: int
     name: str
-    secret: str
+    role: Role  # LISTEN or EDIT
+    secret: str | None  # None: only known when the token is made
     created: float
     used: float | None
 
@@ -322,18 +323,34 @@ def _hash(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
-def add_token(con: sqlite3.Connection, id: int, name: str) -> Token:
+def add_token(
+    con: sqlite3.Connection, id: int, name: str, role: Role = Role.LISTEN
+) -> Token:
+    """Make a token. One for editing can only be read from what is returned here."""
     name = clean_name(name)
+    if role is Role.ADMIN:
+        raise AccountError("a token cannot manage accounts")
+    if role is Role.EDIT and not account(con, id).edits:
+        raise AccountError("this account may only listen, and so can its tokens")
+    # The beginning tells people and scanners for secrets what they have found.
+    secret = f"cortege-edit-{secrets.token_urlsafe(32)}"
+    if role is Role.LISTEN:
+        secret = secrets.token_urlsafe(24)
     try:
         cursor = con.execute(
-            "INSERT INTO token (account, name, secret, created) VALUES (?, ?, ?, ?)",
-            [id, name, secrets.token_urlsafe(24), time.time()],
+            "INSERT INTO token (account, name, role, secret, created) "
+            "VALUES (?, ?, ?, ?, ?)",
+            [id, name, role, _stored(secret, role), time.time()],
         )
     except sqlite3.IntegrityError:
         account(con, id)
         raise Conflict(f"there is a token {name!r} already") from None
     row = con.execute("SELECT * FROM token WHERE id = ?", [cursor.lastrowid]).fetchone()
-    return _token(row)
+    return replace(_token(row), secret=secret)
+
+
+def _stored(secret: str, role: Role) -> str:
+    return secret if role is Role.LISTEN else _hash(secret)
 
 
 def tokens(con: sqlite3.Connection, id: int) -> list[Token]:
@@ -344,7 +361,15 @@ def tokens(con: sqlite3.Connection, id: int) -> list[Token]:
 
 
 def _token(row: sqlite3.Row) -> Token:
-    return Token(row["id"], row["name"], row["secret"], row["created"], row["used"])
+    role = Role(row["role"])
+    return Token(
+        row["id"],
+        row["name"],
+        role,
+        row["secret"] if role is Role.LISTEN else None,
+        row["created"],
+        row["used"],
+    )
 
 
 def delete_token(con: sqlite3.Connection, id: int, token: int) -> None:
@@ -354,12 +379,13 @@ def delete_token(con: sqlite3.Connection, id: int, token: int) -> None:
         raise NotFound("there is no such token")
 
 
-def token_account(con: sqlite3.Connection, secret: str) -> Account | None:
-    """The account a token belongs to, if both are valid, and note that it was used."""
+def token_account(con: sqlite3.Connection, secret: str, role: Role) -> Account | None:
+    """The account a token of this role belongs to, if both are valid, and note that it
+    was used."""
     row = con.execute(
         "SELECT t.id, t.account, t.used FROM token t JOIN account a ON a.id = t.account "
-        "WHERE t.secret = ? AND NOT a.locked",
-        [secret],
+        "WHERE t.secret = ? AND t.role = ? AND NOT a.locked",
+        [_stored(secret, role), role],
     ).fetchone()
     if row is None:
         return None
