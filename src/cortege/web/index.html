@@ -14,18 +14,27 @@
 </header>
 <main>
   <p id="silent" hidden></p>
+  <section id="stage" aria-label="Now playing" hidden>
+    <div id="playing-cover"></div>
+    <div class="text">
+      <p id="playing-channel"></p>
+      <h1 id="playing-title"></h1>
+      <p id="playing-artist"></p>
+      <p id="playing-album" class="sub"></p>
+      <progress id="progress" max="1" value="0" aria-label="Position in the track"></progress>
+      <p id="playing-state" class="sub" role="status"></p>
+      <div class="controls">
+        <button id="toggle" type="button"></button>
+        <input id="volume" type="range" min="0" max="1" step="0.02" aria-label="Volume">
+      </div>
+    </div>
+  </section>
   <div id="channels"></div>
+  <section id="played" hidden>
+    <h2>Last played</h2>
+    <ol></ol>
+  </section>
 </main>
-<section id="player" aria-label="Player" hidden>
-  <span id="playing-cover"></span>
-  <div class="text">
-    <span id="playing-title"></span>
-    <span id="playing-artist" class="sub"></span>
-    <span id="playing-state" class="sub" role="status"></span>
-  </div>
-  <input id="volume" type="range" min="0" max="1" step="0.02" aria-label="Volume">
-  <button id="toggle" type="button"></button>
-</section>
 <audio id="audio"></audio>
 </body>
 </html>

@@ -14,7 +14,7 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   only be reached from the same computer
 - **`cortege scan`**: reads the library into the database without the web service
 - **Channels**: `cortege serve` plays playlists as radio channels, as HLS and as MP3 with titles, and
-  has a web player that shows what they play now. Needs ffmpeg
+  has a web player that shows what they play now and what was played last. Needs ffmpeg
 - **Studio**: the pages for running the channels, below `/studio/`. They show what every channel
   plays, played and is going to play and how many people listened during the last day, and hold the
   media library, which counts how often each track was played. Channels can have icons

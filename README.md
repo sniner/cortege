@@ -84,7 +84,8 @@ cortege --library /mnt/music serve
 ```
 
 - http://127.0.0.1:8480/ is the web player for your listeners. It shows the channels and
-  what they play now, but not what comes next.
+  what they play now. For the channel being heard it also shows the ten tracks before, but
+  not what comes next.
 - http://127.0.0.1:8480/studio/ is for you: the channels, the media library, and the
   playlists.
 

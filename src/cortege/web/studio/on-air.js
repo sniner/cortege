@@ -1,7 +1,7 @@
 // The dashboard of those who run the channels: the state of the service, and for every
 // channel what plays, how many listen, what comes next and what came before.
 
-import { active } from "../bar.js";
+import { active } from "../channels.js";
 import * as player from "../player.js";
 import { audience } from "./audience.js";
 import { $, count, cover, duration, el, get, icon, send, toast } from "./common.js";

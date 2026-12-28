@@ -50,7 +50,9 @@ AUDIO_TYPES = {
 SHOWN_PLAYS = 10  # before and after the current one
 MAX_ICON = 10_000_000  # bytes
 MAX_CLIP = 500_000_000  # bytes
-HEARD_PLAYS = 3  # a listener may still hear one that has ended
+# For listeners: ten that were played, and some more, because files that were played once
+# are not shown and the sound is behind the clock.
+HEARD_PLAYS = 14
 
 Sort = Literal["artist", "title", "year", "-year", "-added", "-plays"]
 
@@ -531,7 +533,7 @@ def add_radio_routes(app: FastAPI, radio: Radio) -> None:
 
     @app.get("/api/channels/{channel}")
     def channel(con: Database, station: OnAir) -> ChannelDetail:
-        """For listeners: the current track and the ones that may still be heard."""
+        """For listeners: the current track and the ones before it."""
         return channel_detail(con, station, HEARD_PLAYS, 0)
 
     @app.get("/api/channels/{channel}/program")

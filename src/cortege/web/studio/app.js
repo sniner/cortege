@@ -1,7 +1,7 @@
 // The studio, for those who run the channels. Which page is shown. It is in the address after the "#", so links and the back button
 // work, and the player and the playlist being edited stay when the page changes.
 
-import * as bar from "../bar.js";
+import * as bar from "./bar.js";
 import { $ } from "./common.js";
 import { desk } from "./editor/desk.js";
 import * as library from "./library.js";
