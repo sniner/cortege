@@ -85,9 +85,19 @@ cortege --library /mnt/music serve
 
 - http://127.0.0.1:8480/ is the web player for your listeners. It shows the channels and
   what they play now, but not what comes next.
-- http://127.0.0.1:8480/studio/ is for you: what every channel plays, played and is going
-  to play, how many people listened during the last day, the media library, and the
-  playlists. To give a channel an icon, click the square before its name under On air.
+- http://127.0.0.1:8480/studio/ is for you: the channels, the media library, and the
+  playlists.
+
+The page On air of the studio shows since when `cortege serve` has been running, and a
+card for every channel: what it plays, how many people listened during the last day, and
+under "Timeline" what it is going to play and has played. Click a card to see its
+playlist. To give a channel an icon, click the square before its name.
+
+"Insert file…" plays an audio file from your computer once, for example an announcement.
+It comes after the current track, or after the next one if the current track is about to
+end. Its volume is adjusted to that of the music. Listeners see the title from the tags of
+the file, or the name of the file if it has none. Until it begins you can remove it again.
+The file is deleted from the server after a day.
 
 Every playlist has a switch "On air". When it is on, the playlist is a channel of its own
 that your listeners can choose. Any number of playlists can be on air at the same time.
@@ -116,20 +126,21 @@ you are listening to is silent in the meantime.
 Every track has its cover on a line. Between two tracks there is a symbol for a new
 branch: drop a track on it, or click it and choose one. The circle at the beginning of a
 branch shows how often it is chosen. Click the circle to change its factor, a number up
-to 1: a branch with the factor 0.5 is chosen half as often as one with 1. To let a branch
-end later or earlier, drag the symbol where it joins to another track. "Try a round"
-shows one of the possible rounds.
+to 1: a branch with the factor 0.5 is chosen half as often as one with 1. To let a
+branch end later or earlier, drag the symbol where it joins to another track. "Simulate"
+lets chance choose one way through the branches, as the channel does, and shows its
+tracks and duration.
 
 A long playlist is easier to handle in parts: make a playlist of each part and put them
-one after the other into another playlist. To add a playlist to the open one, drag it from
-the list under Playlists or use its + button. It is played from its start to its end and
-can have branches before, after and beside it like a track. Click it to open it; the way
+one after the other into another playlist. To add a playlist to the open one, drag its
+card from the page Playlists into it. It is played from its start to its end and can
+have branches before, after and beside it like a track. Click it to open it; the way
 back is above its name. The same playlist can be part of several others, and a change to
 it applies to all of them.
 
-"Rename" changes the name of the open playlist. Changes are kept in the browser until
-you save them. A channel that plays the playlist goes on with the saved version after
-the current track.
+To rename the open playlist, click its name. Changes are kept in the browser until you
+save them. A channel that plays the playlist goes on with the saved version after the
+current track.
 
 You can also make a playlist from an M3U file, or a text file with one path per line,
 absolute or relative to the library:

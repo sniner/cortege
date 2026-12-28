@@ -74,7 +74,10 @@ export class Playlist extends Item {
     return this.data.parts.includes(id);
   }
   picture() {
-    const pictures = this.data.covers.map((address) => el("img", { src: `${address}?size=96`, alt: "" }));
+    const { covers } = this.data;
+    // Always four, or a playlist with one cover would look like a track. Two are put crosswise.
+    const four = covers.length === 2 ? [0, 1, 1, 0] : [0, 1, 2, 3];
+    const pictures = covers.length ? four.map((i) => el("img", { src: `${covers[i % covers.length]}?size=96`, alt: "" })) : [];
     return el("span", { class: "cover mosaic" }, ...(pictures.length ? pictures : ["♪"]));
   }
   buttons() {
@@ -107,7 +110,7 @@ export function tracksOf(album) {
 const listenButton = (item) => el("button", { type: "button", class: "small", "data-preview": item.ref,
   title: "Listen", "aria-label": `Listen to ${item.title}` }, "▶\ufe0e");
 
-export const addButton = (item) => el("button", { type: "button", class: "small", "data-add": item.ref,
+const addButton = (item) => el("button", { type: "button", class: "small", "data-add": item.ref,
   title: "Add to the playlist", "aria-label": `Add ${item.title} to the playlist` }, "+");
 
 /** The buttons of an item outside of the playlist. */

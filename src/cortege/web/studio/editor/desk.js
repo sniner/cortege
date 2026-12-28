@@ -4,7 +4,7 @@
 import { $, count, duration, el, get, toast } from "../common.js";
 import { Playlist, find, remember, tracksOf } from "../items.js";
 import { Draft } from "./draft.js";
-import { Adding, DragControl, Ending, Linking, Moving, Tapping } from "./drag.js";
+import { Adding, DragControl, Ending, Linking, Moving, Refused, Tapping } from "./drag.js";
 import { FactorPanel } from "./factor.js";
 import { END, START } from "./graph.js";
 import { OnAir } from "./on-air.js";
@@ -37,7 +37,11 @@ class Desk extends EventTarget {
   }
 
   get visible() {
-    return $("#desk").getClientRects().length > 0;
+    return !$("#desk").hidden;
+  }
+  /** The playlist that was opened first, if the one shown was opened from it. */
+  get root() {
+    return this.#trail[0]?.id ?? this.draft?.id ?? null;
   }
   get busy() {
     return this.#drag.active || this.#factor.edge !== null;
@@ -55,10 +59,11 @@ class Desk extends EventTarget {
     localStorage.setItem(PLACE, JSON.stringify({ id, trail }));
     this.#naming(false);
     $("#conflict").hidden = !(draft.dirty && await draft.isOutdated());
-    this.show(true);
+    this.#show();
     this.draw();
     this.#view.toTop();
     this.#onAir.watch();
+    this.dispatchEvent(new Event("changed"));
   }
 
   /** Open a playlist that is in this one. */
@@ -94,18 +99,16 @@ class Desk extends EventTarget {
 
   #close() {
     this.draft = null;
+    this.#trail = [];
     this.#settle();
     localStorage.removeItem(PLACE);
-    this.show(false);
+    this.#show();
+    this.dispatchEvent(new Event("changed"));
   }
 
-  /** On a narrow screen the desk covers the page; on turns it over. A wide one shows both. */
-  show(on) {
-    const { classList } = document.body;
-    $("#desk").hidden = $("#desk-toggle").hidden = !this.draft;
-    classList.toggle("with-desk", this.draft !== null);
-    classList.toggle("desk-away", !on);
-    $("#desk-toggle").textContent = on ? "Hide playlist" : "Show playlist";
+  #show() {
+    $("#desk").hidden = !this.draft;
+    document.body.classList.toggle("with-desk", this.visible);
   }
 
   #keep() {
@@ -161,13 +164,18 @@ class Desk extends EventTarget {
 
   insert(place, refs) {
     if (!refs.length) return toast("There is no track that can be added.");
-    const own = refs.map(find).find((item) => item instanceof Playlist && item.contains(this.draft.id));
-    if (own?.data.id === this.draft.id) return toast("A playlist cannot be part of itself.");
-    if (own) return toast(`${own.title} contains this playlist, so it cannot be part of it.`);
+    const refused = refs.map(find).find((item) => this.#refusal(item));
+    if (refused) return toast(`${refused.title} ${this.#refusal(refused)}.`);
     this.#selected = this.draft.insert(place, refs);
     this.#settle();
     this.draw();
     this.#view.reveal(this.#selected);
+  }
+
+  /** Why an item cannot be part of this playlist, or null if it can. */
+  #refusal(item) {
+    if (!(item instanceof Playlist) || !item.contains(this.draft.id)) return null;
+    return item.data.id === this.draft.id ? "cannot be part of itself" : `contains ${this.draft.name}, so it cannot be part of it`;
   }
 
   /** Add items after the selected one, or into the branch that is being made. */
@@ -183,8 +191,11 @@ class Desk extends EventTarget {
   }
 
   #remove(id) {
+    const name = this.label(id);
+    const { size } = this.draft.graph;
     this.#selected = null;
     this.attempt((graph) => graph.remove(id));
+    if (this.draft.graph.size < size) toast(`${name} removed from this playlist. Undo brings it back.`);
   }
 
   select(id) {
@@ -240,10 +251,12 @@ class Desk extends EventTarget {
     $("#stats").textContent = this.#path ? this.#round() : this.#summary();
     $("#undo").disabled = !draft.canUndo;
     $("#redo").disabled = !draft.canRedo;
-    $("#roll").disabled = !draft.graph.size;
+    // Without a branch every round is the same.
+    const { edges } = draft.graph;
+    $("#roll").hidden = new Set(edges.map((e) => e.s)).size === edges.length;
     $("#unroll").hidden = !this.#path;
     $("#save").disabled = !draft.dirty;
-    $("#desk-title").textContent = $("#desk-title").title = draft.name;
+    $("#rename").textContent = draft.name;
     this.#drawTrail();
   }
 
@@ -261,7 +274,7 @@ class Desk extends EventTarget {
 
   #round() {
     const seconds = this.#path.reduce((sum, id) => sum + this.#lengthOf(id).average, 0);
-    return `One round: ${this.#path.length - 2} of ${this.draft.graph.size}, ${duration(seconds)}`;
+    return `Simulated round: ${this.#path.length - 2} of ${this.draft.graph.size} · duration ${duration(seconds)}`;
   }
 
   #summary() {
@@ -272,16 +285,16 @@ class Desk extends EventTarget {
     const number = [items.length - lists ? count(items.length - lists, "track") : null, lists ? count(lists, "playlist") : null];
     const { shortest, average, longest } = graph.length(this.#lengthOf);
     const [from, to] = [duration(shortest), duration(longest)];
-    const time = from === to ? from : `on average ${duration(average)} (${from} to ${to})`;
+    const time = from === to ? `duration ${from}` : `average duration ${duration(average)} (${from} to ${to})`;
     const others = partOf.filter((name) => name !== this.#trail.at(-1)?.name);
-    return [...number, time, others.length ? `also part of ${others.join(", ")}` : null].filter(Boolean).join(", ");
+    return [...number, time, others.length ? `also part of ${others.join(", ")}` : null].filter(Boolean).join(" · ");
   }
 
   // Pointer, buttons and keys
 
   /** What a press of the pointer starts to drag. */
   #begin(event) {
-    if (!this.draft || event.target.closest("input, button, select, #factor, summary")) return null;
+    if (!this.draft || event.target.closest("input, button:not(.name), .switch, select, #factor, summary")) return null;
     const touch = event.pointerType === "touch";
     if (!event.target.closest("#graph")) {
       // A finger scrolls the page there; it can use the + button instead.
@@ -306,7 +319,11 @@ class Desk extends EventTarget {
 
   #outside(element) {
     const { ref } = element.closest("[data-ref]")?.dataset ?? {};
-    if (ref) return new Adding(find(ref).title, () => [ref]);
+    if (ref) {
+      const item = find(ref);
+      const refusal = this.#refusal(item);
+      return refusal ? new Refused(item.title, refusal) : new Adding(item.title, () => [ref]);
+    }
     const { album } = element.closest("[data-album]")?.dataset ?? {};
     return album ? new Adding("The whole album", () => this.#albumRefs(album)) : null;
   }
@@ -352,7 +369,6 @@ class Desk extends EventTarget {
       this.#close();
       if (dirty) toast("The unsaved changes are kept in this browser.");
     };
-    $("#desk-toggle").onclick = () => this.show(!this.visible);
     const field = $("#desk-name");
     let before = "";
     const rename = (name) => {

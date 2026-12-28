@@ -2,7 +2,7 @@
 
 import { $, count, duration, el, get, send, toast } from "./common.js";
 import { desk } from "./editor/desk.js";
-import { Playlist, addButton, remember } from "./items.js";
+import { Playlist, find, remember } from "./items.js";
 import { OnAirSwitch, air } from "./on-air-switch.js";
 
 export async function show() {
@@ -16,13 +16,13 @@ export async function show() {
     return;
   }
   page.replaceChildren(
-    el("h2", {}, "Playlists"),
-    el("ul", { class: "manage" }, ...lists.map(playlist)),
     adding("New playlist", async (name) => {
       const { id } = await send("POST", "/api/playlists", { name });
       await desk.open(id);
       location.hash = "#/library";
-    }));
+    }),
+    el("ul", { class: "manage" }, ...lists.map(playlist)));
+  mark();
 }
 
 const refresh = () => $("#playlists").hidden || show();
@@ -69,19 +69,33 @@ function deleting(name, remove) {
 function playlist(p) {
   const item = new Playlist(p);
   const ref = remember(item);
-  const edit = el("button", { type: "button", class: "name" }, p.name);
   const facts = [count(p.tracks, "track"), p.tracks ? `about ${duration(p.duration)}` : null];
   const onAir = new OnAirSwitch();
   onAir.show({ id: p.id, name: p.name, on: p.on_air });
-  const row = el("li", { "data-ref": ref }, item.picture(), edit, el("span", { class: "dim" }, facts.filter(Boolean).join(" · ")),
-    onAir.element,
-    addButton(item),
-    deleting(p.name, async () => {
-      await send("DELETE", `/api/playlists/${p.id}`);
-      desk.forget(p.id);
-    }));
-  row.addEventListener("click", (e) => {
+  const card = el("li", { "data-ref": ref, "data-playlist": p.id }, item.picture(),
+    el("div", { class: "head" }, el("button", { type: "button", class: "name" }, p.name),
+      el("span", { class: "dim" }, facts.filter(Boolean).join(" · "))),
+    el("div", { class: "foot" },
+      deleting(p.name, async () => {
+        await send("DELETE", `/api/playlists/${p.id}`);
+        desk.forget(p.id);
+      }),
+      onAir.element));
+  card.addEventListener("click", (e) => {
     if (!e.target.closest("button:not(.name), .switch")) attempt(() => desk.open(p.id));
   });
-  return row;
+  return card;
 }
+
+/** Mark the playlist that is open, and tell which ones can be dragged into it. */
+function mark() {
+  const { draft } = desk;
+  for (const card of document.querySelectorAll(".manage li")) {
+    const selected = Number(card.dataset.playlist) === draft?.id;
+    card.classList.toggle("selected", selected);
+    card.querySelector(".name").setAttribute("aria-pressed", String(selected));
+    const fits = draft && !find(card.dataset.ref).contains(draft.id);
+    card.title = fits ? `Click to open it, or drag it into ${draft.name} to make it a part of that` : "Click to open it";
+  }
+}
+desk.addEventListener("changed", mark);

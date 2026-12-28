@@ -6,8 +6,10 @@ import { END, START } from "./graph.js";
 /** Something that is dragged. The on... methods return how it would be dropped there, or null. */
 class Drag {
   static movable = true;
-  constructor(text) {
+  refused = false;
+  constructor(text, nowhere = "not here") {
     this.text = text;
+    this.nowhere = nowhere; // what is shown where it cannot be dropped
   }
   onFork = () => null;
   onRow = () => null;
@@ -16,6 +18,11 @@ class Drag {
   /** It was not moved. */
   click() {}
   drop() {}
+}
+
+/** Something that can be dropped nowhere, with the reason. */
+export class Refused extends Drag {
+  refused = true;
 }
 
 /** Items from outside. load() returns their references, or a promise of them. */
@@ -156,6 +163,7 @@ export class DragControl {
       if (Math.hypot(px - this.#start[0], py - this.#start[1]) < 6) return;
       if (!this.#drag.constructor.movable) return (this.#drag = null);
       document.body.classList.add("dragging");
+      document.body.classList.toggle("refused", this.#drag.refused);
       $("#ghost").hidden = false;
     }
     event.preventDefault();
@@ -168,7 +176,7 @@ export class DragControl {
 
   #aim() {
     this.#mark(this.#view.target(this.#drag, ...this.#at));
-    const hint = this.#target ? HINTS[this.#target.how](this.#desk.label, this.#target) : "not here";
+    const hint = this.#target ? HINTS[this.#target.how](this.#desk.label, this.#target) : this.#drag.nowhere;
     $("#ghost").replaceChildren(this.#drag.text, el("b", {}, hint));
   }
 
@@ -183,7 +191,7 @@ export class DragControl {
     this.#mark(null);
     this.#drag = this.#at = null;
     $("#ghost").hidden = true;
-    document.body.classList.remove("dragging");
+    document.body.classList.remove("dragging", "refused");
     if (!drag) return;
     this.#moved = moved;
     if (!done) return;

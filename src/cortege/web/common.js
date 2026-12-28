@@ -31,7 +31,7 @@ export function duration(seconds) {
 
 export function cover(album, size) {
   const box = el("span", { class: "cover" });
-  const letter = album.title.trim().charAt(0).toUpperCase();
+  const letter = album.title.trim().charAt(0).toUpperCase() || "♪";
   if (!album.cover) {
     box.append(letter);
     return box;

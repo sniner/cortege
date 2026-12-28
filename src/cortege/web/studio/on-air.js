@@ -1,35 +1,41 @@
-// The channels as those see them who run them: what plays, what comes next, what came
-// before and how many listen.
+// The dashboard of those who run the channels: the state of the service, and for every
+// channel what plays, how many listen, what comes next and what came before.
 
-import { active, button } from "../bar.js";
+import { active } from "../bar.js";
 import * as player from "../player.js";
 import { audience } from "./audience.js";
-import { $, count, cover, duration, el, get, icon, toast } from "./common.js";
+import { $, count, cover, duration, el, get, icon, send, toast } from "./common.js";
 import { desk } from "./editor/desk.js";
-import { Track, remember, tools } from "./items.js";
+import { Track, remember } from "./items.js";
+import { facts, unreachable } from "./status.js";
 
 const POLL = 5_000;
 let drawn = "";
 const unfolded = new Set(); // ids of the channels whose program is shown
+const adding = new Set(); // ids of the channels a file is being sent to
 
 export async function show() {
   clearTimeout(show.timer);
   document.title = "On air · cortege";
   const page = $("#on-air");
+  const cards = $("#stations");
   try {
     const channels = await get("/api/channels");
     const programs = await Promise.all(channels.map((c) => get(`/api/channels/${c.id}/program`)));
-    const charts = new Map();
-    const state = JSON.stringify(programs.map(({ time, ...rest }) => [rest, active(rest.id)]));
-    if (state !== drawn || !page.childElementCount) {
-      drawn = state;
-      await Promise.all(channels.map(async (c) => charts.set(c.id, await audience(c.id))));
-      page.replaceChildren(...(programs.length ? programs.map((c) => channel(c, charts.get(c.id)))
+    $("#status").replaceChildren(...await facts(channels));
+    const state = JSON.stringify(programs.map(({ time, ...rest }) => [rest, active(rest.id), adding.has(rest.id)]));
+    if (state !== drawn) {
+      const charts = await Promise.all(channels.map((c) => audience(c.id)));
+      cards.replaceChildren(...(programs.length ? programs.map((c, i) => card(c, charts[i]))
         : [el("p", {}, "There is no channel yet. Make a playlist and switch it on under Playlists.")]));
+      drawn = state;
+      mark();
     }
-  } catch (e) {
-    drawn = "";
-    page.replaceChildren(el("p", {}, `The channels could not be loaded (${e.message}).`));
+    page.classList.remove("lost");
+  } catch {
+    // What was known last stays in view.
+    page.classList.add("lost");
+    $("#status").replaceChildren(unreachable());
   }
   if (page.hidden) return;
   // When a track ends, the next one is shown at once.
@@ -37,76 +43,174 @@ export async function show() {
   show.timer = setTimeout(() => page.hidden || show(), Math.min(POLL, ...ends));
 }
 
-player.events.addEventListener("change", () => $("#on-air").hidden || show());
+const refresh = () => $("#on-air").hidden || show();
+player.events.addEventListener("change", refresh);
 
-function channel(c, chart) {
-  const i = c.plays.findLastIndex((p) => p.start <= c.time);
-  const edit = el("button", { type: "button" }, "Edit playlist");
-  edit.addEventListener("click", () => desk.open(c.playlist));
+/** Mark the channel whose playlist is shown beside the page. */
+function mark() {
+  for (const node of document.querySelectorAll(".station")) {
+    const selected = Number(node.dataset.playlist) === desk.root;
+    node.classList.toggle("selected", selected);
+    node.querySelector(".name").setAttribute("aria-pressed", String(selected));
+  }
+}
+desk.addEventListener("changed", mark);
+
+async function select(c) {
+  try {
+    if (desk.draft?.id !== c.playlist) await desk.open(c.playlist);
+  } catch (e) {
+    toast(`The playlist could not be opened (${e.message}).`);
+  }
+}
+
+function card(c, chart) {
+  const i = Math.max(c.plays.findLastIndex((p) => p.start <= c.time), 0);
+  const now = c.plays[i];
+  const waiting = c.plays.slice(i + 1).filter((p) => p.clip);
+  const [fold, program] = folded(c, i);
+  const node = el("section", { class: "station", "data-playlist": c.playlist },
+    el("div", { class: "head" }, picture(c), el("button", { type: "button", class: "name", title: "Show the playlist" }, c.name)),
+    now ? current(now, c.time) : el("p", { class: "dim" }, "Nothing to play. The playlist is empty, or its files are missing."),
+    ...waiting.map((p) => next(c, p)),
+    chart,
+    el("div", { class: "foot" }, fold, now ? insertButton(c) : null, listenButton(c)),
+    program);
+  node.addEventListener("click", (e) => {
+    if (!e.target.closest("button:not(.name), a, .program")) select(c);
+  });
+  return node;
+}
+
+/** The program and the button that shows it. */
+function folded(c, i) {
   const list = (plays) => el("ol", { class: "tracks" }, ...plays.map((p) => planned(p, c.time)));
   const link = (path, text) => el("a", { href: path }, text);
-  const lists = [
-    ["Next", c.plays.slice(i + 1)],
-    ["Before", c.plays.slice(0, Math.max(i, 0)).reverse()],
-  ];
-  const program = el("details", {}, el("summary", {}, "Next and before"),
-    ...lists.filter(([, plays]) => plays.length).map(([name, plays]) => el("div", {}, el("h3", {}, name), list(plays))),
+  const lists = [["Up next", c.plays.slice(i + 1)], ["Played", c.plays.slice(0, i).reverse()]];
+  const program = el("div", { class: "program" },
+    ...lists.filter(([, plays]) => plays.length).flatMap(([name, plays]) => [el("h3", {}, name), list(plays)]),
     el("p", { class: "dim streams" }, "For other players: ", link(c.hls, "HLS"), " ", link(c.mp3, "MP3")));
-  program.open = unfolded.has(c.id);
-  program.addEventListener("toggle", () => (program.open ? unfolded.add(c.id) : unfolded.delete(c.id)));
-  return el("section", { class: "running" },
-    el("h2", {}, button(c), picture(c), c.name, el("span", { class: "dim" }, count(c.listeners, "listener")), edit),
-    el("ol", { class: "tracks now" }, ...c.plays.slice(Math.max(i, 0), i + 1).map((p) => current(p, c.time))),
-    chart,
-    program);
+  const fold = el("button", { type: "button", class: "fold" }, "Timeline");
+  const draw = () => {
+    program.hidden = !unfolded.has(c.id);
+    fold.setAttribute("aria-expanded", String(!program.hidden));
+  };
+  fold.addEventListener("click", () => {
+    if (!unfolded.delete(c.id)) unfolded.add(c.id);
+    draw();
+  });
+  draw();
+  return [fold, program];
+}
+
+function listenButton(c) {
+  const on = active(c.id);
+  const node = el("button", { type: "button", class: on ? "main" : null }, on ? "■ Stop" : "▶\ufe0e Listen");
+  node.addEventListener("click", () => player.toggle(c));
+  return node;
+}
+
+// Files that are played once
+
+/** Let the user choose a file; then(file) gets it. */
+function choose(accept, then) {
+  const field = el("input", { type: "file", accept });
+  field.addEventListener("change", () => then(field.files[0]));
+  field.click();
+}
+
+function insertButton(c) {
+  const busy = adding.has(c.id);
+  const node = el("button", { type: "button", title: "Play an audio file from this computer once, after the current track" },
+    busy ? "Adding…" : "Insert file…");
+  node.disabled = busy;
+  node.addEventListener("click", () => choose("audio/*", (file) => insert(c, file)));
+  return node;
+}
+
+async function insert(c, file) {
+  adding.add(c.id);
+  show();
+  try {
+    const name = file.name.replace(/\.[^.]+$/, "").slice(0, 80) || "File";
+    const response = await fetch(`/api/channels/${c.id}/clips?${new URLSearchParams({ name })}`,
+      { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+    const answer = await response.json();
+    if (!response.ok) throw new Error(typeof answer.detail === "string" ? answer.detail : `error ${response.status}`);
+    toast(`${answer.title} will be played once on ${c.name}.`);
+  } catch (e) {
+    toast(`Not added: ${e.message}.`);
+  }
+  adding.delete(c.id);
+  show();
+}
+
+/** A file that waits for its turn. */
+function next(c, play) {
+  const remove = el("button", { type: "button" }, "Remove");
+  remove.addEventListener("click", async () => {
+    try {
+      await send("DELETE", `/api/channels/${c.id}/clips/${play.id}`);
+    } catch (e) {
+      toast(`Not removed: ${e.message}.`);
+    }
+    show();
+  });
+  return el("div", { class: "waiting" }, el("span", { class: "text" }, el("span", { class: "dim" }, "Next, once: "), play.title),
+    el("span", { class: "time" }, duration(play.duration)), remove);
 }
 
 /** The icon, a click on it chooses another one. */
 function picture(c) {
   const button = el("button", { type: "button", class: "picture", title: "Choose an icon", "aria-label": `Choose an icon for ${c.name}` }, icon(c));
-  button.addEventListener("click", () => {
-    const file = el("input", { type: "file", accept: "image/*" });
-    file.addEventListener("change", async () => {
-      const response = await fetch(`/api/channels/${c.id}/icon`, { method: "PUT", body: file.files[0] });
-      if (!response.ok) toast(`Not changed: ${(await response.json()).detail}.`);
-      show();
-    });
-    file.click();
-  });
+  button.addEventListener("click", () => choose("image/*", async (file) => {
+    const response = await fetch(`/api/channels/${c.id}/icon`, { method: "PUT", body: file });
+    if (!response.ok) toast(`Not changed: ${(await response.json()).detail}.`);
+    show();
+  }));
   return button;
 }
 
+// Tracks
+
 // The clocks of the two computers may differ.
 const here = (at, time) => Date.now() + (at - time) * 1000;
+
+const origin = (play) => (play.clip ? "Played once"
+  : `${play.artist.join(", ")} · ${play.album.title}`) + (play.failed ? " · could not be played" : "");
 
 /** The track that plays now, with the time that is left. */
 function current(play, time) {
   const left = el("span", { class: "time", "data-end": here(play.start + play.duration, time) });
   countDown(left);
-  return line(play, null, left);
+  const title = play.clip ? play.title : el("a", { href: `#/album/${play.album.id}`, title: "Show the album" }, play.title);
+  return el("div", { class: "now" }, cover(play.album, 96),
+    el("span", { class: "text" }, title, el("span", { class: "sub" }, origin(play))), left);
 }
 
 function countDown(left) {
   left.textContent = `${duration(Math.max(left.dataset.end - Date.now(), 0) / 1000)} left`;
 }
 
-setInterval(() => $("#on-air").hidden || document.querySelectorAll("#on-air [data-end]").forEach(countDown), 1000);
+setInterval(() => {
+  if ($("#on-air").matches("[hidden], .lost")) return;
+  document.querySelectorAll("#on-air [data-end]").forEach(countDown);
+}, 1000);
 
 /** A track of the program, with the time it starts and its length. */
 function planned(play, time) {
   const start = new Date(here(play.start, time)).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return line(play, el("span", { class: "time", title: "Start" }, start),
-    el("span", { class: "time", title: "Length" }, duration(play.duration)));
-}
-
-function line(play, before, after) {
+  const cells = [
+    el("span", { class: "time", title: "Start" }, start),
+    cover(play.album, 96),
+    el("span", { class: "text" }, play.title, el("span", { class: "sub" }, origin(play))),
+    el("span", { class: "time", title: "Length" }, duration(play.duration)),
+  ];
+  const missing = play.failed ? "missing" : null;
+  // It is not in the library, so it can neither be opened nor put into a playlist.
+  if (play.clip) return el("li", { class: missing }, el("div", { class: "track" }, ...cells));
   const track = new Track(play);
   const ref = remember(track);
-  return el("li", { class: play.failed ? "missing" : null, "data-ref": ref }, el("a", { href: `#/album/${play.album.id}` },
-    ...(before ? [before] : []),
-    cover(play.album, 96),
-    el("span", { class: "text" }, play.title,
-      el("span", { class: "sub" }, `${play.artist.join(", ")} · ${play.album.title}`
-        + (play.failed ? " · could not be played" : ""))),
-    after), tools(track));
+  return el("li", { class: missing, "data-ref": ref }, el("a", { href: `#/album/${play.album.id}` }, ...cells),
+    el("span", { class: "tools" }, ...track.buttons()));
 }

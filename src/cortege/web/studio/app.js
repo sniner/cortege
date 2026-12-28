@@ -44,6 +44,6 @@ history.scrollRestoration = "manual";
 addEventListener("hashchange", route);
 await Promise.all([library.start(), bar.start({
   instead: previewed,
-  link: (track) => `#/album/${track.album.id}`,
+  link: (track) => (track.clip ? null : `#/album/${track.album.id}`),
 }), desk.restore()]);
 route();

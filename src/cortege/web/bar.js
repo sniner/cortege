@@ -73,7 +73,7 @@ function title(track, now) {
   if (shown === now) return false;
   shown = now;
   $("#playing-title").textContent = track.title;
-  $("#playing-artist").textContent = `${track.artist.join(", ")} · ${track.album.title}`;
+  $("#playing-artist").textContent = [track.artist.join(", "), track.album.title].filter(Boolean).join(" · ");
   const picture = cover(track.album, 96);
   const link = options.link?.(track);
   $("#playing-cover").replaceChildren(link ? el("a", { href: link }, picture) : picture);

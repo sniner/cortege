@@ -141,7 +141,8 @@ export class GraphView {
       share,
       el("span", { class: "num" }, length(item)),
       ...(item?.buttons() ?? []),
-      removable ? el("button", { type: "button", class: "small", "data-remove": id, "aria-label": `Remove ${item?.title}` }, "×") : null,
+      removable ? el("button", { type: "button", class: "small", "data-remove": id,
+        title: "Remove from this playlist", "aria-label": `Remove ${item?.title} from this playlist` }, "×") : null,
     ].filter(Boolean));
     return row;
   }
