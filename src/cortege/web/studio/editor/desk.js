@@ -37,7 +37,7 @@ class Desk extends EventTarget {
   }
 
   get visible() {
-    return !$("#desk").hidden;
+    return $("#desk").getClientRects().length > 0;
   }
   get busy() {
     return this.#drag.active || this.#factor.edge !== null;
@@ -53,7 +53,7 @@ class Desk extends EventTarget {
     this.#selected = null;
     this.#settle();
     localStorage.setItem(PLACE, JSON.stringify({ id, trail }));
-    $("#desk-name").value = draft.name;
+    this.#naming(false);
     $("#conflict").hidden = !(draft.dirty && await draft.isOutdated());
     this.show(true);
     this.draw();
@@ -99,11 +99,13 @@ class Desk extends EventTarget {
     this.show(false);
   }
 
+  /** On a narrow screen the desk covers the page; on turns it over. A wide one shows both. */
   show(on) {
-    $("#desk").hidden = !on || !this.draft;
-    document.body.classList.toggle("with-desk", this.visible);
-    $("#desk-toggle").hidden = !this.draft;
-    $("#desk-toggle").setAttribute("aria-pressed", String(this.visible));
+    const { classList } = document.body;
+    $("#desk").hidden = $("#desk-toggle").hidden = !this.draft;
+    classList.toggle("with-desk", this.draft !== null);
+    classList.toggle("desk-away", !on);
+    $("#desk-toggle").textContent = on ? "Hide playlist" : "Show playlist";
   }
 
   #keep() {
@@ -131,7 +133,6 @@ class Desk extends EventTarget {
       else toast(`Not saved: ${e.message}.`);
     }
     if (this.draft !== draft) return saved;
-    $("#desk-name").value = draft.name;
     this.draw();
     return saved;
   }
@@ -242,8 +243,7 @@ class Desk extends EventTarget {
     $("#roll").disabled = !draft.graph.size;
     $("#unroll").hidden = !this.#path;
     $("#save").disabled = !draft.dirty;
-    $("#desk-toggle").textContent = `${draft.dirty ? "• " : ""}${draft.name}`;
-    $("#desk-toggle").title = draft.dirty ? "Not saved yet" : "Show or hide the playlist";
+    $("#desk-title").textContent = $("#desk-title").title = draft.name;
     this.#drawTrail();
   }
 
@@ -353,9 +353,24 @@ class Desk extends EventTarget {
       if (dirty) toast("The unsaved changes are kept in this browser.");
     };
     $("#desk-toggle").onclick = () => this.show(!this.visible);
-    $("#desk-name").oninput = (event) => {
-      this.draft.rename(event.target.value);
+    const field = $("#desk-name");
+    let before = "";
+    const rename = (name) => {
+      this.draft.rename(name);
       this.draw();
+    };
+    $("#rename").onclick = () => {
+      before = this.draft.name;
+      this.#naming(true);
+    };
+    field.oninput = () => rename(field.value);
+    field.onkeydown = (event) => {
+      if (event.key === "Escape") rename(before);
+      if (event.key === "Escape" || event.key === "Enter") this.#naming(false);
+    };
+    field.onblur = () => {
+      if (this.draft && !this.draft.name.trim()) rename(before);
+      this.#naming(false);
     };
     $("#roll").onclick = () => {
       this.#settle();
@@ -366,6 +381,15 @@ class Desk extends EventTarget {
       this.#path = null;
       this.draw();
     };
+  }
+
+  /** Show the field for the name instead of the name. */
+  #naming(on) {
+    $("#desk-title").hidden = on;
+    $("#desk-name").hidden = !on;
+    if (!on) return;
+    $("#desk-name").value = this.draft.name;
+    $("#desk-name").select();
   }
 
   #step(way) {

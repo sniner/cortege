@@ -70,15 +70,18 @@ function playlist(p) {
   const item = new Playlist(p);
   const ref = remember(item);
   const edit = el("button", { type: "button", class: "name" }, p.name);
-  edit.addEventListener("click", () => attempt(() => desk.open(p.id)));
   const facts = [count(p.tracks, "track"), p.tracks ? `about ${duration(p.duration)}` : null];
   const onAir = new OnAirSwitch();
   onAir.show({ id: p.id, name: p.name, on: p.on_air });
-  return el("li", { "data-ref": ref }, item.picture(), edit, el("span", { class: "dim" }, facts.filter(Boolean).join(" · ")),
+  const row = el("li", { "data-ref": ref }, item.picture(), edit, el("span", { class: "dim" }, facts.filter(Boolean).join(" · ")),
     onAir.element,
     addButton(item),
     deleting(p.name, async () => {
       await send("DELETE", `/api/playlists/${p.id}`);
       desk.forget(p.id);
     }));
+  row.addEventListener("click", (e) => {
+    if (!e.target.closest("button:not(.name), .switch")) attempt(() => desk.open(p.id));
+  });
+  return row;
 }

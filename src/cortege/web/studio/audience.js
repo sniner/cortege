@@ -13,22 +13,21 @@ const svg = (tag, attributes) => {
 };
 const clock = (time) => new Date(time * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
-/** The chart, or null if nobody listened. */
+/** The chart; its line is flat if nobody listened. */
 export async function audience(id) {
   const { end, changes } = await get(`/api/channels/${id}/audience?hours=${HOURS}`);
   const most = Math.max(...changes.map((c) => c.listeners));
-  if (!most) return null;
   const start = end - HOURS * 3600;
   const x = (time) => ((time - start) / (end - start)) * WIDTH;
-  const y = (n) => HEIGHT - 1 - (n / most) * (HEIGHT - 3);
+  const y = (n) => HEIGHT - 1 - (n / Math.max(most, 1)) * (HEIGHT - 3);
   // The number stays the same until it changes, so the line has steps.
   const line = changes.map((c, i) => (i ? `H${x(c.time)}V${y(c.listeners)}` : `M0 ${y(c.listeners)}`)).join("") + `H${WIDTH}`;
+  const summary = most ? `Last ${HOURS} hours, at most ${count(most, "listener")}` : `Nobody listened in the last ${HOURS} hours`;
   const chart = svg("svg", { viewBox: `0 0 ${WIDTH} ${HEIGHT}`, preserveAspectRatio: "none", role: "img",
-    "aria-label": `Listeners in the last ${HOURS} hours, at most ${most}` });
+    "aria-label": summary });
   const cursor = svg("line", { class: "cursor", y1: 0, y2: HEIGHT, visibility: "hidden" });
   chart.append(svg("path", { class: "area", d: `${line}V${HEIGHT}H0Z` }), svg("path", { class: "line", d: line }), cursor);
 
-  const summary = `Last ${HOURS} hours, at most ${count(most, "listener")}`;
   const text = el("p", { class: "dim" }, summary);
   chart.addEventListener("pointermove", (e) => {
     const box = chart.getBoundingClientRect();

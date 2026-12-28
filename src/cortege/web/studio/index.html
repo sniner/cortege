@@ -47,7 +47,8 @@
 <aside id="desk" aria-label="Playlist" hidden>
   <nav id="trail" aria-label="Opened from" hidden></nav>
   <div class="bar">
-    <input id="desk-name" aria-label="Name of the playlist" maxlength="80" autocomplete="off">
+    <h2 id="desk-title"></h2>
+    <input id="desk-name" aria-label="Name of the playlist" maxlength="80" autocomplete="off" hidden>
     <span id="air"></span>
     <button id="save" type="button" class="main" title="⌘S">Save</button>
     <button id="desk-close" type="button" aria-label="Close the playlist" title="Close">×</button>
@@ -55,6 +56,7 @@
   <div class="bar">
     <button id="undo" type="button" title="⌘Z">Undo</button>
     <button id="redo" type="button" title="⇧⌘Z">Redo</button>
+    <button id="rename" type="button">Rename</button>
     <button id="roll" type="button" title="Let chance choose one round">Try a round</button>
     <button id="unroll" type="button" hidden>Show all</button>
   </div>

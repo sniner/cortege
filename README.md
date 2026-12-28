@@ -108,10 +108,10 @@ memory, because they are written all the time.
 
 ## Playlists
 
-Create a playlist in the studio under Playlists. It opens beside the library and stays
-there while you search and browse. Drag tracks or whole albums into it, or use their +
-button. The ▶ button plays a track on its own; a channel you are listening to is silent
-in the meantime.
+Create a playlist in the studio under Playlists, or click one there to open it. It opens
+beside the library and stays there while you search and browse. Drag tracks or whole
+albums into it, or use their + button. The ▶ button plays a track on its own; a channel
+you are listening to is silent in the meantime.
 
 Every track has its cover on a line. Between two tracks there is a symbol for a new
 branch: drop a track on it, or click it and choose one. The circle at the beginning of a
@@ -127,8 +127,9 @@ can have branches before, after and beside it like a track. Click it to open it;
 back is above its name. The same playlist can be part of several others, and a change to
 it applies to all of them.
 
-Changes are kept in the browser until you save them. A channel that plays the playlist
-goes on with the saved version after the current track.
+"Rename" changes the name of the open playlist. Changes are kept in the browser until
+you save them. A channel that plays the playlist goes on with the saved version after
+the current track.
 
 You can also make a playlist from an M3U file, or a text file with one path per line,
 absolute or relative to the library:
