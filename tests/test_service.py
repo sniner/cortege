@@ -1,4 +1,6 @@
 import io
+import json
+import re
 import time
 from collections.abc import Iterator
 from datetime import datetime
@@ -88,3 +90,20 @@ def test_seconds_until() -> None:
 def test_status(client: TestClient) -> None:
     status = client.get("/api/status").json()
     assert status["version"] and status["started"] <= status["time"]
+
+
+def test_what_an_installed_player_needs(client: TestClient) -> None:
+    manifest = client.get("/manifest.webmanifest")
+    assert manifest.headers["content-type"] == "application/manifest+json"
+    for icon in manifest.json()["icons"]:
+        answer = client.get(f"/{icon['src']}")
+        assert answer.headers["content-type"] == "image/png"
+        width, height = Image.open(io.BytesIO(answer.content)).size
+        assert icon["sizes"] == f"{width}x{height}"
+    worker = client.get("/sw.js")
+    assert "javascript" in worker.headers["content-type"]
+    assert worker.headers["cache-control"] == "no-cache"
+    kept = re.search(r"const PAGE = (.+);\nconst KEPT = \[PAGE, (.+)\];", worker.text)
+    assert kept
+    for path in json.loads(f"[{kept[1]}, {kept[2]}]"):
+        assert client.get(path).status_code == 200, path

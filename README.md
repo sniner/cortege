@@ -12,10 +12,6 @@ successors, each with a weight, and chance decides which one follows. A branch
 can hold several tracks before it joins the others again, so tracks that belong
 together stay together. The same playlist sounds different on every round.
 
-Planned:
-
-- a player that can be installed as an app
-
 ## Installing
 
 cortege needs Python 3.12 or later, [ffmpeg](https://ffmpeg.org/) and git. With
@@ -234,6 +230,19 @@ account: set the environment variables `CORTEGE_ADMIN_NAME` and
 `CORTEGE_ADMIN_PASSWORD`, or `CORTEGE_ADMIN_PASSWORD_FILE` with the path of a file that
 has the password in it. The account is an admin. If there is an account of that name
 already, it stays as it is, also its password.
+
+### As an app
+
+The web player can be installed, so it has an icon of its own and the whole screen. This
+needs an address with HTTPS, see the next section.
+
+- iPhone and iPad: open the web player in Safari and choose "Add to Home Screen" in the
+  share menu. You may have to sign in once more in the app.
+- Android: choose "Install app" or "Add to Home screen" in the menu of Chrome.
+- Computer: Chrome and Edge show a button for it in the address bar.
+
+The app always loads the current version from cortege. It cannot play without a
+connection.
 
 ### On the internet
 

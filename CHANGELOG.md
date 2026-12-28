@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
+## [Unreleased]
+
+### Added
+
+- **Web player as an app**: it can be installed on a phone or a computer if cortege has an address
+  with HTTPS. See "As an app" in the README
+- **No connection**: if cortege cannot be reached, a page says so and offers to try again
+
 ## [0.2.2] - 2026-12-28
 
 ### Changed

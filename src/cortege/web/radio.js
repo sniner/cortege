@@ -125,5 +125,7 @@ addEventListener("popstate", () => turn(document.activeElement === $("#back")));
 $("#open").addEventListener("click", open);
 $("#back").addEventListener("click", () => history.back());
 $("#toggle").addEventListener("click", () => player.toggle(player.state.channel));
+// Only with HTTPS, and needed for an installed player that has no connection.
+navigator.serviceWorker?.register("/sw.js").catch(() => {});
 get("/api/me").then(showAccount, () => {});
 start(draw);
