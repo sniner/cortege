@@ -25,7 +25,7 @@ export async function show() {
     $("#status").replaceChildren(...await facts(channels));
     const state = JSON.stringify(programs.map(({ time, ...rest }) => [rest, active(rest.id), adding.has(rest.id)]));
     if (state !== drawn) {
-      const charts = await Promise.all(channels.map((c) => audience(c.id)));
+      const charts = await Promise.all(channels.map(audience));
       cards.replaceChildren(...(programs.length ? programs.map((c, i) => card(c, charts[i]))
         : [el("p", {}, "There is no channel yet. Make a playlist and switch it on under Playlists.")]));
       drawn = state;

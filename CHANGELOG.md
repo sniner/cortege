@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
+## [Unreleased]
+
+### Fixed
+
+- **On air**: the card of a channel shows how many people are listening now. Before, it only had the
+  highest number of the last 24 hours, which was easy to mistake for it
+
 ## [0.2.0] - 2026-12-28
 
 ### Added

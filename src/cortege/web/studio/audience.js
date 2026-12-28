@@ -1,4 +1,4 @@
-// How many people listened to a channel during the last day, as a small chart.
+// How many people listen to a channel now and did during the last day, as a small chart.
 
 import { count, el, get } from "./common.js";
 
@@ -13,16 +13,19 @@ const svg = (tag, attributes) => {
 };
 const clock = (time) => new Date(time * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
-/** The chart; its line is flat if nobody listened. */
-export async function audience(id) {
+/** The chart; its line is flat if nobody listened. listeners is the number now. */
+export async function audience({ id, listeners }) {
   const { end, changes } = await get(`/api/channels/${id}/audience?hours=${HOURS}`);
+  // The service stores a change a few seconds after it knows of it.
+  if (changes.at(-1).listeners !== listeners) changes.push({ time: end, listeners });
   const most = Math.max(...changes.map((c) => c.listeners));
   const start = end - HOURS * 3600;
   const x = (time) => ((time - start) / (end - start)) * WIDTH;
   const y = (n) => HEIGHT - 1 - (n / Math.max(most, 1)) * (HEIGHT - 3);
   // The number stays the same until it changes, so the line has steps.
   const line = changes.map((c, i) => (i ? `H${x(c.time)}V${y(c.listeners)}` : `M0 ${y(c.listeners)}`)).join("") + `H${WIDTH}`;
-  const summary = most ? `Last ${HOURS} hours, at most ${count(most, "listener")}` : `Nobody listened in the last ${HOURS} hours`;
+  const now = listeners ? `${count(listeners, "listener")} now` : "Nobody is listening now";
+  const summary = most ? `${now} · at most ${most.toLocaleString("en")} in the last ${HOURS} hours` : `Nobody listened in the last ${HOURS} hours`;
   const chart = svg("svg", { viewBox: `0 0 ${WIDTH} ${HEIGHT}`, preserveAspectRatio: "none", role: "img",
     "aria-label": summary });
   const cursor = svg("line", { class: "cursor", y1: 0, y2: HEIGHT, visibility: "hidden" });
