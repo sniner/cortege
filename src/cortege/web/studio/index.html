@@ -65,6 +65,13 @@
   <p id="conflict" hidden>This playlist has been changed elsewhere in the meantime.
     <button id="keep" type="button">Save mine over it</button>
     <button id="discard" type="button">Drop mine</button></p>
+  <div id="search" class="bar" role="search">
+    <input type="search" placeholder="Find in this playlist" aria-label="Find in this playlist" title="⌘F"
+      autocomplete="off" spellcheck="false">
+    <span class="dim" role="status"></span>
+    <button id="search-up" type="button" class="small" title="Previous match ⇧↵" aria-label="Previous match">↑</button>
+    <button id="search-down" type="button" class="small" title="Next match ↵" aria-label="Next match">↓</button>
+  </div>
   <div id="graph"><div id="canvas"><svg id="lines"></svg><div id="rows"></div>
     <div id="factor" hidden>
       <div id="target"></div>

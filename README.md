@@ -138,6 +138,10 @@ have branches before, after and beside it like a track. Click it to open it; the
 back is above its name. The same playlist can be part of several others, and a change to
 it applies to all of them.
 
+To find a track in the open playlist, type a part of its title, artist or album into the
+field above the tracks. The first match is selected while you type, and Enter goes on to
+the next one. The tracks of a playlist inside the open one are not searched.
+
 To rename the open playlist, click its name. Changes are kept in the browser until you
 save them. A channel that plays the playlist goes on with the saved version after the
 current track.

@@ -126,6 +126,10 @@ button.main { border-color: var(--accent); color: var(--accent); }
 .switch.on { color: var(--accent); }
 #air { align-self: center; }
 #stats { font-size: .9em; font-variant-numeric: tabular-nums; }
+#desk #search { flex-wrap: nowrap; }
+#search input { flex: 1; min-width: 0; }
+#search .dim { white-space: nowrap; font-size: .9em; font-variant-numeric: tabular-nums; }
+#search .small { flex: none; }
 #conflict { color: var(--accent); }
 #graph { flex: 1; min-height: 0; overflow: auto; padding: .4rem 1rem 1rem; margin: 0 !important; }
 #desk details { color: var(--dim); font-size: .88em; max-height: 40%; overflow: auto; flex: none; }
@@ -142,6 +146,7 @@ button.main { border-color: var(--accent); color: var(--accent); }
 .row.mark { cursor: default; background: none; border-color: transparent; color: var(--dim); }
 .row.opens { cursor: pointer; border-style: double; border-width: 3px 3px 3px 4px; font-weight: 550; }
 .row.opens .dim { font-weight: 400; }
+.row.found { background: color-mix(in srgb, var(--accent) 22%, var(--card)); }
 .row.selected { outline: 2px solid var(--accent); }
 .row.missing .text { text-decoration: line-through; opacity: .6; }
 .row .text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

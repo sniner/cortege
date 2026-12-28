@@ -57,7 +57,7 @@ export class GraphView {
     this.#rows = area.querySelector("#rows");
   }
 
-  /** state: selected and playing are ids, path is a round to show, from the node for which
+  /** state: selected and playing are ids, found the ids the search has found, path is a round to show, from the node for which
    * a target is being chosen, linking whether that is for a new branch, ending the edge
    * whose end is being moved, factoring the edge whose factor is being set. */
   draw(draft, state) {
@@ -121,9 +121,10 @@ export class GraphView {
   }
 
   #row(id, chance) {
-    const { selected, playing } = this.#state;
+    const { selected, playing, found } = this.#state;
     const row = el("div", { class: isMark(id) ? "row mark" : "row", "data-id": id });
     row.classList.toggle("selected", id === selected);
+    row.classList.toggle("found", found.has(id));
     const share = chance < 0.9995 ? el("span", { class: "num" }, percent(chance)) : null;
     if (isMark(id)) {
       row.append(el("div", { class: "text" }, id === START ? "Start" : "End"), ...(share ? [share] : []));
@@ -235,10 +236,14 @@ export class GraphView {
     this.#rows.querySelector(`.row[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" });
   }
 
-  /** Unlike scrollIntoView() this does not scroll the page. */
+  /** Scroll a row to the middle if it is out of view. Unlike scrollIntoView() this does
+   * not scroll the page. */
   center(id) {
-    const row = this.#rows.querySelector(`.row[data-id="${CSS.escape(id)}"]`);
-    if (row) this.#area.scrollTop = row.offsetTop - (this.#area.clientHeight - ROW) / 2;
+    const row = this.#rows.querySelector(`.row[data-id="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+    if (!row) return;
+    const area = this.#area.getBoundingClientRect();
+    if (row.top >= area.top && row.bottom <= area.bottom) return;
+    this.#area.scrollTop += (row.top + row.bottom - area.top - area.bottom) / 2;
   }
 
   toTop() {

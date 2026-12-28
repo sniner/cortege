@@ -8,6 +8,7 @@ import { Adding, DragControl, Ending, Linking, Moving, Refused, Tapping } from "
 import { FactorPanel } from "./factor.js";
 import { END, START } from "./graph.js";
 import { OnAir } from "./on-air.js";
+import { Search } from "./search.js";
 import { GraphView } from "./view.js";
 
 const PLACE = "desk"; // in the storage of the browser
@@ -20,6 +21,7 @@ class Desk extends EventTarget {
   #factor = new FactorPanel(this);
   #drag = new DragControl(this, this.#view, (event) => this.#begin(event));
   #onAir = new OnAir(this);
+  #search = new Search(this);
   #selected = null; // id
   #path = null; // a round chosen by chance
   #linking = null; // the node after which a new branch is to start
@@ -43,6 +45,10 @@ class Desk extends EventTarget {
   get root() {
     return this.#trail[0]?.id ?? this.draft?.id ?? null;
   }
+  /** The id of the selected node, or null. */
+  get selected() {
+    return this.#selected;
+  }
   get busy() {
     return this.#drag.active || this.#factor.edge !== null;
   }
@@ -55,6 +61,7 @@ class Desk extends EventTarget {
     this.draft = draft;
     this.#trail = trail;
     this.#selected = null;
+    this.#search.clear();
     this.#settle();
     localStorage.setItem(PLACE, JSON.stringify({ id, trail }));
     this.#naming(false);
@@ -88,8 +95,7 @@ class Desk extends EventTarget {
       const places = graph.layout().order.filter((node) => graph.nodes[node] === ref);
       if (!places.length) return toast("The track is not in the unsaved version of this playlist.");
       const node = places[(places.indexOf(this.#selected) + 1) % places.length];
-      this.select(node);
-      this.#view.center(node);
+      this.goTo(node);
     });
   }
 
@@ -217,6 +223,12 @@ class Desk extends EventTarget {
     this.draw();
   }
 
+  /** Select a node and scroll to it. */
+  goTo(id) {
+    this.select(id);
+    this.#view.center(id);
+  }
+
   /** A click on a node. */
   activate(id) {
     if (this.draft.item(id)?.opens) this.#open(() => this.#enter(id));
@@ -254,6 +266,7 @@ class Desk extends EventTarget {
     if (!draft) return;
     this.#view.draw(draft, {
       selected: this.#selected,
+      found: this.#search.find(draft),
       playing: this.#onAir.node,
       path: this.#path,
       from: this.#linking ?? this.#ending?.s,
@@ -447,6 +460,8 @@ class Desk extends EventTarget {
     const typing = event.target.matches("input, select");
     if (command && key === "s") {
       if (this.draft.dirty) this.save();
+    } else if (command && key === "f" && !event.shiftKey && !this.#search.active && this.draft.graph.size) {
+      this.#search.start(); // pressed again in the field, the browser opens its own search
     } else if (event.key === "Escape" && (this.#linking || this.#ending || this.#factor.edge)) {
       this.#settle();
       this.draw();

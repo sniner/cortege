@@ -33,6 +33,10 @@ export class Track extends Item {
   get missing() {
     return Boolean(this.data.missing);
   }
+  /** What the search in the playlist looks at. */
+  get words() {
+    return this.hint;
+  }
   get length() {
     const own = this.data.duration ?? 0;
     return { shortest: own, average: own, longest: own };
@@ -65,6 +69,9 @@ export class Playlist extends Item {
   }
   get opens() {
     return true;
+  }
+  get words() {
+    return this.title;
   }
   get length() {
     const { shortest, duration: average, longest } = this.data;
