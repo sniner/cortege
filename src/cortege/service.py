@@ -220,7 +220,8 @@ class ChannelDetail(ChannelItem):
 
 
 Name = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=stations.MAX_NAME),
 ]
 
 
@@ -659,6 +660,10 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
         stations.change_playlist(con, id, new.name, graph, new.changed)
         radio.update_now()
         return playlist_detail(con, id)
+
+    @app.post("/api/playlists/{id}/copy", status_code=201)
+    def copy_playlist(con: Database, id: int) -> PlaylistDetail:
+        return playlist_detail(con, stations.copy_playlist(con, id))
 
     @app.delete("/api/playlists/{id}", status_code=204)
     def delete_playlist(con: Database, id: int) -> None:

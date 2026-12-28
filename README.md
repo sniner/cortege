@@ -138,6 +138,10 @@ have branches before, after and beside it like a track. Click it to open it; the
 back is above its name. The same playlist can be part of several others, and a change to
 it applies to all of them.
 
+"Duplicate" on the card of a playlist makes a copy of its saved version and opens it, for
+example to try something without changing the original. The copy is not on air. Playlists
+inside it are not copied: both have the same ones.
+
 To find a track in the open playlist, type a part of its title, artist or album into the
 field above the tracks. The first match is selected while you type, and Enter goes on to
 the next one. The tracks of a playlist inside the open one are not searched.

@@ -197,6 +197,40 @@ def test_playlist_in_a_playlist(client: TestClient) -> None:
     assert response.json()["detail"] == "the playlist is part of Outer"
 
 
+def test_copy_of_a_playlist(client: TestClient) -> None:
+    new = client.post("/api/playlists", json={"name": "Evening"}).json()
+    address = f"/api/playlists/{new['id']}"
+    original = client.put(address, json=branched(new["changed"])).json()
+    client.put(f"{address}/on-air", json={"on": True})
+
+    response = client.post(f"{address}/copy")
+    assert response.status_code == 201
+    copy = response.json()
+    assert copy["name"] == "Evening copy"
+    assert (copy["nodes"], copy["edges"]) == (original["nodes"], original["edges"])
+    on_air = {p["name"]: p["on_air"] for p in client.get("/api/playlists").json()}
+    assert on_air == {"Evening": True, "Evening copy": False}
+
+    again = client.post(f"/api/playlists/{copy['id']}/copy").json()
+    assert again["name"] == "Evening copy 2"
+    assert client.post("/api/playlists/999/copy").status_code == 404
+
+
+def test_copy_of_a_playlist_with_parts_and_a_long_name(client: TestClient) -> None:
+    part = client.post("/api/playlists", json={"name": "Part"}).json()
+    new = client.post("/api/playlists", json={"name": "x" * 80}).json()
+    nodes = [{"id": "x", "playlist": part["id"]}, {"id": "y", "track": "a/2"}]
+    body = branched(new["changed"], name=new["name"], nodes=nodes)
+    client.put(f"/api/playlists/{new['id']}", json=body)
+
+    copy = client.post(f"/api/playlists/{new['id']}/copy").json()
+    assert copy["name"] == "x" * 75 + " copy"
+    assert [p["id"] for p in copy["playlists"]] == [part["id"]]
+    # The part knows the copy, so it cannot be deleted.
+    assert client.delete(f"/api/playlists/{new['id']}").status_code == 204
+    assert client.delete(f"/api/playlists/{part['id']}").status_code == 409
+
+
 def test_playlists_of_a_track(client: TestClient) -> None:
     def add(name: str, *tracks: str) -> int:
         new = client.post("/api/playlists", json={"name": name}).json()

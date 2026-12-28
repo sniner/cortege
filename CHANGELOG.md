@@ -30,4 +30,5 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 - **On air**: every playlist has a switch that makes it a channel of its own
 - **Playlists in playlists**: a playlist can be part of another one, so a long one can be split into
   parts that are edited on their own
+- **Duplicate**: a button on the card of a playlist makes a copy of it and opens the copy
 - **`cortege import`**: makes a playlist from an M3U or text file and puts it on a channel

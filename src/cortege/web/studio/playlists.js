@@ -1,7 +1,8 @@
-// All playlists: make them, open them, put them on air and delete them.
+// All playlists: make them, copy them, open them, put them on air and delete them.
 
 import { $, count, duration, el, get, send, toast } from "./common.js";
 import { desk } from "./editor/desk.js";
+import { Draft } from "./editor/draft.js";
 import { Playlist, find, remember } from "./items.js";
 import { OnAirSwitch, air } from "./on-air-switch.js";
 
@@ -35,7 +36,7 @@ async function attempt(action) {
   } catch (e) {
     toast(`${e.message.charAt(0).toUpperCase()}${e.message.slice(1)}.`);
   }
-  if (!$("#playlists").hidden) show();
+  if (!$("#playlists").hidden) await show();
 }
 
 function adding(label, add) {
@@ -46,6 +47,22 @@ function adding(label, add) {
     if (name.value.trim()) attempt(() => add(name.value));
   });
   return form;
+}
+
+/** The copy is opened, as it is made to be changed. */
+function duplicating({ id, name }) {
+  const button = el("button", { type: "button", "aria-label": `Duplicate ${name}` }, "Duplicate");
+  button.addEventListener("click", async () => {
+    let copy;
+    button.disabled = true;
+    await attempt(async () => {
+      copy = await send("POST", `/api/playlists/${id}/copy`);
+      await desk.open(copy.id);
+      toast(`${copy.name} is open now.${Draft.isKept(id) ? ` The unsaved changes of ${name} are not in it.` : ""}`);
+    });
+    if (copy) document.querySelector(`[data-playlist="${copy.id}"]`)?.scrollIntoView({ block: "center" });
+  });
+  return button;
 }
 
 /** The first click asks, the second one deletes. */
@@ -76,6 +93,7 @@ function playlist(p) {
     el("div", { class: "head" }, el("button", { type: "button", class: "name" }, p.name),
       el("span", { class: "dim" }, facts.filter(Boolean).join(" · "))),
     el("div", { class: "foot" },
+      duplicating(p),
       deleting(p.name, async () => {
         await send("DELETE", `/api/playlists/${p.id}`);
         desk.forget(p.id);

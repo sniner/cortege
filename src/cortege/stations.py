@@ -15,6 +15,8 @@ from .describe import nfc
 from .playlist import END, START, Edge, Nested, Node, Playlist
 
 SLUG_RE = re.compile(r"[^a-z0-9]+")
+COPY_RE = re.compile(r" copy( [0-9]+)?$")
+MAX_NAME = 80  # characters
 
 
 class StationError(Exception):
@@ -117,6 +119,21 @@ def save_playlist(
             raise Conflict(f"there is a playlist {name!r} already")
         _store_parts(con, id, playlist)
     return id
+
+
+def copy_playlist(con: sqlite3.Connection, id: int) -> int:
+    """Store a copy under a name of its own. The playlists in it are the same as in the
+    original, not copies."""
+    playlist = load_playlist(con, id)
+    names = {r["id"]: r["name"] for r in con.execute("SELECT id, name FROM playlist")}
+    original = COPY_RE.sub("", names[id])
+    taken = set(names.values())
+    ending = " copy"
+    number = 1
+    while (name := original[: MAX_NAME - len(ending)] + ending) in taken:
+        number += 1
+        ending = f" copy {number}"
+    return save_playlist(con, name, playlist)
 
 
 def _store_parts(con: sqlite3.Connection, id: int, playlist: Playlist) -> None:
