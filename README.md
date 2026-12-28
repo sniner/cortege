@@ -51,7 +51,8 @@ services:
 ```
 
 - The folders `data` and `cache` have to exist and belong to the user the container runs
-  as. This user also has to be able to read the music. On Unraid that is `99:100`.
+  as. This user also has to be able to read the music. On Unraid that is often `99:100`,
+  but look at the owner of your files: if only the owner can read them, use that one.
 - `/data` has the database and belongs in your backup. `/cache` can be deleted at any time.
 - `/tmp` gets the short files of the streams, which are written all the time. `tmpfs`
   keeps them in memory.
