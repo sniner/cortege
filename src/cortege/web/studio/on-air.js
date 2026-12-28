@@ -71,7 +71,7 @@ function card(c, chart) {
   const [showTimeline, program] = timeline(c, i);
   const [showSharing, access] = sharing(c);
   const node = el("section", { class: "station", "data-playlist": c.playlist },
-    el("div", { class: "head" }, picture(c), el("button", { type: "button", class: "name", title: "Show the playlist" }, c.name)),
+    el("div", { class: "head" }, picture(c), el("button", { type: "button", class: "name", title: "Show the playlist" }, c.name), c.open ? openMark() : null),
     now ? current(now, c.time) : el("p", { class: "dim" }, "Nothing to play. The playlist is empty, or its files are missing."),
     ...waiting.map((p) => next(c, p)),
     chart,
@@ -132,6 +132,16 @@ function openSwitch(c) {
     show();
   });
   return el("label", { class: c.open ? "switch on" : "switch" }, box, "Everyone can listen, without an account");
+}
+
+/** A transmitter after the name: whoever runs an open channel may need a licence for the
+ * music, so it has to be seen at once. */
+function openMark() {
+  const text = "Open: everyone can listen, without an account";
+  const mark = el("span", { class: "open-mark", role: "img", title: text, "aria-label": text });
+  mark.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="1.7"/>'
+    + '<path d="M12 12.5V22M8.8 5.8a4.5 4.5 0 0 0 0 6.4M15.2 5.8a4.5 4.5 0 0 1 0 6.4M6.3 3.3a8 8 0 0 0 0 11.4M17.7 3.3a8 8 0 0 1 0 11.4"/></svg>';
+  return mark;
 }
 
 function listenButton(c) {

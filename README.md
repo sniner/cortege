@@ -223,8 +223,9 @@ new passwords. Only an admin sees them there. The last admin cannot be locked or
 deleted.
 
 To let everyone listen to a channel, an admin can unfold "Sharing" on its card and turn
-on "Everyone can listen, without an account". Its streams need no token then. The other
-channels stay hidden from people without an account.
+on "Everyone can listen, without an account". Its streams need no token then, and a
+transmitter after its name on the page On air shows that it is open. The other channels
+stay hidden from people without an account.
 
 Where it is hard to run a command, as in a container, `cortege serve` can add the first
 account: set the environment variables `CORTEGE_ADMIN_NAME` and

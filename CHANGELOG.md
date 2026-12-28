@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ## [Unreleased]
 
+### Added
+
+- **Mark for open channels**: a transmitter after the name of a channel on the page On air shows that
+  everyone can listen to it without an account
+
 ### Fixed
 
 - **On air**: the card of a channel shows how many people are listening now. Before, it only had the
