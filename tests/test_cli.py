@@ -5,7 +5,7 @@ import pytest
 from conftest import Library
 
 from cortege import accounts, stations
-from cortege.cli import add_admin, main
+from cortege.cli import add_admin, main, parse_args
 
 
 def test_import(library: Library, tmp_path: Path) -> None:
@@ -65,9 +65,14 @@ def test_user_commands_do_not_create_a_database(tmp_path: Path) -> None:
     assert not (tmp_path / "typo").exists()
 
 
-def test_library_is_needed_except_for_accounts() -> None:
+def test_library_is_needed_except_for_accounts(
+    library: Library, monkeypatch: pytest.MonkeyPatch
+) -> None:
     with pytest.raises(SystemExit):
         main(["scan"])
+    monkeypatch.setenv("CORTEGE_LIBRARY", "/not/mounted")
+    assert main(["scan"]) == 2
+    assert main(["user", "list", "--data", str(library.data)]) == 0
 
 
 def test_admin_from_the_environment(
@@ -89,3 +94,21 @@ def test_admin_from_the_environment(
     monkeypatch.setenv("CORTEGE_ADMIN_PASSWORD", "another horse")
     add_admin(con)
     assert accounts.has_password(con, ada.id, "battery staple"), "it stays as it is"
+
+
+def test_options_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CORTEGE_LIBRARY", "/music")
+    monkeypatch.setenv("CORTEGE_DATA", "/data")
+    monkeypatch.setenv("CORTEGE_PORT", "8000")
+    monkeypatch.setenv("CORTEGE_PROXY", "192.0.2.7 198.51.100.0/24")
+    monkeypatch.setenv("CORTEGE_SCAN_AT", "never")
+    args = parse_args(["serve"])
+    assert (args.library, args.data) == (Path("/music"), Path("/data"))
+    assert (args.port, args.scan_at) == (8000, None)
+    assert args.proxy == ["192.0.2.7/32", "198.51.100.0/24"]
+    args = parse_args(["--library", "/other", "serve", "--port", "9000"])
+    assert (args.library, args.port) == (Path("/other"), 9000), "an option counts more"
+    assert parse_args(["user", "list"]).data == Path("/data")
+    monkeypatch.setenv("CORTEGE_PROXY", "proxy.example.com")
+    with pytest.raises(SystemExit):
+        parse_args(["serve"])

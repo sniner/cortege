@@ -6,6 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Added
 
+- **Docker image**: `ghcr.io/sniner/cortege`, for amd64 and arm64. See "Using the Docker image" in
+  the README
+- **Options as environment variables**: `CORTEGE_LIBRARY`, `CORTEGE_DATA` and others, listed by
+  `cortege --help`
 - **Login**: the web player and the studio need an account now. After five wrong passwords the next
   attempts have to wait, longer each time
 - **Settings**: the gear in the studio leads to a page where admins add, lock and delete accounts

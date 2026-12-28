@@ -30,11 +30,16 @@ log = logging.getLogger("cortege")
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="cortege", description="A radio station for your own music library."
+        prog="cortege",
+        description="A radio station for your own music library.",
+        epilog="The environment variables CORTEGE_LIBRARY, CORTEGE_DATA, CORTEGE_CACHE, "
+        "CORTEGE_HOST, CORTEGE_PORT, CORTEGE_PROXY and CORTEGE_SCAN_AT take the place of "
+        "the options with these names.",
     )
     parser.add_argument(
         "--library",
         type=Path,
+        default=os.environ.get("CORTEGE_LIBRARY") or None,
         metavar="DIR",
         help="the music library: a folder per artist with a folder per album in it; "
         "needed by every command except 'user'",
@@ -141,31 +146,34 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument(
         "--cache",
         type=Path,
-        default=home("XDG_CACHE_HOME", ".cache"),
+        default=os.environ.get("CORTEGE_CACHE") or home("XDG_CACHE_HOME", ".cache"),
         metavar="DIR",
         help="folder for scaled covers, can be deleted at any time (default: %(default)s)",
     )
     p.add_argument(
         "--host",
-        default="127.0.0.1",
+        default=os.environ.get("CORTEGE_HOST") or "127.0.0.1",
         help="address to listen on (default: %(default)s)",
     )
     p.add_argument(
-        "--port", type=int, default=8480, help="port to listen on (default: %(default)s)"
+        "--port",
+        type=int,
+        default=os.environ.get("CORTEGE_PORT") or 8480,
+        help="port to listen on (default: %(default)s)",
     )
     p.add_argument(
         "--proxy",
         type=network,
         action="append",
-        default=["127.0.0.1", "::1"],
         metavar="ADDRESS",
         help="address or network of a reverse proxy on another computer, which has to "
-        "send X-Forwarded-For and X-Forwarded-Proto; may be repeated",
+        "send X-Forwarded-For and X-Forwarded-Proto; may be repeated "
+        "(in CORTEGE_PROXY: separated by spaces)",
     )
     p.add_argument(
         "--scan-at",
         type=clock_time,
-        default="04:00",
+        default=os.environ.get("CORTEGE_SCAN_AT") or "04:00",
         metavar="HH:MM",
         help="when to read the library every day, or 'never' (default: %(default)s)",
     )
@@ -179,6 +187,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.library is None and args.command != "user":
         parser.error(f"{args.command} needs the music library, name it with --library")
+    if args.command == "serve" and args.proxy is None:
+        try:
+            args.proxy = [network(a) for a in os.environ.get("CORTEGE_PROXY", "").split()]
+        except argparse.ArgumentTypeError as e:
+            parser.error(f"CORTEGE_PROXY: {e}")
     return args
 
 
@@ -222,7 +235,7 @@ def add_data_folder(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--data",
         type=Path,
-        default=home("XDG_DATA_HOME", ".local/share"),
+        default=os.environ.get("CORTEGE_DATA") or home("XDG_DATA_HOME", ".local/share"),
         metavar="DIR",
         help="folder for the database (default: %(default)s)",
     )
@@ -268,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     level = logging.WARNING if args.quiet else logging.INFO
     logging.basicConfig(level=level, format="%(message)s", stream=sys.stderr)
-    if args.library is not None and not args.library.is_dir():
+    if args.command != "user" and not args.library.is_dir():
         log.error("%s: no such directory, check that the share is mounted", args.library)
         return 2
     commands = {
@@ -504,7 +517,7 @@ def run_serve(args: argparse.Namespace) -> int:
         port=args.port,
         log_level="warning",
         # Without the address of the visitor, failed logins would count for everyone.
-        forwarded_allow_ips=args.proxy,
+        forwarded_allow_ips=["127.0.0.1", "::1", *args.proxy],
         # A listener of an MP3 stream would never end the connection.
         timeout_graceful_shutdown=2,
     )

@@ -15,7 +15,6 @@ together stay together. The same playlist sounds different on every round.
 Planned:
 
 - a player that can be installed as an app
-- a Docker image
 
 ## Installing
 
@@ -24,6 +23,51 @@ cortege needs Python 3.12 or later, [ffmpeg](https://ffmpeg.org/) and git. With
 
 ```
 uv tool install git+https://github.com/sniner/cortege@v0.1.0
+```
+
+### Using the Docker image
+
+`ghcr.io/sniner/cortege` has everything in it, for amd64 and arm64. For example with
+Docker Compose:
+
+```yaml
+services:
+  cortege:
+    image: ghcr.io/sniner/cortege
+    restart: unless-stopped
+    user: "1000:1000"
+    ports:
+      - "8480:8480"
+    volumes:
+      - /mnt/music:/music:ro
+      - ./data:/data
+      - ./cache:/cache
+    tmpfs:
+      - /tmp
+    environment:
+      TZ: Europe/Berlin
+      CORTEGE_ADMIN_NAME: ada
+      CORTEGE_ADMIN_PASSWORD: choose-a-password
+```
+
+- The folders `data` and `cache` have to exist and belong to the user the container runs
+  as. This user also has to be able to read the music. On Unraid that is `99:100`.
+- `/data` has the database and belongs in your backup. `/cache` can be deleted at any time.
+- `/tmp` gets the short files of the streams, which are written all the time. `tmpfs`
+  keeps them in memory.
+- `TZ` decides when it is 4:00 and the library is read.
+- The [first account](#accounts) is added at the start. Remove the two variables
+  afterwards if the password should not stay in the file.
+
+The options of the commands can be set as variables too: `CORTEGE_PROXY`,
+`CORTEGE_SCAN_AT` and the others that `cortege --help` lists. Run other commands in the
+container, for example `docker compose exec cortege cortege user list`.
+
+The library needs an `album.toml` in every album folder, see the next section. To write
+them, the container has to be able to change the library, so run this once without `:ro`:
+
+```
+docker run --rm --user 1000:1000 -v /mnt/music:/music ghcr.io/sniner/cortege describe
 ```
 
 ## Describing the library
@@ -268,6 +312,8 @@ An album that is gone from the library is no longer shown, but it is not forgott
 it is back, it is the same album as before. If many albums are gone at once, nothing is
 changed, because then a disk or a network share is probably missing. If you did remove
 them, run `cortege --library /mnt/music scan --allow-missing`.
+
+All of these can also be set as environment variables, such as `CORTEGE_DATA` for `--data`.
 
 - `--host ADDRESS`, `--port PORT`: where to listen, default 127.0.0.1 and 8480
 - `--data DIR`: folder for the database, default `~/.local/share/cortege`
