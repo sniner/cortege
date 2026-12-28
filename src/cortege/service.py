@@ -5,12 +5,13 @@ import contextlib
 import logging
 import re
 import sqlite3
+import tempfile
 import threading
 import time as clock
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
-from importlib import resources
+from importlib import metadata, resources
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -20,7 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 
-from . import catalog, stations
+from . import catalog, clips, stations
 from .covers import SIZES, CoverError, icon, thumbnail
 from .playlist import START, Edge, Node, Playlist, PlaylistError
 from .radio import Radio, Station, find_file
@@ -48,6 +49,7 @@ AUDIO_TYPES = {
 }
 SHOWN_PLAYS = 10  # before and after the current one
 MAX_ICON = 10_000_000  # bytes
+MAX_CLIP = 500_000_000  # bytes
 HEARD_PLAYS = 3  # a listener may still hear one that has ended
 
 Sort = Literal["artist", "title", "year", "-year", "-added", "-plays"]
@@ -82,6 +84,12 @@ class ScanState(BaseModel):
     problem_count: int = 0
     problems: list[Problem] = []
     undescribed: list[str] = []  # folders with music but without album.toml
+
+
+class Status(BaseModel):
+    version: str
+    started: float  # Unix time
+    time: float  # of the server, as Unix time
 
 
 class LibraryInfo(BaseModel):
@@ -170,6 +178,7 @@ class PlayItem(FoundTrack):
     places: list[Place]  # from the playlist of the channel to the one with the track
     start: float  # Unix time
     failed: bool
+    clip: bool  # played once; it has no artist, and its album is empty
 
 
 class ChannelItem(BaseModel):
@@ -365,6 +374,7 @@ def create_app(settings: Settings) -> FastAPI:
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         settings.data.mkdir(parents=True, exist_ok=True)
         catalog.connect(settings.database).close()
+        app.state.started = clock.time()
         radio.start()
         if settings.scan_on_start:
             scanner.start()
@@ -398,6 +408,13 @@ async def secure(
 
 
 def add_routes(app: FastAPI, settings: Settings, scanner: Scanner) -> None:
+    version = metadata.version("cortege")
+
+    @app.get("/api/status")
+    def status(request: Request) -> Status:
+        started: float = request.app.state.started
+        return Status(version=version, started=started, time=clock.time())
+
     @app.get("/api/library")
     def library(con: Database) -> LibraryInfo:
         t = catalog.totals(con)
@@ -567,6 +584,26 @@ async def picture(request: Request) -> bytes:
 PictureData = Annotated[bytes, Depends(picture)]
 
 
+async def upload(request: Request) -> AsyncIterator[Path]:
+    """The body as a file that is deleted after the request."""
+    # Other web sites can make a browser send a form or plain text, but not this type.
+    if request.headers.get("content-type") != "application/octet-stream":
+        raise HTTPException(415, "the type has to be application/octet-stream")
+    radio: Radio = request.app.state.radio
+    size = 0
+    with tempfile.NamedTemporaryFile(dir=radio.clips, suffix=".upload") as file:
+        async for part in request.stream():
+            size += len(part)
+            if size > MAX_CLIP:
+                raise HTTPException(413, "the file is larger than 500 MB")
+            file.write(part)
+        file.flush()
+        yield Path(file.name)
+
+
+Upload = Annotated[Path, Depends(upload)]
+
+
 def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
     @app.exception_handler(stations.StationError)
     def refused(_: Request, e: stations.StationError) -> JSONResponse:
@@ -622,6 +659,27 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
             stations.set_icon(con, channel, icon(data))
         except CoverError as e:
             raise HTTPException(422, str(e)) from e
+        radio.update_now()
+
+    @app.post("/api/channels/{channel}/clips", status_code=201)
+    def add_clip(con: Database, station: OnAir, file: Upload, name: Name) -> PlayItem:
+        """Play a file once after the current track. The body is the file."""
+        nothing = stations.Conflict("the channel has nothing to play")
+        if station.timeline.at(clock.time()) is None:
+            raise nothing
+        try:
+            clip = clips.add(con, radio.clips, file, name)
+        except clips.ClipError as e:
+            raise HTTPException(422, str(e)) from e
+        if (play := station.timeline.insert(clip, clock.time())) is None:
+            raise nothing
+        radio.update_now()
+        return play_items(con, station, [play])[0]
+
+    @app.delete("/api/channels/{channel}/clips/{id}", status_code=204)
+    def withdraw_clip(station: OnAir, id: int) -> None:
+        if not station.timeline.withdraw(f"/{id}", clock.time()):
+            raise stations.Conflict("it has begun already or begins in a moment")
         radio.update_now()
 
     @app.get("/api/albums/{album}/tracks/{track}/audio")
@@ -731,20 +789,35 @@ def channel_detail(
 def play_items(
     con: sqlite3.Connection, station: Station, plays: list[Play]
 ) -> list[PlayItem]:
-    rows = stations.track_rows(con, [p.track for p in plays])
+    found = {
+        ref: found_track(row)
+        for ref, row in stations.track_rows(con, [p.track for p in plays]).items()
+    } | {p.track: found_clip(p) for p in plays if clips.is_clip(p.track)}
     return [
         PlayItem(
-            **found_track(rows[p.track]).model_dump(exclude={"duration"}),
+            **found[p.track].model_dump(exclude={"duration"}),
             duration=p.duration,
             places=[
                 Place(playlist=id, node=node) for id, node in station.timeline.places(p)
             ],
             start=p.start,
             failed=p.failed,
+            clip=clips.is_clip(p.track),
         )
         for p in plays
-        if p.track in rows
+        if p.track in found
     ]
+
+
+def found_clip(play: Play) -> FoundTrack:
+    return FoundTrack(
+        id=play.track[1:],
+        title=play.label,
+        artist=[],
+        duration=play.duration,
+        track_gain=play.gain,
+        album=AlbumItem(id="", title="", artist=[], year=None, cover=None),
+    )
 
 
 def has_cover(stamp: str | None) -> bool:

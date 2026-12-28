@@ -99,7 +99,7 @@ CREATE TABLE play (
     id INTEGER PRIMARY KEY,
     channel TEXT NOT NULL,
     node TEXT NOT NULL,            -- of the playlist
-    album TEXT NOT NULL,
+    album TEXT NOT NULL,           -- empty for a clip
     track TEXT NOT NULL,
     start REAL NOT NULL,           -- Unix time
     duration REAL NOT NULL,
@@ -133,8 +133,24 @@ CREATE INDEX part_by_contained ON part (contains);
 # A channel that is off keeps its address and its icon for the next time.
 ON_AIR_SCHEMA = "ALTER TABLE channel ADD COLUMN on_air INTEGER NOT NULL DEFAULT 1;"
 
+CLIP_SCHEMA = """
+CREATE TABLE clip (                -- files that were played once, see clips.py
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    duration REAL NOT NULL,
+    gain REAL NOT NULL             -- dB
+);
+"""
+
 # Entry n brings a database from version n to n + 1.
-MIGRATIONS = (SCHEMA, RADIO_SCHEMA, ICON_SCHEMA, NESTED_SCHEMA, ON_AIR_SCHEMA)
+MIGRATIONS = (
+    SCHEMA,
+    RADIO_SCHEMA,
+    ICON_SCHEMA,
+    NESTED_SCHEMA,
+    ON_AIR_SCHEMA,
+    CLIP_SCHEMA,
+)
 VERSION = len(MIGRATIONS)
 
 SORTS = {

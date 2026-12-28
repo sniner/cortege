@@ -11,8 +11,10 @@ import random
 import sqlite3
 import threading
 from dataclasses import dataclass
+from itertools import groupby
 
-from . import catalog
+from . import catalog, clips
+from .clips import Clip, is_clip
 from .playlist import Nested, Step
 from .stations import Channel, load_nested, split, track_rows
 
@@ -28,7 +30,7 @@ UNKNOWN_GAIN = -6.0  # dB, for files without ReplayGain; about the usual value
 
 @dataclass(eq=False)
 class Play:
-    node: str  # as in playlist.Step
+    node: str  # as in playlist.Step; the same as track for a clip
     track: str
     label: str  # for players that show one line of text
     duration: float  # seconds, as the catalog has it until the end was reached
@@ -71,11 +73,19 @@ class Timeline:
             ).fetchone()
             self._ahead = row["ahead"] if row else None
             if self._plays and self._ahead:
-                nodes: list[str] = json.loads(self._ahead)
-                assert self._playlist is not None
-                steps = [s for n in nodes if (s := self._playlist.step(n))]
-                self._append(steps, self._plays[-1].end)
+                self._plan(con, json.loads(self._ahead))
             self.fill(now)
+
+    def _plan(self, con: sqlite3.Connection, nodes: list[str]) -> None:
+        """Add the plays that were to come when the service was stopped."""
+        assert self._playlist is not None
+        for once, group in groupby(nodes, is_clip):
+            if once:
+                found = [clip for n in group if (clip := clips.find(con, n))]
+                self._append_clips([clip_play(clip) for clip in found])
+            else:
+                steps = [s for n in group if (s := self._playlist.step(n))]
+                self._append(steps, self._plays[-1].end)
 
     def _read_playlist(self, con: sqlite3.Connection) -> None:
         self._playlist = load_nested(con, self.channel.playlist)
@@ -94,13 +104,60 @@ class Timeline:
             self.channel = channel
             self._read_playlist(con)
             assert self._playlist is not None
-            self._plays = [p for p in self._plays if p.start <= now + NEAR]
+            begun = self._begun(now)
+            waiting = [p for p in self._plays[begun:] if is_clip(p.track)]
+            del self._plays[begun:]
             if self._plays:
-                last = self._plays[-1]
-                steps = self._playlist.walk_after(last.node, self._rng) if same else None
+                self._append_clips(waiting)
+                last = next(
+                    (p for p in reversed(self._plays) if not is_clip(p.track)), None
+                )
+                steps = (
+                    self._playlist.walk_after(last.node, self._rng)
+                    if same and last
+                    else None
+                )
                 if steps:
-                    self._append(steps, last.end)
+                    self._append(steps, self._plays[-1].end)
             self.fill(now)
+
+    def _begun(self, now: float) -> int:
+        """The number of plays that can no longer be changed."""
+        return sum(p.start <= now + NEAR for p in self._plays)
+
+    def insert(self, clip: Clip, now: float) -> Play | None:
+        """Play a clip after the current track and the clips that wait already. Return
+        None if the channel plays nothing."""
+        with self._lock:
+            self.fill(now)
+            if not (i := self._begun(now)):
+                return None
+            while i < len(self._plays) and is_clip(self._plays[i].track):
+                i += 1
+            play = clip_play(clip, self._plays[i - 1].end)
+            self._shift(i, play.duration)
+            self._plays.insert(i, play)
+            return play
+
+    def withdraw(self, track: str, now: float) -> bool:
+        """Take a clip out again. Return False if it has begun or is about to."""
+        with self._lock:
+            for i in range(self._begun(now), len(self._plays)):
+                if self._plays[i].track == track:
+                    play = self._plays.pop(i)
+                    self._shift(i, -play.duration)
+                    return True
+            return False
+
+    def _shift(self, first: int, seconds: float) -> None:
+        for play in self._plays[first:]:
+            play.start += seconds
+            play.stored = False
+
+    def _append_clips(self, plays: list[Play]) -> None:
+        for play in plays:
+            play.start = self._plays[-1].end
+            self._plays.append(play)
 
     def fill(self, now: float) -> None:
         """Plan ahead. If the channel has no playable track, there are no plays."""
@@ -168,9 +225,7 @@ class Timeline:
             play.failed = failed
             play.stored = False
             if play in self._plays:
-                for later in self._plays[self._plays.index(play) + 1 :]:
-                    later.start += difference
-                    later.stored = False
+                self._shift(self._plays.index(play) + 1, difference)
 
     def around(self, now: float, before: int, after: int) -> list[Play]:
         """The current play with some before and after it."""
@@ -226,13 +281,22 @@ class Timeline:
         play.stored = True
 
 
+def clip_play(clip: Clip, start: float = 0.0) -> Play:
+    return Play(clip.track, clip.track, clip.name, clip.duration, clip.gain, start)
+
+
 def stored_play(con: sqlite3.Connection, row: sqlite3.Row) -> Play:
     track = f"{row['album']}/{row['track']}"
-    found = track_rows(con, [track]).get(track)
+    if is_clip(track):
+        clip = clips.find(con, track)
+        name = clip.name if clip else ""
+    else:
+        found = track_rows(con, [track]).get(track)
+        name = label(found) if found else ""
     return Play(
         row["node"],
         track,
-        label(found) if found else "",
+        name,
         row["duration"],
         row["gain"],
         row["start"],

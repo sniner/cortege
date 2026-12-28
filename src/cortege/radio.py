@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from . import catalog
+from . import catalog, clips
 from .describe import nfc
 from .playlist import PlaylistError
 from .sender import Hls, Mp3, Source
@@ -63,6 +63,7 @@ class Radio:
     ) -> None:
         self.database = database
         self.library = library.resolve()
+        self.clips = database.parent / clips.FOLDER
         self.stations: dict[str, Station] = {}
         self._missing = missing
         self._folder = Path()
@@ -74,6 +75,7 @@ class Radio:
 
     def start(self) -> None:
         self._folder = Path(tempfile.mkdtemp(prefix="cortege-"))
+        clips.remove_old(self.clips)
         with contextlib.closing(catalog.connect(self.database)) as con:
             # No player has reported yet.
             now = time.time()
@@ -184,6 +186,9 @@ class Radio:
 
     def locate(self, play: Play) -> Path | None:
         """The file as the catalog knows it now, or None if it is not there."""
+        if clips.is_clip(play.track):
+            path = clips.path_of(self.clips, play.track)
+            return path if path.is_file() else None
         with contextlib.closing(catalog.connect(self.database)) as con:
             return find_file(con, self.library, *split(play.track))
 

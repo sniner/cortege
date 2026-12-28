@@ -6,6 +6,7 @@ import pytest
 from conftest import Library
 
 from cortege import stations
+from cortege.clips import Clip
 from cortege.playlist import END, START, Edge, Node, Playlist
 from cortege.stations import Channel
 from cortege.timeline import AHEAD, LEAD, Timeline
@@ -197,3 +198,45 @@ def test_playlist_cannot_contain_itself(filled: Library) -> None:
 
 def tracks_of(library: Library, id: int) -> list[str]:
     return stations.load_nested(library.con, id).tracks()
+
+
+def test_clip_is_played_once_after_the_current_track(filled: Library) -> None:
+    timeline = on_air(filled, "a/1", "b/1")
+    con = filled.con
+    ids = [
+        con.execute("INSERT INTO clip (name, duration, gain) VALUES (?, 10, 0)", [name])
+        for name in ("News", "Weather", "Mistake")
+    ]
+    news, weather, mistake = (Clip(c.lastrowid or 0, "x", 10.0, 0.0) for c in ids)
+    for clip in (news, weather, mistake):
+        assert timeline.insert(clip, NOW)
+    assert timeline.withdraw(mistake.track, NOW)
+    expected = ["a/1", news.track, weather.track, "b/1", "a/1"]
+    assert tracks(timeline, after=4) == expected
+    plays = timeline.around(NOW, 0, 9)
+    assert all(p.end == q.start for p, q in zip(plays, plays[1:], strict=False))
+    assert timeline.places(plays[1]) == []
+
+    # They are kept when the playlist is changed and when the service is restarted.
+    nodes = [Node("1", "a/1"), Node("9", "b/2")]
+    changed = Playlist(nodes, [Edge(START, "1"), Edge("1", "9"), Edge("9", END)])
+    stations.save_playlist(con, "p", changed, replace=True)
+    timeline.replace(con, stations.channels(con)[0], NOW)
+    expected = ["a/1", news.track, weather.track, "b/2", "a/1"]
+    assert tracks(timeline, after=4) == expected
+    timeline.store(con, NOW)
+    timeline = tune(con)
+    assert tracks(timeline, after=4) == expected
+    assert timeline.around(NOW, 0, 1)[1].label == "News"
+
+    # A change during a clip goes on after the track before it.
+    during = timeline.around(NOW, 0, 1)[1].start + 1
+    timeline.replace(con, stations.channels(con)[0], during)
+    assert tracks(timeline, during) == [news.track, weather.track, "b/2", "a/1"]
+    timeline.store(con, during)
+    assert tracks(tune(con, during), during)[0] == news.track
+    assert not timeline.withdraw(news.track, during)
+
+
+def test_clip_needs_a_channel_that_plays(filled: Library) -> None:
+    assert on_air(filled, "x/1").insert(Clip(1, "News", 10.0, 0.0), NOW) is None

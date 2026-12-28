@@ -81,3 +81,8 @@ def test_seconds_until() -> None:
     now = datetime(2026, 1, 1, 3, 0)
     assert seconds_until(clock(4, 0), now) == 3600
     assert seconds_until(clock(3, 0), now) == 24 * 3600
+
+
+def test_status(client: TestClient) -> None:
+    status = client.get("/api/status").json()
+    assert status["version"] and status["started"] <= status["time"]

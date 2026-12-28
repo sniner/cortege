@@ -4,11 +4,13 @@ import subprocess
 import time
 from collections.abc import Iterator
 from datetime import datetime
+from itertools import islice
 from pathlib import Path
 
 import pytest
 from conftest import Library
 from fastapi.testclient import TestClient
+from httpx2 import Response
 
 from cortege import audio, stations
 from cortege.scan import scan
@@ -144,3 +146,37 @@ def test_only_the_program_tells_what_comes_next(client: TestClient) -> None:
     assert heard["plays"] and all(p["start"] <= heard["time"] for p in heard["plays"])
     program = client.get("/api/channels/test/program").json()
     assert any(p["start"] > program["time"] for p in program["plays"])
+
+
+def test_clip(client: TestClient, radio: Library, tmp_path: Path) -> None:
+    address = "/api/channels/test/clips"
+    binary = {"content-type": "application/octet-stream"}
+
+    def send(data: bytes, name: str) -> Response:
+        params = {"name": name}
+        return client.post(address, params=params, content=data, headers=binary)
+
+    tone(tmp_path / "x.wav", 3)
+    tone(tmp_path / "y.mp3", 2, "title=The news")
+    first = send((tmp_path / "x.wav").read_bytes(), "Hello").json()
+    second = send((tmp_path / "y.mp3").read_bytes(), "y").json()
+    assert (first["title"], first["clip"], first["artist"]) == ("Hello", True, [])
+    assert first["duration"] == pytest.approx(3)
+    assert second["title"] == "The news"
+    # The tone of ffmpeg has about -21 LUFS.
+    assert first["track_gain"] == pytest.approx(3, abs=1.5)
+    plays = client.get("/api/channels/test/program").json()["plays"]
+    assert [p["title"] for p in plays if p["clip"]] == ["Hello", "The news"]
+
+    # The stream finds the file.
+    station = getattr(client.app, "state").radio.stations["test"]
+    source: Source = station.mp3.source
+    size = sum(len(d) for d in islice(source.pcm(first["start"]), 10))
+    assert size > SECOND
+
+    assert client.delete(f"{address}/{second['id']}").status_code == 204
+    assert client.delete(f"{address}/{second['id']}").status_code == 409
+    assert send(b"#EXTM3U\n#EXTINF:1,\n/etc/passwd\n", "x").status_code == 422
+    assert client.post(address, params={"name": "x"}, content=b"x").status_code == 415
+    left = {p.suffix for p in (radio.data / "clips").iterdir()}
+    assert left == {".flac"}
