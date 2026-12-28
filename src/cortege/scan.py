@@ -12,9 +12,9 @@ from itertools import batched
 from pathlib import Path
 
 from threnody.library import is_audio, is_skipped
-from threnody.tags import Reader, Stream, TagError, read_audio
+from threnody.tags import TagError
 
-from . import catalog
+from . import audio, catalog
 from .albumfile import NAME, Album, AlbumFileError, Track, read_album
 from .covers import has_embedded
 from .describe import nfc
@@ -64,7 +64,7 @@ class Discovery:
 
 @dataclass
 class Job:
-    """An audio file to be read for its length and format."""
+    """An audio file to be read for its length, format and gain."""
 
     album: str
     track: str
@@ -79,7 +79,7 @@ def scan(
     allow_missing: bool = False,
     jobs: int = 4,
     progress: Progress = lambda step, done, total: None,
-    read: Reader = read_audio,
+    read: audio.Reader = audio.read,
 ) -> Result:
     """Bring the catalog up to date with the album.toml files of the library.
 
@@ -126,12 +126,12 @@ def discover(library: Path, progress: Progress) -> Discovery:
                 found.albums[rel] = (folder / NAME).stat()
             except OSError as e:
                 found.unreadable[rel] = e.strerror or str(e)
-        audio = [f for f in filenames if is_audio(f) and not is_skipped(f)]
-        for name in audio:
+        music = [f for f in filenames if is_audio(f) and not is_skipped(f)]
+        for name in music:
             path = (rel / name).as_posix()
             found.audio[nfc(path)] = path
         inside = any(p in found.albums for p in (rel, *rel.parents))
-        if audio and not inside and not found.unseen(str(rel)):
+        if music and not inside and not found.unseen(str(rel)):
             found.undescribed.append(rel)
     return found
 
@@ -257,7 +257,7 @@ def store_tracks(con: sqlite3.Connection, album: Album) -> None:
     for position, t in enumerate(album.tracks, start=1):
         values = track_values(album.id, position, t)
         if (row := old.get(t.id)) and nfc(row["file"]) == nfc(t.file):
-            for column in ("stamp", *STREAM_COLUMNS):
+            for column in ("stamp", *AUDIO_COLUMNS):
                 values[column] = row[column]
         con.execute(
             f"INSERT INTO track ({', '.join(values)}) "
@@ -337,6 +337,8 @@ def store_cover(
 
 
 STREAM_COLUMNS = ("duration", "format", "bitrate", "sample_rate", "bit_depth")
+GAIN_COLUMNS = ("track_gain", "track_peak", "album_gain", "album_peak")
+AUDIO_COLUMNS = (*STREAM_COLUMNS, *GAIN_COLUMNS)
 
 
 def read_streams(
@@ -346,9 +348,9 @@ def read_streams(
     result: Result,
     jobs: int,
     progress: Progress,
-    read: Reader,
+    read: audio.Reader,
 ) -> None:
-    """Read length and format of the audio files that are new or changed."""
+    """Read length, format and gain of the audio files that are new or changed."""
     rows = con.execute(
         "SELECT t.album, t.id, t.stamp, a.folder, t.file FROM track t "
         "JOIN album a ON a.id = t.album WHERE NOT a.gone AND NOT t.missing "
@@ -364,9 +366,9 @@ def read_streams(
             return None
         return Job(row["album"], row["id"], path, now) if now != row["stamp"] else None
 
-    def load(job: Job) -> tuple[Job, Stream | str]:
+    def load(job: Job) -> tuple[Job, audio.Audio | str]:
         try:
-            return job, read(library / job.path).stream
+            return job, read(library / job.path)
         except (TagError, OSError) as e:
             return job, str(e)
 
@@ -384,17 +386,24 @@ def read_streams(
 
 
 def store_streams(
-    con: sqlite3.Connection, loaded: Iterable[tuple[Job, Stream | str]], result: Result
+    con: sqlite3.Connection,
+    loaded: Iterable[tuple[Job, audio.Audio | str]],
+    result: Result,
 ) -> None:
-    for job, stream in loaded:
-        if isinstance(stream, str):
+    for job, found in loaded:
+        if isinstance(found, str):
             # Without a stamp the file is read again next time, and reported again.
-            values = [None] * (len(STREAM_COLUMNS) + 1)
-            result.problems.append((job.path, f"cannot be read: {stream}"))
+            values = [None] * (len(AUDIO_COLUMNS) + 1)
+            result.problems.append((job.path, f"cannot be read: {found}"))
         else:
-            values = [job.stamp, *(getattr(stream, c) for c in STREAM_COLUMNS)]
+            gain = found.gain
+            values = [
+                job.stamp,
+                *(getattr(found.stream, c) for c in STREAM_COLUMNS),
+                *(gain.track, gain.track_peak, gain.album, gain.album_peak),
+            ]
         con.execute(
-            f"UPDATE track SET stamp = ?, {', '.join(f'{c} = ?' for c in STREAM_COLUMNS)} "
+            f"UPDATE track SET stamp = ?, {', '.join(f'{c} = ?' for c in AUDIO_COLUMNS)} "
             "WHERE album = ? AND id = ?",
             [*values, job.album, job.track],
         )

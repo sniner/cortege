@@ -1,0 +1,150 @@
+import random
+import sqlite3
+from pathlib import Path
+
+import pytest
+from conftest import Library
+
+from cortege import stations
+from cortege.playlist import END, START, Edge, Node, Playlist
+from cortege.stations import Channel
+from cortege.timeline import AHEAD, LEAD, Timeline
+
+NOW = 1_800_000_000.0
+
+
+@pytest.fixture
+def filled(library: Library) -> Library:
+    """Two albums; every track is 100 seconds long."""
+    library.add("Band/One", "a", ["A1", "A2", "A3"])
+    library.add("Band/Two", "b", ["B1", "B2"], title="Two")
+    library.scan()
+    return library
+
+
+def on_air(library: Library, *tracks: str, now: float = NOW) -> Timeline:
+    playlist = stations.in_order(tracks)
+    id = stations.save_playlist(library.con, "p", playlist, replace=True)
+    stations.add_channel(library.con, "C", id)
+    return tune(library.con, now)
+
+
+def tune(con: sqlite3.Connection, now: float = NOW) -> Timeline:
+    timeline = Timeline(stations.channels(con)[0], random.Random(1))
+    timeline.load(con, now)
+    return timeline
+
+
+def tracks(timeline: Timeline, now: float = NOW, after: int = 3) -> list[str]:
+    return [p.track for p in timeline.around(now, 0, after)]
+
+
+def test_plays_follow_each_other_and_repeat(filled: Library) -> None:
+    timeline = on_air(filled, "a/1", "b/1")
+    plays = timeline.around(NOW, 0, 3)
+    assert [p.track for p in plays] == ["a/1", "b/1", "a/1", "b/1"]
+    assert plays[0].start == NOW - LEAD
+    assert all(p.end == q.start for p, q in zip(plays, plays[1:], strict=False))
+    assert timeline.around(NOW, 0, 99)[-1].end >= NOW + AHEAD
+
+
+def test_goes_on_after_a_restart(filled: Library) -> None:
+    timeline = on_air(filled, "a/1", "b/1", "a/3")
+    timeline.store(filled.con, NOW + 80)
+    again = tune(filled.con, NOW + 90)
+    assert tracks(again, NOW + 90) == ["b/1", "a/3", "a/1", "b/1"]
+    assert again.around(NOW + 90, 0, 0)[0].start == NOW - LEAD + 100
+    # Nothing is written twice.
+    again.store(filled.con, NOW + 90)
+    assert filled.con.execute("SELECT count(*) FROM play").fetchone()[0] == 2
+
+
+def test_begins_anew_after_a_long_break(filled: Library) -> None:
+    on_air(filled, "a/1", "b/1").store(filled.con, NOW)
+    later = NOW + 86_400
+    again = tune(filled.con, later)
+    assert again.around(later, 0, 0)[0].start == later - LEAD
+
+
+def test_tracks_that_are_gone_are_left_out(filled: Library) -> None:
+    filled.con.execute("UPDATE track SET missing = 1 WHERE title = 'A2'")
+    timeline = on_air(filled, "a/1", "a/2", "x/9", "b/1")
+    assert tracks(timeline) == ["a/1", "b/1", "a/1", "b/1"]
+
+
+def test_nothing_playable(filled: Library) -> None:
+    timeline = on_air(filled, "x/1")
+    assert timeline.around(NOW, 5, 5) == []
+    assert timeline.at(NOW) is None
+
+
+def test_length_is_corrected(filled: Library) -> None:
+    timeline = on_air(filled, "a/1", "b/1")
+    first, second, third = timeline.around(NOW, 0, 2)
+    timeline.finished(first, 98.0)
+    assert (second.start, third.start) == (first.start + 98, first.start + 198)
+    # A second stream has cut into the track and gets a slightly different length.
+    timeline.finished(first, 98.1)
+    assert second.start == first.start + 98
+    timeline.finished(second, 2.0, failed=True)
+    assert third.start == first.start + 100
+    timeline.store(filled.con, NOW + 99)
+    rows = filled.con.execute("SELECT duration, failed FROM play ORDER BY start")
+    assert [tuple(r) for r in rows] == [(98.0, 0), (2.0, 1), (100.0, 0)]
+
+
+def test_gain(filled: Library) -> None:
+    """The album gain is for neighbours on the same album."""
+    timeline = on_air(filled, "a/1", "a/2", "b/1", "a/3", "b/2")
+    gains = [p.gain for p in timeline.around(NOW, 0, 4)]
+    assert gains == [-4.0, -4.0, -5.0, -5.0, -5.0]
+    filled.con.execute("UPDATE track SET track_gain = 9, track_peak = 0.5")
+    assert on_air(filled, "a/1", "b/1").around(NOW, 0, 0)[0].gain == pytest.approx(
+        6.02, abs=0.01
+    )
+    filled.con.execute("UPDATE track SET track_gain = NULL")
+    assert on_air(filled, "a/1", "b/1").around(NOW, 0, 0)[0].gain == -6.0
+
+
+def test_changed_playlist_goes_on_after_the_current_track(filled: Library) -> None:
+    timeline = on_air(filled, "a/1", "a/2", "a/3")
+    nodes = [Node("1", "a/1"), Node("9", "b/2")]
+    changed = Playlist(nodes, [Edge(START, "1"), Edge("1", "9"), Edge("9", END)])
+    stations.save_playlist(filled.con, "p", changed, replace=True)
+    timeline.replace(filled.con, stations.channels(filled.con)[0], NOW)
+    assert tracks(timeline) == ["a/1", "b/2", "a/1", "b/2"]
+
+
+def test_another_playlist_begins_at_its_start(filled: Library) -> None:
+    timeline = on_air(filled, "a/1", "a/2", "a/3")
+    other = stations.save_playlist(filled.con, "q", stations.in_order(["b/1", "b/2"]))
+    timeline.replace(filled.con, Channel("c", "C", other, ""), NOW)
+    assert tracks(timeline) == ["a/1", "b/1", "b/2", "b/1"]
+
+
+def test_memory_does_not_grow(filled: Library) -> None:
+    timeline = on_air(filled, "a/1", "b/1")
+    for now in range(int(NOW), int(NOW) + 20_000, 60):
+        timeline.fill(now)
+        timeline.store(filled.con, now)
+    assert len(timeline.around(NOW + 20_000, 999, 999)) < 40
+
+
+def test_paths(filled: Library, tmp_path: Path) -> None:
+    lines = [
+        "#EXTM3U",
+        "",
+        "Band/One/01 A1.flac",
+        f"{filled.root}/Band/Two/02 B2.flac",
+        "x",
+    ]
+    assert stations.find_paths(filled.con, filled.root, lines) == (["a/1", "b/2"], ["x"])
+
+
+def test_channel_id(filled: Library) -> None:
+    id = stations.save_playlist(filled.con, "p", stations.in_order(["a/1"]))
+    assert stations.add_channel(filled.con, "Früh & spät", id) == "fruh-spat"
+    with pytest.raises(stations.StationError, match="no letter"):
+        stations.add_channel(filled.con, "!!", id)
+    with pytest.raises(stations.StationError, match="already"):
+        stations.save_playlist(filled.con, "p", stations.in_order(["a/1"]))

@@ -1,0 +1,162 @@
+"""Playlists and channels in the database."""
+
+import json
+import re
+import sqlite3
+import unicodedata
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from .describe import nfc
+from .playlist import END, START, Edge, Node, Playlist
+
+SLUG_RE = re.compile(r"[^a-z0-9]+")
+
+
+class StationError(Exception):
+    """A playlist or channel cannot be stored; the message says why."""
+
+
+@dataclass(frozen=True)
+class Channel:
+    id: str
+    name: str
+    playlist: int
+    changed: str  # when the playlist was changed last
+
+
+def reference(album: str, track: str) -> str:
+    """The name of a track in a playlist. Album ids contain no slash."""
+    return f"{album}/{track}"
+
+
+def split(track: str) -> tuple[str, str]:
+    album, _, id = track.partition("/")
+    return album, id
+
+
+def to_json(playlist: Playlist) -> str:
+    nodes = [{"id": n.id, "track": n.track} for n in playlist.nodes.values()]
+    edges = [
+        {"source": e.source, "target": e.target, "weight": e.weight}
+        for source in (START, *playlist.nodes)
+        for e in playlist.after(source)
+    ]
+    return json.dumps({"nodes": nodes, "edges": edges}, ensure_ascii=False)
+
+
+def from_json(graph: str) -> Playlist:
+    """Raises PlaylistError if the graph cannot be played."""
+    data = json.loads(graph)
+    return Playlist(
+        [Node(**n) for n in data["nodes"]], [Edge(**e) for e in data["edges"]]
+    )
+
+
+def in_order(tracks: Iterable[str]) -> Playlist:
+    """A playlist without branches."""
+    nodes = [Node(str(i), track) for i, track in enumerate(tracks, start=1)]
+    stops = [START, *(n.id for n in nodes), END]
+    pairs = zip(stops, stops[1:], strict=False) if nodes else ()
+    return Playlist(nodes, [Edge(a, b) for a, b in pairs])
+
+
+def save_playlist(
+    con: sqlite3.Connection, name: str, playlist: Playlist, *, replace: bool = False
+) -> int:
+    now = datetime.now(UTC).isoformat()
+    known = con.execute("SELECT id FROM playlist WHERE name = ?", [name]).fetchone()
+    if known is None:
+        cursor = con.execute(
+            "INSERT INTO playlist (name, graph, changed) VALUES (?, ?, ?)",
+            [name, to_json(playlist), now],
+        )
+        assert cursor.lastrowid is not None
+        return cursor.lastrowid
+    if not replace:
+        raise StationError(f"there is a playlist {name!r} already")
+    con.execute(
+        "UPDATE playlist SET graph = ?, changed = ? WHERE id = ?",
+        [to_json(playlist), now, known["id"]],
+    )
+    return known["id"]
+
+
+def load_playlist(con: sqlite3.Connection, id: int) -> Playlist:
+    row = con.execute("SELECT graph FROM playlist WHERE id = ?", [id]).fetchone()
+    if row is None:
+        raise StationError(f"there is no playlist {id}")
+    return from_json(row["graph"])
+
+
+def slug(name: str) -> str:
+    plain = unicodedata.normalize("NFKD", name.casefold())
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    return SLUG_RE.sub("-", plain).strip("-")
+
+
+def add_channel(con: sqlite3.Connection, name: str, playlist: int) -> str:
+    """Return the id. A channel of that name gets the playlist."""
+    if not (id := slug(name)):
+        raise StationError(f"{name!r} has no letter or digit for the address")
+    con.execute(
+        "INSERT INTO channel (id, name, position, playlist) "
+        "VALUES (?, ?, (SELECT count(*) FROM channel), ?) "
+        "ON CONFLICT (id) DO UPDATE SET playlist = excluded.playlist",
+        [id, name, playlist],
+    )
+    return id
+
+
+def channels(con: sqlite3.Connection) -> list[Channel]:
+    return [
+        Channel(row["id"], row["name"], row["playlist"], row["changed"])
+        for row in con.execute(
+            "SELECT c.*, p.changed FROM channel c JOIN playlist p ON p.id = c.playlist "
+            "ORDER BY c.position, c.name"
+        )
+    ]
+
+
+def find_paths(
+    con: sqlite3.Connection, library: Path, lines: Iterable[str]
+) -> tuple[list[str], list[str]]:
+    """Return the tracks for the lines of an M3U or plain text file, and the paths
+    that are not in the catalog."""
+    known = {
+        nfc(f"{row['folder']}/{row['file']}"): reference(row["album"], row["id"])
+        for row in con.execute(
+            "SELECT t.album, t.id, t.file, a.folder FROM track t "
+            "JOIN album a ON a.id = t.album WHERE NOT a.gone AND NOT t.missing"
+        )
+    }
+    tracks: list[str] = []
+    unknown: list[str] = []
+    for line in lines:
+        path = line.strip().removeprefix("\ufeff")
+        if not path or path.startswith("#"):
+            continue
+        if Path(path).is_relative_to(library):
+            path = Path(path).relative_to(library).as_posix()
+        if track := known.get(nfc(path)):
+            tracks.append(track)
+        else:
+            unknown.append(path)
+    return tracks, unknown
+
+
+def track_rows(con: sqlite3.Connection, tracks: Sequence[str]) -> dict[str, sqlite3.Row]:
+    """The tracks with the columns of their album, as catalog.find_tracks() has them."""
+    rows: dict[str, sqlite3.Row] = {}
+    for track in set(tracks):
+        row = con.execute(
+            "SELECT t.*, a.title AS album_title, a.artist AS album_artist, "
+            "a.year AS album_year, a.cover_stamp, a.folder, a.gone "
+            "FROM track t JOIN album a ON a.id = t.album WHERE t.album = ? AND t.id = ?",
+            split(track),
+        ).fetchone()
+        if row is not None:
+            rows[track] = row
+    return rows

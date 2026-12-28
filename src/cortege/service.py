@@ -5,6 +5,7 @@ import contextlib
 import logging
 import sqlite3
 import threading
+import time as clock
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
@@ -13,19 +14,28 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse
+from fastapi import Path as PathParameter
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import catalog
+from . import catalog, stations
 from .covers import SIZES, CoverError, thumbnail
+from .radio import Radio, Station
 from .scan import Progress, Result, ScanRefused, scan
+from .sender import ICY_EVERY
+from .timeline import Play
 
 log = logging.getLogger(__name__)
 
 SHOWN_PROBLEMS = 200
 FOREVER = "private, max-age=31536000, immutable"
-POLICY = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'"
+# hls.js hands the sound to the browser as a blob.
+POLICY = (
+    "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; "
+    "frame-ancestors 'none'"
+)
+SHOWN_PLAYS = 10  # before and after the current one
 
 Sort = Literal["artist", "title", "year", "-year", "-added"]
 
@@ -133,12 +143,32 @@ class Choices(BaseModel):
     decades: list[Count]
 
 
+class PlayItem(FoundTrack):
+    start: float  # Unix time
+    failed: bool
+
+
+class ChannelItem(BaseModel):
+    id: str
+    name: str
+    listeners: int
+    now: PlayItem | None
+    hls: str  # addresses of the streams
+    mp3: str
+
+
+class ChannelDetail(ChannelItem):
+    time: float  # of the server, as Unix time
+    plays: list[PlayItem]  # some before the current one, and those that follow
+
+
 class Scanner:
     """Runs one scan at a time in a thread of its own and knows how it is going."""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.state = ScanState()
+        self.finished: Callable[[], None] = lambda: None
         self._lock = threading.Lock()
 
     def start(self) -> bool:
@@ -161,6 +191,7 @@ class Scanner:
         state = ScanState()
         try:
             result = self._scan(self._progress)
+            self.finished()
             log.info("%s", verdict(result))
             state.problem_count = len(result.problems)
             state.problems = [
@@ -224,26 +255,33 @@ def database(request: Request) -> Iterator[sqlite3.Connection]:
 
 
 Database = Annotated[sqlite3.Connection, Depends(database)]
+ListenerId = Annotated[str, PathParameter(pattern=r"^[A-Za-z0-9-]{8,64}$")]
 
 
 def create_app(settings: Settings) -> FastAPI:
     scanner = Scanner(settings)
+    radio = Radio(settings.database, settings.library, scanner.start)
+    scanner.finished = radio.refresh
 
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         settings.data.mkdir(parents=True, exist_ok=True)
         catalog.connect(settings.database).close()
+        radio.start()
         if settings.scan_on_start:
             scanner.start()
         daily = settings.scan_at and asyncio.create_task(scanner.daily(settings.scan_at))
         yield
         if daily:
             daily.cancel()
+        await asyncio.to_thread(radio.stop)
 
     app = FastAPI(title="cortege", lifespan=lifespan, redoc_url=None, docs_url=None)
     app.middleware("http")(secure)
     app.state.settings = settings
+    app.state.radio = radio
     add_routes(app, settings, scanner)
+    add_radio_routes(app, radio)
     pages = resources.files(__package__) / "web"
     app.mount("/", StaticFiles(directory=str(pages), html=True))
     return app
@@ -335,6 +373,96 @@ def add_routes(app: FastAPI, settings: Settings, scanner: Scanner) -> None:
             log.warning("%s: no cover: %s", row["folder"], e)
             raise HTTPException(404, "the cover cannot be read") from e
         return FileResponse(path, headers={"Cache-Control": FOREVER})
+
+
+def station(request: Request, channel: str) -> Station:
+    radio: Radio = request.app.state.radio
+    if (found := radio.stations.get(channel)) is None:
+        raise HTTPException(404, "no such channel")
+    return found
+
+
+OnAir = Annotated[Station, Depends(station)]
+
+
+def add_radio_routes(app: FastAPI, radio: Radio) -> None:
+    @app.get("/api/channels")
+    def channels(con: Database) -> list[ChannelItem]:
+        now = clock.time()
+        return [channel_item(con, s, now) for s in radio.stations.values()]
+
+    @app.get("/api/channels/{channel}")
+    def channel(con: Database, station: OnAir) -> ChannelDetail:
+        now = clock.time()
+        plays = station.timeline.around(now, SHOWN_PLAYS, SHOWN_PLAYS)
+        return ChannelDetail(
+            **channel_item(con, station, now).model_dump(),
+            time=now,
+            plays=play_items(con, plays),
+        )
+
+    @app.put("/api/channels/{channel}/listeners/{listener}", status_code=204)
+    def listens(station: OnAir, listener: ListenerId) -> None:
+        station.seen(listener)
+
+    @app.delete("/api/channels/{channel}/listeners/{listener}", status_code=204)
+    def left(station: OnAir, listener: ListenerId) -> None:
+        station.left(listener)
+
+    @app.get("/live/{channel}.mp3")
+    async def mp3(station: OnAir, request: Request) -> StreamingResponse:
+        headers = {"Cache-Control": "no-store", "icy-name": station.channel.id}
+        if request.headers.get("icy-metadata") == "1":
+            headers["icy-metaint"] = str(ICY_EVERY)
+            sound = station.mp3.with_titles()
+        else:
+            sound = (data async for _, data in station.mp3.listen())
+        return StreamingResponse(sound, media_type="audio/mpeg", headers=headers)
+
+    @app.get("/live/{channel}/index.m3u8")
+    async def hls(station: OnAir) -> Response:
+        if (text := await station.hls.playlist()) is None:
+            raise HTTPException(503, "the channel has nothing to play")
+        return Response(
+            text,
+            media_type="application/vnd.apple.mpegurl",
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    @app.get("/live/{channel}/{name}")
+    def segment(station: OnAir, name: str) -> FileResponse:
+        if (path := station.hls.file(name)) is None:
+            raise HTTPException(404, "no such segment")
+        return FileResponse(
+            path, media_type="audio/mp4", headers={"Cache-Control": "max-age=60"}
+        )
+
+
+def channel_item(con: sqlite3.Connection, station: Station, now: float) -> ChannelItem:
+    id = station.channel.id
+    playing = play_items(con, station.timeline.around(now, 0, 0))
+    return ChannelItem(
+        id=id,
+        name=station.channel.name,
+        listeners=station.listeners(),
+        now=playing[0] if playing else None,
+        hls=f"/live/{id}/index.m3u8",
+        mp3=f"/live/{id}.mp3",
+    )
+
+
+def play_items(con: sqlite3.Connection, plays: list[Play]) -> list[PlayItem]:
+    rows = stations.track_rows(con, [p.track for p in plays])
+    return [
+        PlayItem(
+            **found_track(rows[p.track]).model_dump(exclude={"duration"}),
+            duration=p.duration,
+            start=p.start,
+            failed=p.failed,
+        )
+        for p in plays
+        if p.track in rows
+    ]
 
 
 def has_cover(stamp: str | None) -> bool:

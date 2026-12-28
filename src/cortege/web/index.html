@@ -6,12 +6,13 @@
 <title>cortege</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
-<script type="module" src="library.js"></script>
+<script type="module" src="app.js"></script>
 </head>
 <body>
 <header>
   <a class="brand" href="#/"><img src="icon.svg" alt="" width="32" height="32">cortege</a>
-  <form id="filter" role="search">
+  <nav><a href="#/">Radio</a><a href="#/library">Library</a></nav>
+  <form id="filter" role="search" hidden>
     <input type="search" name="q" placeholder="Artist, album or track" aria-label="Search"
       autocomplete="off" spellcheck="false">
     <select name="genre" aria-label="Genre"></select>
@@ -26,7 +27,12 @@
   </form>
 </header>
 <main>
-  <section id="list">
+  <section id="radio" hidden>
+    <p id="silent" hidden></p>
+    <div id="channels"></div>
+    <div id="program"></div>
+  </section>
+  <section id="list" hidden>
     <p id="result" role="status"></p>
     <div id="albums"></div>
     <div id="more"></div>
@@ -37,11 +43,22 @@
   </section>
   <article id="album" hidden></article>
 </main>
-<footer>
+<footer hidden>
   <span id="totals"></span>
   <span id="scan" role="status"></span>
   <button id="rescan" type="button">Read library again</button>
   <details id="problems" hidden><summary></summary><ul></ul></details>
 </footer>
+<section id="player" aria-label="Player" hidden>
+  <span id="playing-cover"></span>
+  <div class="text">
+    <span id="playing-title"></span>
+    <span id="playing-artist" class="sub"></span>
+    <span id="playing-state" class="sub" role="status"></span>
+  </div>
+  <input id="volume" type="range" min="0" max="1" step="0.02" aria-label="Volume">
+  <button id="toggle" type="button"></button>
+</section>
+<audio id="audio"></audio>
 </body>
 </html>

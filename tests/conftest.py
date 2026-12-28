@@ -4,10 +4,11 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
-from threnody.tags import AudioFile, Stream, TagError, Tags
+from threnody.tags import Stream, TagError
 
 from cortege import catalog
 from cortege.albumfile import NAME, Album, AlbumFile, Track
+from cortege.audio import Audio, Gain
 from cortege.scan import Result, scan
 
 
@@ -48,11 +49,13 @@ class Library:
         AlbumFile(album).save(path / NAME)
         return path
 
-    def read(self, path: Path) -> AudioFile:
+    def read(self, path: Path) -> Audio:
         self.read_files.append(path.name)
         if path.read_bytes() == b"broken":
             raise TagError("no audio")
-        return AudioFile(Stream("flac", 100.0, 900_000, 44100, 2, 16), Tags())
+        return Audio(
+            Stream("flac", 100.0, 900_000, 44100, 2, 16), Gain(-5.0, 0.9, -4.0, 1.0)
+        )
 
     def scan(self, *, allow_missing: bool = False) -> Result:
         self.read_files.clear()

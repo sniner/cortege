@@ -1,0 +1,176 @@
+"""All channels: keeps their timelines going and starts their streams."""
+
+import contextlib
+import logging
+import shutil
+import sqlite3
+import tempfile
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+from . import catalog
+from .describe import nfc
+from .playlist import PlaylistError
+from .sender import Hls, Mp3, Source
+from .stations import Channel, StationError, channels, split
+from .timeline import Play, Timeline
+
+log = logging.getLogger(__name__)
+
+TICK = 5.0  # seconds
+# A player reports every 15 seconds, but a browser may slow down a page in the
+# background to one report a minute.
+LISTENER_GONE = 90.0
+
+
+class Station:
+    """A channel on air."""
+
+    def __init__(self, timeline: Timeline, source: Source, folder: Path) -> None:
+        self.timeline = timeline
+        self.hls = Hls(source, folder)
+        self.mp3 = Mp3(source)
+        self.counted = 0  # listeners as stored last
+        self._seen: dict[str, float] = {}
+
+    @property
+    def channel(self) -> Channel:
+        return self.timeline.channel
+
+    def seen(self, listener: str) -> None:
+        """A player says that somebody listens. Requests for segments do not count as
+        listeners, because a proxy may answer them."""
+        self._seen[listener] = time.time()
+
+    def left(self, listener: str) -> None:
+        self._seen.pop(listener, None)
+
+    def listeners(self) -> int:
+        limit = time.time() - LISTENER_GONE
+        self._seen = {k: v for k, v in list(self._seen.items()) if v > limit}
+        return len(self._seen) + len(self.mp3.listeners)
+
+    def stop(self) -> None:
+        self.hls.stop()
+        self.mp3.stop()
+
+
+class Radio:
+    def __init__(
+        self, database: Path, library: Path, missing: Callable[[], object]
+    ) -> None:
+        self.database = database
+        self.library = library.resolve()
+        self.stations: dict[str, Station] = {}
+        self._missing = missing
+        self._folder = Path()
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="radio", daemon=True)
+
+    def start(self) -> None:
+        self._folder = Path(tempfile.mkdtemp(prefix="cortege-"))
+        with contextlib.closing(catalog.connect(self.database)) as con:
+            # No player has reported yet.
+            now = time.time()
+            for channel in channels(con):
+                con.execute(
+                    "INSERT OR REPLACE INTO audience VALUES (?, ?, 0)", [channel.id, now]
+                )
+            self.tick(con)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread.is_alive():
+            self._thread.join(timeout=5)
+        for station in self.stations.values():
+            station.stop()
+        shutil.rmtree(self._folder, ignore_errors=True)
+
+    def _run(self) -> None:
+        with contextlib.closing(catalog.connect(self.database)) as con:
+            while not self._stop.wait(TICK):
+                try:
+                    self.tick(con)
+                except sqlite3.Error as e:
+                    log.error("radio: %s", e)
+            for station in self.stations.values():
+                with contextlib.suppress(sqlite3.Error):
+                    station.timeline.store(con, time.time())
+
+    def tick(self, con: sqlite3.Connection) -> None:
+        """Take over changed channels and playlists, and store what was played."""
+        wanted = {c.id: c for c in channels(con)}
+        for id in self.stations.keys() - wanted.keys():
+            self._remove(id)
+        for channel in wanted.values():
+            try:
+                self._update(con, channel)
+            except (PlaylistError, StationError, KeyError, ValueError) as e:
+                log.error("channel %s: the playlist cannot be used: %s", channel.id, e)
+        # Requests go through this dictionary in other threads, so it is replaced.
+        order = [id for id in wanted if id in self.stations]
+        self.stations = {id: self.stations[id] for id in order}
+        for station in self.stations.values():
+            now = time.time()
+            station.timeline.fill(now)
+            station.timeline.store(con, now)
+            self._count(con, station, now)
+
+    def _update(self, con: sqlite3.Connection, channel: Channel) -> None:
+        now = time.time()
+        station = self.stations.get(channel.id)
+        if station is None:
+            timeline = Timeline(channel)
+            timeline.load(con, now)
+            source = Source(timeline, self.locate, self._missing_file)
+            station = Station(timeline, source, self._folder / channel.id)
+            self.stations = {**self.stations, channel.id: station}
+        elif channel != station.channel:
+            station.timeline.replace(con, channel, now)
+
+    def _remove(self, id: str) -> None:
+        station = self.stations[id]
+        self.stations = {k: v for k, v in self.stations.items() if k != id}
+        station.stop()
+
+    def _count(self, con: sqlite3.Connection, station: Station, now: float) -> None:
+        if (listeners := station.listeners()) != station.counted:
+            con.execute(
+                "INSERT OR REPLACE INTO audience VALUES (?, ?, ?)",
+                [station.channel.id, now, listeners],
+            )
+            station.counted = listeners
+
+    def refresh(self) -> None:
+        """Take over the catalog after a scan."""
+        with contextlib.closing(catalog.connect(self.database)) as con:
+            for station in self.stations.values():
+                station.timeline.refresh(con)
+
+    def _missing_file(self) -> None:
+        self._missing()
+
+    def locate(self, play: Play) -> Path | None:
+        """The file as the catalog knows it now, or None if it is not there."""
+        album, track = split(play.track)
+        with contextlib.closing(catalog.connect(self.database)) as con:
+            row = con.execute(
+                "SELECT a.folder, t.file FROM track t JOIN album a ON a.id = t.album "
+                "WHERE t.album = ? AND t.id = ?",
+                [album, track],
+            ).fetchone()
+        if row is None:
+            return None
+        path = self.library / row["folder"] / row["file"]
+        if not path.is_file():
+            # album.toml and the disk may use different Unicode forms.
+            with contextlib.suppress(OSError):
+                same = (p for p in path.parent.iterdir() if nfc(p.name) == nfc(path.name))
+                path = next(same, path)
+        # The name comes from album.toml and must not lead out of the library.
+        if path.is_file() and path.resolve().is_relative_to(self.library):
+            return path
+        return None

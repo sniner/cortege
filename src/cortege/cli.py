@@ -4,6 +4,7 @@ import argparse
 import contextlib
 import logging
 import os
+import shutil
 import sqlite3
 import sys
 from datetime import time
@@ -12,9 +13,10 @@ from pathlib import Path
 import uvicorn
 from threnody.scan import Refusal, resolve_only
 
-from . import catalog
+from . import catalog, stations
 from .albumfile import NAME
 from .describe import Change, describe, files
+from .playlist import PlaylistError
 from .scan import ScanRefused, scan
 from .service import Settings, create_app
 from .service import verdict as scan_verdict
@@ -89,11 +91,40 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="accept any number of albums that are gone from the library",
     )
     p = commands.add_parser(
+        "import",
+        help="make a playlist from a list of files",
+        description=(
+            "Make a playlist from an M3U file or a text file with one path per line. "
+            "The paths are absolute or relative to the library. The tracks are played "
+            "in the order of the file."
+        ),
+    )
+    p.add_argument("file", type=Path, metavar="FILE", help="the list, in UTF-8")
+    p.add_argument(
+        "--name", metavar="NAME", help="name of the playlist (default: that of FILE)"
+    )
+    p.add_argument(
+        "--channel",
+        metavar="NAME",
+        help="play it on this channel, which is created if there is none of that name",
+    )
+    p.add_argument(
+        "--replace",
+        action="store_true",
+        help="replace the tracks of an existing playlist of that name",
+    )
+    p.add_argument(
+        "--skip-missing",
+        action="store_true",
+        help="leave out files that are not in the library",
+    )
+    add_data_folder(p)
+    p = commands.add_parser(
         "serve",
         help="run the web service",
         description=(
-            "Run the web service with the media library. It reads the library when it "
-            "starts and once a day. There is no login yet, so by default it can only "
+            "Run the web service with the channels and the media library. It reads the "
+            "library when it starts and once a day. There is no login yet, so by default it can only "
             "be reached from this computer."
         ),
     )
@@ -123,7 +154,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def add_data(parser: argparse.ArgumentParser) -> None:
+def add_data_folder(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--data",
         type=Path,
@@ -131,6 +162,10 @@ def add_data(parser: argparse.ArgumentParser) -> None:
         metavar="DIR",
         help="folder for the database (default: %(default)s)",
     )
+
+
+def add_data(parser: argparse.ArgumentParser) -> None:
+    add_data_folder(parser)
     parser.add_argument(
         "-j",
         "--jobs",
@@ -163,7 +198,12 @@ def main(argv: list[str] | None = None) -> int:
     if not args.library.is_dir():
         log.error("%s: no such directory, check that the share is mounted", args.library)
         return 2
-    commands = {"describe": run_describe, "scan": run_scan, "serve": run_serve}
+    commands = {
+        "describe": run_describe,
+        "scan": run_scan,
+        "import": run_import,
+        "serve": run_serve,
+    }
     try:
         return commands[args.command](args)
     except (OSError, sqlite3.Error, catalog.CatalogError) as e:
@@ -199,6 +239,47 @@ def run_scan(args: argparse.Namespace) -> int:
     return 1 if result.problems else 0
 
 
+def run_import(args: argparse.Namespace) -> int:
+    name = args.name or args.file.stem
+    try:
+        lines = args.file.read_text(encoding="utf-8").splitlines()
+    except UnicodeDecodeError:
+        log.error("%s is not UTF-8 text, convert it first", args.file)
+        return 2
+    args.data.mkdir(parents=True, exist_ok=True)
+    with contextlib.closing(catalog.connect(args.data / catalog.NAME)) as con:
+        if not catalog.totals(con).tracks:
+            log.error("the library has not been read yet, run `cortege scan` first")
+            return 2
+        tracks, unknown = stations.find_paths(con, args.library, lines)
+        for path in unknown:
+            log.warning("not in the library: %s", path)
+        if unknown and not args.skip_missing:
+            log.error(
+                "%d of %d files are not in the library, nothing was imported; correct "
+                "the paths or leave the files out with --skip-missing",
+                len(unknown),
+                len(unknown) + len(tracks),
+            )
+            return 2
+        try:
+            with catalog.transaction(con):
+                playlist = stations.save_playlist(
+                    con, name, stations.in_order(tracks), replace=args.replace
+                )
+                if args.channel:
+                    stations.add_channel(con, args.channel, playlist)
+        except stations.StationError as e:
+            log.error("%s; choose another --name, or use --replace", e)
+            return 2
+        except PlaylistError as e:
+            log.error("%s: %s", args.file, e)
+            return 2
+    text = f"playlist {name}: {files(len(tracks))}"
+    print(f"{text}, played on channel {args.channel}" if args.channel else text)
+    return 0
+
+
 def run_serve(args: argparse.Namespace) -> int:
     settings = Settings(
         library=args.library,
@@ -207,8 +288,18 @@ def run_serve(args: argparse.Namespace) -> int:
         scan_at=args.scan_at,
         jobs=max(1, args.jobs),
     )
-    log.info("media library: http://%s:%s/", args.host, args.port)
-    uvicorn.run(create_app(settings), host=args.host, port=args.port, log_level="warning")
+    if shutil.which("ffmpeg") is None:
+        log.error("ffmpeg is not installed; cortege needs it to play the channels")
+        return 2
+    log.info("http://%s:%s/", args.host, args.port)
+    uvicorn.run(
+        create_app(settings),
+        host=args.host,
+        port=args.port,
+        log_level="warning",
+        # A listener of an MP3 stream would never end the connection.
+        timeout_graceful_shutdown=2,
+    )
     return 0
 
 

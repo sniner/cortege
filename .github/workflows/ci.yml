@@ -68,5 +68,8 @@ jobs:
       - name: Sync dependencies
         run: uv sync --locked
 
+      - name: Install ffmpeg
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
+
       - name: Run tests
         run: uv run pytest

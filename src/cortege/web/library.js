@@ -1,53 +1,14 @@
 // The media library: a list of albums with search and filters, and a page per album.
 // What is shown is in the address after the "#", so links and the back button work.
 
+import { $, count, cover, duration, el, get } from "./common.js";
+
 const PAGE = 100;
-const $ = (selector) => document.querySelector(selector);
 const form = $("#filter");
-
-/** Make an element; children that are null are left out. */
-function el(tag, attributes = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(attributes)) {
-    if (value != null) node.setAttribute(name, value);
-  }
-  node.append(...children.filter((c) => c != null));
-  return node;
-}
-
-async function get(path, options) {
-  const response = await fetch(path, options);
-  if (!response.ok) throw new Error(`${path}: ${response.status}`);
-  return response.json();
-}
-
-const count = (n, one, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
-
-function duration(seconds) {
-  if (seconds == null) return "";
-  const s = Math.round(seconds);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor(s / 60) % 60;
-  const rest = String(s % 60).padStart(2, "0");
-  return h ? `${h}:${String(m).padStart(2, "0")}:${rest}` : `${m}:${rest}`;
-}
 
 function address(values) {
   const query = new URLSearchParams(Object.entries(values).filter(([, v]) => v));
-  return query.size ? `#/?${query}` : "#/";
-}
-
-function cover(album, size) {
-  const box = el("span", { class: "cover" });
-  const letter = album.title.trim().charAt(0).toUpperCase();
-  if (!album.cover) {
-    box.append(letter);
-    return box;
-  }
-  const image = el("img", { src: `${album.cover}?size=${size}`, alt: "", loading: "lazy" });
-  image.addEventListener("error", () => box.replaceChildren(letter));
-  box.append(image);
-  return box;
+  return query.size ? `#/library?${query}` : "#/library";
 }
 
 // The list
@@ -138,10 +99,8 @@ function describe(total, values) {
   }
 }
 
-function showList(values, place) {
-  $("#album").hidden = true;
-  $("#list").hidden = false;
-  document.title = "cortege";
+export function showList(values, place) {
+  document.title = "Library · cortege";
   fill(values);
   if (shown === place) {
     scrollTo(0, scrolled);
@@ -170,23 +129,21 @@ function fill(values) {
 function changed(replace) {
   const values = Object.fromEntries(new FormData(form));
   if (values.sort === "artist") delete values.sort;
-  const artist = current().values?.artist;
+  const artist = parameters().artist;
   const place = address({ ...values, artist });
   // Typing changes the entry in the history instead of adding one per letter.
   if (replace) history.replaceState(null, "", place);
   else history.pushState(null, "", place);
-  route();
+  showList(parameters(), location.hash);
 }
 
 // The page of an album
 
-async function showAlbum(id) {
-  if (!$("#list").hidden) scrolled = scrollY;
-  $("#list").hidden = true;
+export async function showAlbum(id) {
   const page = $("#album");
-  page.hidden = false;
   page.replaceChildren();
   scrollTo(0, 0);
+  const place = location.hash;
   let album;
   try {
     album = await get(`/api/albums/${encodeURIComponent(id)}`);
@@ -194,7 +151,7 @@ async function showAlbum(id) {
     page.append(el("p", {}, `The album could not be loaded (${e.message}).`));
     return;
   }
-  if (current().album !== id) return;
+  if (location.hash !== place) return;
   document.title = `${album.title} · cortege`;
   page.append(
     el("div", { class: "top" }, cover(album, 800), facts(album)),
@@ -319,25 +276,12 @@ async function choices() {
 async function refresh() {
   await choices();
   shown = null;
-  route();
+  if (!$("#list").hidden) showList(parameters(), location.hash);
 }
 
-// Which page
+/** What the address of the list says about search and filters. */
+export const parameters = () => Object.fromEntries(new URLSearchParams(location.hash.split("?")[1] ?? ""));
 
-function current() {
-  const hash = location.hash || "#/";
-  const album = hash.match(/^#\/album\/([^/?]+)$/);
-  if (album) return { album: decodeURIComponent(album[1]) };
-  return { values: Object.fromEntries(new URLSearchParams(hash.split("?")[1] ?? "")), place: hash };
-}
-
-function route() {
-  const { album, values, place } = current();
-  if (album) showAlbum(album);
-  else showList(values, place);
-}
-
-history.scrollRestoration = "manual";
 let typing;
 form.addEventListener("submit", (e) => e.preventDefault());
 form.q.addEventListener("input", () => {
@@ -353,8 +297,8 @@ addEventListener("scroll", () => {
   if (!$("#list").hidden) scrolled = scrollY;
   if (load && nearEnd()) load.next();
 }, { passive: true });
-addEventListener("hashchange", route);
 
-await choices().catch((e) => console.error(e));
-route();
-status();
+export async function start() {
+  await choices().catch((e) => console.error(e));
+  status();
+}

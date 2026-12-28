@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 NAME = "cortege.db"
-VERSION = 1
 
 # Albums and tracks that are no longer in the library stay, marked as gone or missing:
 # playlists refer to them, and they may come back.
@@ -75,6 +74,52 @@ CREATE VIRTUAL TABLE track_text USING fts5 (
 );
 """
 
+RADIO_SCHEMA = """
+ALTER TABLE track ADD COLUMN track_gain REAL;     -- ReplayGain in dB
+ALTER TABLE track ADD COLUMN track_peak REAL;     -- 1.0 is full scale
+ALTER TABLE track ADD COLUMN album_gain REAL;
+ALTER TABLE track ADD COLUMN album_peak REAL;
+UPDATE track SET stamp = NULL;                    -- the next scan reads the gain
+CREATE TABLE playlist (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    graph TEXT NOT NULL,           -- nodes and edges as JSON
+    changed TEXT NOT NULL
+);
+CREATE TABLE channel (
+    id TEXT PRIMARY KEY,           -- as in the addresses of its streams
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL,     -- in the list of channels
+    playlist INTEGER NOT NULL REFERENCES playlist (id),
+    ahead TEXT                     -- nodes to be played next, as a JSON list
+);
+-- What the channels have played. Neither the channel nor the track is a foreign
+-- key, because the plays are kept when a channel is deleted.
+CREATE TABLE play (
+    id INTEGER PRIMARY KEY,
+    channel TEXT NOT NULL,
+    node TEXT NOT NULL,            -- of the playlist
+    album TEXT NOT NULL,
+    track TEXT NOT NULL,
+    start REAL NOT NULL,           -- Unix time
+    duration REAL NOT NULL,
+    gain REAL NOT NULL,            -- dB
+    failed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX play_by_channel ON play (channel, start);
+CREATE INDEX play_by_track ON play (album, track, start);
+CREATE TABLE audience (            -- a row whenever the number changes
+    channel TEXT NOT NULL,
+    time REAL NOT NULL,
+    listeners INTEGER NOT NULL,
+    PRIMARY KEY (channel, time)
+) WITHOUT ROWID;
+"""
+
+# Entry n brings a database from version n to n + 1.
+MIGRATIONS = (SCHEMA, RADIO_SCHEMA)
+VERSION = len(MIGRATIONS)
+
 SORTS = {
     "artist": "a.artist_sort, a.year, a.title_sort",
     "title": "a.title_sort, a.artist_sort",
@@ -106,20 +151,24 @@ def connect(path: Path, *, any_thread: bool = False) -> sqlite3.Connection:
     con.execute("PRAGMA foreign_keys = ON")
     con.execute("PRAGMA journal_mode = WAL")
     con.execute("PRAGMA synchronous = NORMAL")
-    version = con.execute("PRAGMA user_version").fetchone()[0]
-    if version == 0:
+    if version(con) < VERSION:
         with transaction(con):
-            # Another process may have created it in the meantime.
-            if con.execute("PRAGMA user_version").fetchone()[0] == 0:
-                for statement in statements(SCHEMA):
+            # Another process may have done it in the meantime.
+            for script in MIGRATIONS[version(con) :]:
+                for statement in statements(script):
                     con.execute(statement)
-                con.execute(f"PRAGMA user_version = {VERSION}")
-    elif version != VERSION:
+            con.execute(f"PRAGMA user_version = {VERSION}")
+    elif (newer := version(con)) > VERSION:
         con.close()
         raise CatalogError(
-            f"{path} has version {version}, this cortege needs version {VERSION}"
+            f"{path} has version {newer}, this cortege only knows up to {VERSION}; "
+            "upgrade cortege"
         )
     return con
+
+
+def version(con: sqlite3.Connection) -> int:
+    return con.execute("PRAGMA user_version").fetchone()[0]
 
 
 def statements(script: str) -> Iterator[str]:

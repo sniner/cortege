@@ -13,3 +13,6 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   albums and tracks, and a choice by genre and year. There is no login yet, so by default it can
   only be reached from the same computer
 - **`cortege scan`**: reads the library into the database without the web service
+- **Channels**: `cortege serve` plays playlists as radio channels, as HLS and as MP3 with titles, and
+  has a page with a player that shows the current, next and previous tracks. Needs ffmpeg
+- **`cortege import`**: makes a playlist from an M3U or text file and puts it on a channel

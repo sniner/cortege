@@ -1,0 +1,139 @@
+import re
+import shutil
+import subprocess
+import time
+from collections.abc import Iterator
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+from conftest import Library
+from fastapi.testclient import TestClient
+
+from cortege import audio, stations
+from cortege.scan import scan
+from cortege.sender import SECOND, Source, icy_title
+from cortege.service import Settings, create_app
+from cortege.timeline import Timeline
+
+pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
+
+
+def tone(path: Path, seconds: float, *tags: str) -> None:
+    command = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i"]
+    command += [f"sine=440:r=44100:d={seconds}", "-ac", "2"]
+    subprocess.run(
+        [*command, *(a for t in tags for a in ("-metadata", t)), path], check=True
+    )
+
+
+@pytest.fixture
+def radio(library: Library) -> Library:
+    folder = library.add("Band/One", "a", ["A", "B", "C"])
+    tone(folder / "01 A.flac", 12, "REPLAYGAIN_TRACK_GAIN=-3.50 dB")
+    tone(folder / "02 B.flac", 7.5)
+    tone(folder / "03 C.flac", 9)
+    scan(library.con, library.root, read=audio.read)
+    playlist = stations.in_order(["a/1", "a/2", "a/3"])
+    id = stations.save_playlist(library.con, "p", playlist)
+    stations.add_channel(library.con, "Test", id)
+    return library
+
+
+@pytest.fixture
+def client(radio: Library, tmp_path: Path) -> Iterator[TestClient]:
+    settings = Settings(radio.root, radio.data, tmp_path / "cache", None, False)
+    with TestClient(create_app(settings)) as client:
+        yield client
+
+
+def source(library: Library, missing: list[int]) -> Source:
+    timeline = Timeline(stations.channels(library.con)[0])
+    timeline.load(library.con, time.time())
+    names = {"a/1": "01 A.flac", "a/2": "02 B.flac", "a/3": "03 C.flac"}
+
+    def locate(play: object) -> Path | None:
+        path = library.root / "Band/One" / names[getattr(play, "track")]
+        return path if path.exists() else None
+
+    return Source(timeline, locate, lambda: missing.append(1))
+
+
+def test_gain_is_read(radio: Library) -> None:
+    row = radio.con.execute("SELECT * FROM track WHERE id = '1'").fetchone()
+    assert (row["track_gain"], row["track_peak"], row["duration"]) == (-3.5, None, 12)
+
+
+@pytest.mark.parametrize("suffix", ["mp3", "m4a"])
+def test_gain_is_read_from_other_formats(tmp_path: Path, suffix: str) -> None:
+    path = tmp_path / f"x.{suffix}"
+    options = ["-movflags", "use_metadata_tags"] if suffix == "m4a" else []
+    tone(path, 1, "REPLAYGAIN_TRACK_GAIN=-3.50 dB")
+    if options:
+        file = audio.mutagen.File(path)
+        assert file is not None
+        file["----:com.apple.iTunes:replaygain_track_gain"] = b"-3.50 dB"
+        file.save()
+    assert audio.read(path).gain.track == -3.5
+
+
+def test_sound_is_continuous(radio: Library) -> None:
+    """Starting within a track, the sound goes on exactly to the end of the third."""
+    s = source(radio, [])
+    first = s.timeline.around(0, 0, 0)[0]
+    sound = b""
+    for data in s.pcm(first.start + 5):
+        sound += data
+        if len(sound) >= (12 - 5 + 7.5 + 9) * SECOND:
+            break
+    plays = s.timeline.around(0, 0, 3)
+    assert [round(p.start - first.start, 3) for p in plays] == [0, 12, 19.5, 28.5]
+    # The tone never stops, so there is no silence longer than a few samples.
+    assert bytes(400) not in sound
+
+
+def test_missing_file_becomes_a_short_silence(radio: Library) -> None:
+    missing: list[int] = []
+    s = source(radio, missing)
+    (radio.root / "Band/One/02 B.flac").unlink()
+    first, second, third = s.timeline.around(0, 0, 2)
+    size = 0
+    for data in s.pcm(first.start):
+        size += len(data)
+        if size > 15 * SECOND:
+            break
+    assert missing and second.failed and not third.failed
+    assert third.start == pytest.approx(first.start + 14)
+
+
+def test_hls(client: TestClient) -> None:
+    [channel] = client.get("/api/channels").json()
+    assert (channel["id"], channel["now"]["artist"]) == ("test", ["Band"])
+    response = client.get(channel["hls"])
+    assert response.headers["content-type"] == "application/vnd.apple.mpegurl"
+    text = response.text
+    times = re.findall(r"DATE-TIME:(.+)", text)
+    first = datetime.fromisoformat(times[0]).timestamp()
+    assert first == pytest.approx(time.time() - 19, abs=2)
+    for name in re.findall(r"^\d+\.m4s$|init-\d+\.mp4", text, re.M):
+        assert client.get(f"/live/test/{name}").status_code == 200
+    assert client.get("/live/test/index.m3u8.tmp").status_code == 404
+    # A second request gets the same stream with the same times.
+    assert times[0] in client.get(channel["hls"]).text
+
+
+def test_listeners(client: TestClient) -> None:
+    address = "/api/channels/test/listeners/12345678-abcd"
+    assert client.put(address).status_code == 204
+    assert client.get("/api/channels/test").json()["listeners"] == 1
+    client.delete(address)
+    assert client.get("/api/channels/test").json()["listeners"] == 0
+    assert client.put("/api/channels/test/listeners/x").status_code == 422
+    assert client.put("/api/channels/none/listeners/12345678").status_code == 404
+
+
+def test_icy_title() -> None:
+    block = icy_title("Band - It's")
+    assert len(block) == block[0] * 16 + 1
+    assert block[1:].rstrip(b"\0") == b"StreamTitle='Band - It's';"
+    assert b"';" not in icy_title("a';b")[1:].rstrip(b"\0")[:-2]

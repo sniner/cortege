@@ -1,0 +1,381 @@
+"""The streams of a channel.
+
+Every track is decoded to PCM by an ffmpeg of its own, and one encoder per stream turns
+the continuous PCM into AAC or MP3. The change from one track to the next happens in the
+PCM. A stream only runs while somebody listens to it; it begins a little in the past, so
+that a player gets the sound it wants in reserve at once.
+"""
+
+import asyncio
+import contextlib
+import logging
+import os
+import re
+import select
+import shutil
+import subprocess
+import threading
+import time
+from collections import deque
+from collections.abc import AsyncGenerator, Callable, Generator, Iterator
+from datetime import datetime
+from pathlib import Path
+from typing import IO
+
+from .timeline import Play, Timeline
+
+log = logging.getLogger(__name__)
+
+RATE = 44100
+FRAME = 4  # bytes, 16 bit stereo
+SECOND = RATE * FRAME
+CHUNK = SECOND // 5
+AHEAD = 2.0  # seconds decoded ahead of the clock
+STUCK = 15.0  # seconds without data after which a file is given up
+FAILED = 2.0  # seconds of silence instead of a track that cannot be played
+PCM = ["-f", "s16le", "-ar", str(RATE), "-ac", "2", "-i", "pipe:0"]
+FFMPEG = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin"]
+
+SEGMENT = 6  # seconds
+SEGMENTS = 10  # in the playlist
+START_SEGMENTS = 3  # players want to have this many before they begin
+HLS_BACKLOG = SEGMENT * START_SEGMENTS + 1.0
+HLS_IDLE = 60.0  # seconds without a request after which the stream stops
+MP3_RATE = 192_000 // 8  # bytes per second
+MP3_BACKLOG = 8.0  # what a new listener gets at once, his reserve against dropouts
+MP3_IDLE = 15.0
+MP3_QUEUE = 500  # chunks a slow listener may be behind before he is dropped
+ICY_EVERY = 16_000  # bytes between two titles in the MP3 stream
+
+SEQUENCE_RE = re.compile(r"^#EXT-X-MEDIA-SEQUENCE:(\d+)$", re.M)
+TIME_RE = re.compile(r"^#EXT-X-PROGRAM-DATE-TIME:(.+)$", re.M)
+
+Locate = Callable[[Play], Path | None]
+
+
+class Source:
+    """The sound of a channel as PCM, from a moment on."""
+
+    def __init__(
+        self, timeline: Timeline, locate: Locate, missing: Callable[[], None]
+    ) -> None:
+        self.timeline = timeline
+        self.locate = locate
+        self.missing = missing  # called when a file is not there
+
+    def pcm(self, start: float) -> Generator[bytes]:
+        play = self.timeline.at(start)
+        offset = max(0.0, start - play.start) if play else 0.0
+        while play:
+            written = round(offset * RATE) * FRAME
+            for data in self._decode(play, offset):
+                written += len(data)
+                yield data
+            failed = written / SECOND - offset < min(1.0, (play.duration - offset) / 2)
+            if failed:
+                log.warning(
+                    "%s: %s cannot be played", self.timeline.channel.id, play.label
+                )
+                silence = bytes(round(FAILED * RATE) * FRAME)
+                written += len(silence)
+                yield silence
+            self.timeline.finished(play, written / SECOND, failed=failed)
+            play = self.timeline.after(play, time.time())
+            offset = 0.0
+
+    def _decode(self, play: Play, offset: float) -> Iterator[bytes]:
+        if (path := self.locate(play)) is None:
+            self.missing()
+            return
+        seek = ["-ss", f"{offset:.3f}"] if offset else []
+        sound = f"volume={play.gain:.2f}dB,aresample={RATE}"
+        command = [*FFMPEG, *seek, "-i", f"file:{path}", "-map", "0:a:0", "-af", sound]
+        command += ["-f", "s16le", "-ac", "2", "pipe:1"]
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, bufsize=0)
+        assert process.stdout
+        try:
+            yield from whole_frames(process.stdout)
+        finally:
+            process.kill()
+            process.stdout.close()
+            process.wait()
+
+
+def whole_frames(pipe: IO[bytes]) -> Iterator[bytes]:
+    """Read a pipe to its end. A read may end within a frame, which would swap the
+    channels in the rest of the stream."""
+    rest = b""
+    while select.select([pipe], [], [], STUCK)[0]:
+        if not (data := os.read(pipe.fileno(), CHUNK)):
+            return
+        data = rest + data
+        end = len(data) - len(data) % FRAME
+        rest = data[end:]
+        if end:
+            yield data[:end]
+    log.warning("a file delivers no data, it is skipped")
+
+
+class Stream:
+    """An encoder that runs in a thread of its own as long as it is wanted."""
+
+    def __init__(self, source: Source, backlog: float) -> None:
+        self.source = source
+        self.name = source.timeline.channel.id
+        self.start = 0.0  # moment of the timeline at which the stream begins
+        self._backlog = backlog
+        self._lock = threading.Lock()
+        self._thread: threading.Thread | None = None
+        self._stopped = False
+
+    @property
+    def running(self) -> bool:
+        return self._thread is not None
+
+    def wanted(self) -> bool:
+        raise NotImplementedError
+
+    def encoder(self) -> subprocess.Popen[bytes]:
+        raise NotImplementedError
+
+    def wake(self) -> None:
+        with self._lock:
+            if self._thread is None and not self._stopped:
+                self._thread = threading.Thread(
+                    target=self._run, name=f"stream {self.name}", daemon=True
+                )
+                self._thread.start()
+
+    def stop(self) -> None:
+        self._stopped = True
+        if thread := self._thread:
+            thread.join(timeout=5)
+
+    def _run(self) -> None:
+        while True:
+            self._encode()
+            # The encoder has ended although somebody listens: begin again.
+            with self._lock:
+                if self._stopped or not self.wanted():
+                    self._thread = None
+                    return
+            time.sleep(1)
+
+    def _encode(self) -> None:
+        self.start = time.time() - self._backlog
+        process = self.encoder()
+        assert process.stdin
+        written = 0
+        sound = self.source.pcm(self.start)
+        try:
+            for data in sound:
+                process.stdin.write(data)
+                process.stdin.flush()
+                written += len(data)
+                early = self.start + written / SECOND - AHEAD - time.time()
+                if early > 0:
+                    time.sleep(early)
+                if self._stopped or not self.wanted():
+                    break
+        except OSError as e:
+            log.error("%s: the encoder has ended: %s", self.name, e)
+        finally:
+            sound.close()
+            process.kill()
+            with contextlib.suppress(OSError):
+                process.stdin.close()
+            process.wait()
+            self.ended()
+
+    def ended(self) -> None:
+        pass
+
+
+class Hls(Stream):
+    """AAC in short files. ffmpeg writes the playlist; the times in it are replaced by
+    those of the timeline, so that a player can tell which track it is playing."""
+
+    def __init__(self, source: Source, folder: Path) -> None:
+        super().__init__(source, HLS_BACKLOG)
+        self.folder = folder
+        self._asked = 0.0
+        self._first = 0  # number of the first segment
+        self._shift: float | None = None
+
+    def wanted(self) -> bool:
+        return time.time() - self._asked < HLS_IDLE
+
+    def encoder(self) -> subprocess.Popen[bytes]:
+        shutil.rmtree(self.folder, ignore_errors=True)
+        self.folder.mkdir(parents=True)
+        self._shift = None
+        # Numbers taken from the time go on after a break, as players demand.
+        self._first = int(self.start // SEGMENT)
+        command = [*FFMPEG, *PCM, "-c:a", "aac", "-b:a", "256k", "-f", "hls"]
+        command += ["-hls_time", str(SEGMENT), "-hls_list_size", str(SEGMENTS)]
+        command += ["-start_number", str(self._first), "-hls_segment_type", "fmp4"]
+        command += ["-hls_fmp4_init_filename", f"init-{self._first}.mp4", "-hls_flags"]
+        command += ["delete_segments+program_date_time+omit_endlist+temp_file"]
+        command += ["-hls_segment_filename", str(self.folder / "%d.m4s")]
+        command += [str(self.folder / "index.m3u8")]
+        return subprocess.Popen(command, stdin=subprocess.PIPE)
+
+    def ended(self) -> None:
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    async def playlist(self, patience: float = 10.0) -> str | None:
+        """Return the playlist, starting the stream if necessary, or None if there is
+        nothing to play."""
+        self._asked = time.time()
+        self.wake()
+        until = time.monotonic() + patience
+        while time.monotonic() < until:
+            if (text := self._read()) and text.count("#EXTINF") >= START_SEGMENTS:
+                return self._timed(text)
+            await asyncio.sleep(0.05)
+        return None
+
+    def _read(self) -> str | None:
+        try:
+            return (self.folder / "index.m3u8").read_text()
+        except FileNotFoundError:
+            return None
+
+    def _timed(self, text: str) -> str:
+        sequence = SEQUENCE_RE.search(text)
+        first = TIME_RE.search(text)
+        if sequence is None or first is None:
+            return text
+        shift = self._shift
+        if shift is None:
+            # The time of the first segment is known. ffmpeg counts on from there by the
+            # length of the segments, so the difference stays the same.
+            missed = (int(sequence[1]) - self._first) * SEGMENT
+            shift = self.start + missed - datetime.fromisoformat(first[1]).timestamp()
+            self._shift = shift
+
+        def corrected(found: re.Match[str]) -> str:
+            moment = datetime.fromisoformat(found[1]).timestamp() + shift
+            text = (
+                datetime.fromtimestamp(moment)
+                .astimezone()
+                .isoformat(timespec="milliseconds")
+            )
+            return f"#EXT-X-PROGRAM-DATE-TIME:{text}"
+
+        # After a break the time stamps begin at zero again; a new discontinuity
+        # number tells a player that was paused.
+        mark = f"{sequence[0]}\n#EXT-X-DISCONTINUITY-SEQUENCE:{self._first}"
+        return TIME_RE.sub(corrected, text).replace(sequence[0], mark, 1)
+
+    def file(self, name: str) -> Path | None:
+        """The path of a segment, or None if there is none of that name."""
+        if not re.fullmatch(r"\d+\.m4s|init-\d+\.mp4", name):
+            return None
+        path = self.folder / name
+        return path if path.is_file() else None
+
+
+class Listener:
+    def __init__(self) -> None:
+        self.loop = asyncio.get_running_loop()
+        # Chunks with their moment in the timeline; None: dropped.
+        self.queue: asyncio.Queue[tuple[float, bytes] | None] = asyncio.Queue()
+        self.lost = False
+
+    def offer(self, moment: float, data: bytes) -> None:
+        """Called in the event loop."""
+        if self.lost:
+            return
+        if self.queue.qsize() > MP3_QUEUE:
+            self.lost = True
+            self.queue.put_nowait(None)
+        else:
+            self.queue.put_nowait((moment, data))
+
+
+class Mp3(Stream):
+    """One endless MP3 file for every listener."""
+
+    def __init__(self, source: Source) -> None:
+        super().__init__(source, MP3_BACKLOG)
+        self.listeners: set[Listener] = set()
+        self._recent: deque[tuple[float, bytes]] = deque()
+        self._left = 0.0  # when the last listener left
+
+    def wanted(self) -> bool:
+        return bool(self.listeners) or time.time() - self._left < MP3_IDLE
+
+    def encoder(self) -> subprocess.Popen[bytes]:
+        command = [*FFMPEG, *PCM, "-c:a", "libmp3lame", "-b:a", "192k"]
+        command += ["-write_xing", "0", "-id3v2_version", "0", "-flush_packets", "1"]
+        command += ["-f", "mp3", "pipe:1"]
+        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        assert process.stdout
+        threading.Thread(
+            target=self._spread, args=(process.stdout, self.start), daemon=True
+        ).start()
+        return process
+
+    def _spread(self, pipe: IO[bytes], start: float) -> None:
+        sent = 0
+        with pipe:
+            while data := os.read(pipe.fileno(), 8192):
+                moment = start + sent / MP3_RATE
+                sent += len(data)
+                with self._lock:
+                    self._recent.append((moment, data))
+                    while moment - self._recent[0][0] > MP3_BACKLOG:
+                        self._recent.popleft()
+                    listeners = list(self.listeners)
+                for listener in listeners:
+                    with contextlib.suppress(RuntimeError):  # the loop has ended
+                        listener.loop.call_soon_threadsafe(listener.offer, moment, data)
+
+    def ended(self) -> None:
+        with self._lock:
+            self._recent.clear()
+
+    async def listen(self) -> AsyncGenerator[tuple[float, bytes]]:
+        """The stream in chunks, each with its moment in the timeline."""
+        listener = Listener()
+        with self._lock:
+            for moment, data in self._recent:
+                listener.offer(moment, data)
+            self.listeners.add(listener)
+        self.wake()
+        try:
+            while chunk := await listener.queue.get():
+                yield chunk
+        finally:
+            with self._lock:
+                self.listeners.discard(listener)
+                self._left = time.time()
+
+    async def with_titles(self) -> AsyncGenerator[bytes]:
+        """The stream with the title in it every ICY_EVERY bytes, as players such as
+        VLC want it when they send Icy-MetaData: 1."""
+        shown: str | None = None
+        room = ICY_EVERY
+        async with contextlib.aclosing(self.listen()) as chunks:
+            async for moment, data in chunks:
+                while len(data) >= room:
+                    play = self.source.timeline.at(moment)
+                    title = play.label if play else ""
+                    yield data[:room] + (icy_title(title) if title != shown else b"\0")
+                    shown = title
+                    data = data[room:]
+                    room = ICY_EVERY
+                if data:
+                    yield data
+                    room -= len(data)
+
+
+def icy_title(title: str) -> bytes:
+    """A block of metadata: its length divided by 16 in one byte, then the text."""
+    # The format has no way to write an apostrophe before a semicolon.
+    text = f"StreamTitle='{title.replace("';", '’;')}';".encode()
+    if len(text) > 255 * 16:
+        text = b"StreamTitle='';"
+    blocks = -(-len(text) // 16)
+    return bytes([blocks]) + text.ljust(blocks * 16, b"\0")
