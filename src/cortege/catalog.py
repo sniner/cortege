@@ -121,8 +121,17 @@ ALTER TABLE channel ADD COLUMN icon BLOB;         -- PNG
 ALTER TABLE channel ADD COLUMN icon_stamp TEXT;   -- changes with the icon
 """
 
+NESTED_SCHEMA = """
+CREATE TABLE part (                -- which playlists are in which, taken from graph
+    playlist INTEGER NOT NULL REFERENCES playlist (id) ON DELETE CASCADE,
+    contains INTEGER NOT NULL REFERENCES playlist (id),
+    PRIMARY KEY (playlist, contains)
+) WITHOUT ROWID;
+CREATE INDEX part_by_contained ON part (contains);
+"""
+
 # Entry n brings a database from version n to n + 1.
-MIGRATIONS = (SCHEMA, RADIO_SCHEMA, ICON_SCHEMA)
+MIGRATIONS = (SCHEMA, RADIO_SCHEMA, ICON_SCHEMA, NESTED_SCHEMA)
 VERSION = len(MIGRATIONS)
 
 SORTS = {

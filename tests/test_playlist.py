@@ -3,7 +3,17 @@ from collections import Counter
 
 import pytest
 
-from cortege.playlist import END, START, Edge, Node, Playlist, PlaylistError
+from cortege.playlist import (
+    END,
+    START,
+    Edge,
+    Length,
+    Nested,
+    Node,
+    Playlist,
+    PlaylistError,
+    Step,
+)
 
 
 def playlist(*edges: tuple[str, str] | tuple[str, str, float]) -> Playlist:
@@ -86,3 +96,48 @@ def test_graphs_that_cannot_be_played(
 def test_an_edge_to_an_unknown_node_is_refused():
     with pytest.raises(PlaylistError, match="no node 'b'"):
         Playlist([Node("a", "x")], [Edge(START, "a"), Edge("a", "b")])
+
+
+def nested() -> Nested:
+    """Outer: A, playlist 2, B. Playlist 2: C or D, then E."""
+    outer = Playlist(
+        [Node("a", "A"), Node("p", playlist=2), Node("b", "B")],
+        [Edge(START, "a"), Edge("a", "p"), Edge("p", "b"), Edge("b", END)],
+    )
+    inner = Playlist(
+        [Node("c", "C"), Node("d", "D"), Node("e", "E")],
+        [
+            Edge(START, "c", 3),
+            Edge(START, "d", 1),
+            Edge("c", "e"),
+            Edge("d", "e"),
+            Edge("e", END),
+        ],
+    )
+    return Nested(1, {1: outer, 2: inner})
+
+
+def test_a_playlist_in_a_playlist_is_played_as_a_whole() -> None:
+    walks = {tuple(s.track for s in nested().walk(random.Random(i))) for i in range(50)}
+    assert walks == {("A", "C", "E", "B"), ("A", "D", "E", "B")}
+    assert nested().walk(random.Random(1))[-2:] == [Step("p/e", "E"), Step("b", "B")]
+
+
+def test_walk_goes_on_inside_and_then_outside() -> None:
+    rng = random.Random(1)
+    after = nested().walk_after("p/c", rng)
+    assert after == [Step("p/e", "E"), Step("b", "B")]
+    assert nested().walk_after("p/gone", rng) == [Step("b", "B")]
+    assert nested().walk_after("gone/c", rng) is None
+
+
+def test_places_and_step() -> None:
+    assert nested().places("p/c") == [(1, "p"), (2, "c")]
+    assert nested().step("p/c") == Step("p/c", "C")
+    assert nested().step("p") is None
+    assert nested().step("p/gone") is None
+
+
+def test_length_of_a_nested_playlist() -> None:
+    seconds = {"A": 10.0, "B": 20.0, "C": 100.0, "D": 200.0, "E": 1.0}
+    assert nested().length(seconds) == Length(131.0, 156.0, 231.0)

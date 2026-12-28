@@ -3,7 +3,7 @@
 
 import * as bar from "../bar.js";
 import { $ } from "./common.js";
-import * as desk from "./desk.js";
+import { desk } from "./editor/desk.js";
 import * as library from "./library.js";
 import * as onAir from "./on-air.js";
 import * as playlists from "./playlists.js";
@@ -45,5 +45,5 @@ addEventListener("hashchange", route);
 await Promise.all([library.start(), bar.start({
   instead: previewed,
   link: (track) => `#/album/${track.album.id}`,
-}), desk.start()]);
+}), desk.restore()]);
 route();

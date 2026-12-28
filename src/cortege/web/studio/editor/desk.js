@@ -1,0 +1,408 @@
+// The desk: the playlist being edited, beside the library. It connects the draft, its
+// drawing, dragging and the buttons.
+
+import { $, count, duration, el, get, toast } from "../common.js";
+import { Playlist, find, remember, tracksOf } from "../items.js";
+import { Draft } from "./draft.js";
+import { Adding, DragControl, Ending, Linking, Moving, Tapping } from "./drag.js";
+import { FactorPanel } from "./factor.js";
+import { END, START } from "./graph.js";
+import { OnAir } from "./on-air.js";
+import { GraphView } from "./view.js";
+
+const PLACE = "desk"; // in the storage of the browser
+const NONE = { length: { shortest: 0, average: 0, longest: 0 } };
+
+class Desk extends EventTarget {
+  draft = null;
+  #trail = []; // the playlists this one was opened from: { id, name, node }
+  #view = new GraphView($("#graph"));
+  #factor = new FactorPanel(this);
+  #drag = new DragControl(this, this.#view, (event) => this.#begin(event));
+  #onAir = new OnAir(this);
+  #selected = null; // id
+  #path = null; // a round chosen by chance
+  #linking = null; // the node after which a new branch is to start
+  #ending = null; // the edge of the branch whose end is being moved
+
+  constructor() {
+    super();
+    this.#buttons();
+    document.addEventListener("click", (event) => this.#click(event));
+    document.addEventListener("keydown", (event) => this.#key(event));
+    document.addEventListener("dragstart", (event) => {
+      if (this.visible && event.target.closest?.("[data-ref], [data-album], #graph")) event.preventDefault();
+    });
+    addEventListener("pagehide", () => this.#keep());
+  }
+
+  get visible() {
+    return !$("#desk").hidden;
+  }
+  get busy() {
+    return this.#drag.active || this.#factor.edge !== null;
+  }
+
+  // Opening and closing
+
+  async open(id, trail = []) {
+    this.#keep();
+    const draft = await Draft.open(id);
+    this.draft = draft;
+    this.#trail = trail;
+    this.#selected = null;
+    this.#settle();
+    localStorage.setItem(PLACE, JSON.stringify({ id, trail }));
+    $("#desk-name").value = draft.name;
+    $("#conflict").hidden = !(draft.dirty && await draft.isOutdated());
+    this.show(true);
+    this.draw();
+    this.#view.toTop();
+    this.#onAir.watch();
+  }
+
+  /** Open a playlist that is in this one. */
+  async #enter(node) {
+    const { id, name } = this.draft;
+    await this.open(Playlist.id(this.draft.graph.nodes[node]), [...this.#trail, { id, name, node }]);
+  }
+
+  /** Go back to a playlist of the trail. */
+  async #leave(depth) {
+    const { id, node } = this.#trail[depth];
+    await this.open(id, this.#trail.slice(0, depth));
+    if (this.draft.graph.has(node)) this.select(node);
+  }
+
+  async restore() {
+    try {
+      const { id, trail } = JSON.parse(localStorage.getItem(PLACE)) ?? {};
+      if (id) await this.open(id, trail);
+    } catch {
+      localStorage.removeItem(PLACE);
+    }
+  }
+
+  /** The playlist has been deleted. */
+  forget(id) {
+    if (this.draft?.id === id) {
+      this.draft.abandon();
+      this.#close();
+    }
+    Draft.drop(id);
+  }
+
+  #close() {
+    this.draft = null;
+    this.#settle();
+    localStorage.removeItem(PLACE);
+    this.show(false);
+  }
+
+  show(on) {
+    $("#desk").hidden = !on || !this.draft;
+    document.body.classList.toggle("with-desk", this.visible);
+    $("#desk-toggle").hidden = !this.draft;
+    $("#desk-toggle").setAttribute("aria-pressed", String(this.visible));
+  }
+
+  #keep() {
+    try {
+      this.draft?.keep();
+    } catch {
+      toast("The browser cannot keep the unsaved changes, save them soon.");
+    }
+  }
+
+  async save(store = (draft) => draft.save()) {
+    const { draft } = this;
+    if (!draft) return;
+    $("#save").disabled = true;
+    try {
+      await store(draft);
+      $("#conflict").hidden = true;
+      toast(this.#onAir.node ? "Saved. The channel goes on with it after the current track." : "Saved.");
+      this.dispatchEvent(new Event("saved"));
+    } catch (e) {
+      if (e.status === 409 && e.message.includes("elsewhere")) $("#conflict").hidden = false;
+      else toast(`Not saved: ${e.message}.`);
+    }
+    if (this.draft !== draft) return;
+    $("#desk-name").value = draft.name;
+    this.draw();
+  }
+
+  // Changing
+
+  label = (id) => (id === START ? "Start" : id === END ? "End" : this.draft.item(id)?.title ?? "Unknown track");
+
+  /** End whatever was being chosen. */
+  #settle() {
+    this.#path = this.#linking = this.#ending = null;
+    this.#factor.close();
+    toast(null);
+  }
+
+  /** change(graph) returns the new graph or throws an Error with the reason why not. */
+  attempt(change) {
+    try {
+      this.draft.change(change(this.draft.graph));
+      this.#settle();
+    } catch (e) {
+      toast(e.message);
+    }
+    this.draw();
+  }
+
+  insert(place, refs) {
+    if (!refs.length) return toast("There is no track that can be added.");
+    const own = refs.map(find).find((item) => item instanceof Playlist && item.contains(this.draft.id));
+    if (own?.data.id === this.draft.id) return toast("A playlist cannot be part of itself.");
+    if (own) return toast(`${own.title} contains this playlist, so it cannot be part of it.`);
+    this.#selected = this.draft.insert(place, refs);
+    this.#settle();
+    this.draw();
+    this.#view.reveal(this.#selected);
+  }
+
+  /** Add items after the selected one, or into the branch that is being made. */
+  #add(refs) {
+    if (!this.draft) return toast("Open a playlist first, under Playlists.");
+    if (this.#linking) return this.insert({ how: "branch", id: this.#linking }, refs);
+    const after = this.draft.graph.has(this.#selected) ? this.#selected : null;
+    const where = after ? `after ${this.label(after)}` : "at the end";
+    const size = this.draft.graph.size;
+    this.insert(after ? { how: "after", id: after } : { how: "before", id: END }, refs);
+    if (this.draft.graph.size === size) return;
+    toast(`${refs.length === 1 ? this.label(this.#selected) : count(refs.length, "track")} added ${where}.`);
+  }
+
+  #remove(id) {
+    this.#selected = null;
+    this.attempt((graph) => graph.remove(id));
+  }
+
+  select(id) {
+    this.#selected = id;
+    this.draw();
+  }
+
+  /** A click on a node. */
+  activate(id) {
+    if (this.draft.item(id)?.opens) this.#open(() => this.#enter(id));
+    else this.select(id);
+  }
+
+  async #open(action) {
+    try {
+      await action();
+    } catch (e) {
+      toast(`The playlist could not be opened (${e.message}).`);
+    }
+  }
+
+  /** Start a branch by two clicks, which also works without dragging. */
+  chooseLink(from) {
+    this.#settle();
+    this.#linking = from;
+    this.draw();
+    toast(`New branch after ${this.label(from)}: choose a track with +, or click the track of the playlist it leads to. Esc cancels.`, true);
+  }
+
+  /** Move the end of a branch by two clicks. */
+  chooseEnd(edge) {
+    this.#settle();
+    this.#ending = edge;
+    this.draw();
+    toast("Click the track at which the branch is to end. Esc cancels.", true);
+  }
+
+  // Drawing
+
+  draw() {
+    const { draft } = this;
+    if (!draft) return;
+    this.#view.draw(draft, {
+      selected: this.#selected,
+      playing: this.#onAir.node,
+      path: this.#path,
+      from: this.#linking ?? this.#ending?.s,
+      linking: this.#linking !== null,
+      ending: this.#ending,
+      factoring: this.#factor.edge,
+    });
+    this.#factor.draw(this.#view);
+    $("#stats").textContent = this.#path ? this.#round() : this.#summary();
+    $("#undo").disabled = !draft.canUndo;
+    $("#redo").disabled = !draft.canRedo;
+    $("#roll").disabled = !draft.graph.size;
+    $("#unroll").hidden = !this.#path;
+    $("#save").disabled = !draft.dirty;
+    $("#desk-toggle").textContent = `${draft.dirty ? "• " : ""}${draft.name}`;
+    $("#desk-toggle").title = draft.dirty ? "Not saved yet" : "Show or hide the playlist";
+    this.#drawTrail();
+  }
+
+  #drawTrail() {
+    $("#trail").hidden = !this.#trail.length;
+    $("#trail").replaceChildren(...this.#trail.flatMap(({ id, name }, depth) => {
+      const kept = Draft.isKept(id);
+      const back = el("button", { type: "button", title: kept ? "Back, not saved yet" : "Back" }, `${kept ? "• " : ""}${name}`);
+      back.onclick = () => this.#open(() => this.#leave(depth));
+      return [back, " › "];
+    }));
+  }
+
+  #lengthOf = (id) => (this.draft.item(id) ?? NONE).length;
+
+  #round() {
+    const seconds = this.#path.reduce((sum, id) => sum + this.#lengthOf(id).average, 0);
+    return `One round: ${this.#path.length - 2} of ${this.draft.graph.size}, ${duration(seconds)}`;
+  }
+
+  #summary() {
+    const { graph, partOf } = this.draft;
+    if (!graph.size) return "Empty. Drag tracks or albums from the library here, or use their + button.";
+    const items = Object.keys(graph.nodes).map((id) => this.draft.item(id));
+    const lists = items.filter((item) => item instanceof Playlist).length;
+    const number = [items.length - lists ? count(items.length - lists, "track") : null, lists ? count(lists, "playlist") : null];
+    const { shortest, average, longest } = graph.length(this.#lengthOf);
+    const [from, to] = [duration(shortest), duration(longest)];
+    const time = from === to ? from : `on average ${duration(average)} (${from} to ${to})`;
+    const others = partOf.filter((name) => name !== this.#trail.at(-1)?.name);
+    return [...number, time, others.length ? `also part of ${others.join(", ")}` : null].filter(Boolean).join(", ");
+  }
+
+  // Pointer, buttons and keys
+
+  /** What a press of the pointer starts to drag. */
+  #begin(event) {
+    if (!this.draft || event.target.closest("input, button, select, #factor, summary")) return null;
+    const touch = event.pointerType === "touch";
+    if (!event.target.closest("#graph")) {
+      // A finger scrolls the page there; it can use the + button instead.
+      return touch || !this.visible ? null : this.#outside(event.target);
+    }
+    const id = event.target.closest("[data-id]")?.dataset.id;
+    if (this.#choose(id)) return null;
+    const join = event.target.closest(".join");
+    if (join) {
+      const { s, t } = join.dataset;
+      return new Ending(`Branch after ${this.label(s)}`, { s, t });
+    }
+    const fork = event.target.closest("[data-fork]")?.dataset.fork;
+    if (fork) return new Linking(`After ${this.label(fork)}`, fork);
+    if (id && id !== START && id !== END) {
+      if (touch && !event.target.closest(".cover")) return new Tapping(id);
+      return new Moving(this.label(id), id, this.draft.graph);
+    }
+    if (this.#selected) this.select(null);
+    return null;
+  }
+
+  #outside(element) {
+    const { ref } = element.closest("[data-ref]")?.dataset ?? {};
+    if (ref) return new Adding(find(ref).title, () => [ref]);
+    const { album } = element.closest("[data-album]")?.dataset ?? {};
+    return album ? new Adding("The whole album", () => this.#albumRefs(album)) : null;
+  }
+
+  /** The second click of chooseLink() and chooseEnd(). Return whether it was one. */
+  #choose(id) {
+    if (this.#factor.edge) {
+      this.#factor.close();
+      this.draw();
+    }
+    const [from, edge] = [this.#linking, this.#ending];
+    if (!from && !edge) return false;
+    this.#settle();
+    if (from && id && id !== from) this.attempt((graph) => graph.connect(from, id));
+    else if (edge && id && id !== edge.t) this.attempt((graph) => graph.redirect(edge.s, edge.t, id));
+    else this.draw();
+    return true;
+  }
+
+  async #albumRefs(id) {
+    try {
+      return tracksOf(await get(`/api/albums/${encodeURIComponent(id)}`)).map(remember);
+    } catch (e) {
+      toast(`The album could not be loaded (${e.message}).`);
+      return [];
+    }
+  }
+
+  #buttons() {
+    $("#undo").onclick = () => this.#step("undo");
+    $("#redo").onclick = () => this.#step("redo");
+    $("#save").onclick = () => this.save();
+    $("#keep").onclick = () => this.save((draft) => draft.overwrite());
+    $("#discard").onclick = () => {
+      const { id } = this.draft;
+      this.draft.abandon();
+      this.draft = null; // or open() would keep it
+      this.#open(() => this.open(id, this.#trail));
+    };
+    $("#desk-close").onclick = () => {
+      this.#keep();
+      const { dirty } = this.draft;
+      this.#close();
+      if (dirty) toast("The unsaved changes are kept in this browser.");
+    };
+    $("#desk-toggle").onclick = () => this.show(!this.visible);
+    $("#desk-name").oninput = (event) => {
+      this.draft.rename(event.target.value);
+      this.draw();
+    };
+    $("#roll").onclick = () => {
+      this.#settle();
+      this.#path = this.draft.graph.walk();
+      this.draw();
+    };
+    $("#unroll").onclick = () => {
+      this.#path = null;
+      this.draw();
+    };
+  }
+
+  #step(way) {
+    this.draft[way]();
+    this.#settle();
+    this.draw();
+  }
+
+  async #click(event) {
+    const circle = event.target.closest(".pie, .share");
+    if (circle) {
+      this.#factor.toggle({ s: circle.dataset.s, t: circle.dataset.t });
+      return this.draw();
+    }
+    const { dataset } = event.target.closest("[data-add], [data-add-album], [data-remove]") ?? {};
+    if (!dataset) return;
+    if (dataset.remove) this.#remove(dataset.remove);
+    else this.#add(dataset.add ? [dataset.add] : await this.#albumRefs(dataset.addAlbum));
+  }
+
+  #key(event) {
+    if (!this.visible) return;
+    const command = event.metaKey || event.ctrlKey;
+    const key = event.key.toLowerCase();
+    const typing = event.target.matches("input, select");
+    if (command && key === "s") {
+      if (this.draft.dirty) this.save();
+    } else if (event.key === "Escape" && (this.#linking || this.#ending || this.#factor.edge)) {
+      this.#settle();
+      this.draw();
+    } else if (typing) {
+      return;
+    } else if (command && key === "z") {
+      this.#step(event.shiftKey ? "redo" : "undo");
+    } else if (["Delete", "Backspace"].includes(event.key) && this.draft.graph.has(this.#selected)) {
+      this.#remove(this.#selected);
+    } else {
+      return;
+    }
+    event.preventDefault();
+  }
+}
+
+export const desk = new Desk();

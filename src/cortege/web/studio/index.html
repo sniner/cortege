@@ -45,6 +45,7 @@
   <section id="playlists" hidden></section>
 </main>
 <aside id="desk" aria-label="Playlist" hidden>
+  <nav id="trail" aria-label="Opened from" hidden></nav>
   <div class="bar">
     <input id="desk-name" aria-label="Name of the playlist" maxlength="80" autocomplete="off">
     <button id="save" type="button" class="main" title="⌘S">Save</button>
@@ -84,6 +85,9 @@
       <li>The circle shows how often a branch is chosen. Click it to set the factor or to
         remove the branch.</li>
       <li>Click a track and press Delete to remove it.</li>
+      <li>A playlist can be part of another one: drag it here from the list under Playlists.
+        It is played from its start to its end. Click it to open it; the way back is above
+        the name.</li>
     </ul>
   </details>
 </aside>

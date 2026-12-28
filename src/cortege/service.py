@@ -160,8 +160,13 @@ class Choices(BaseModel):
     decades: list[Count]
 
 
+class Place(BaseModel):
+    playlist: int
+    node: str
+
+
 class PlayItem(FoundTrack):
-    node: str  # of the playlist
+    places: list[Place]  # from the playlist of the channel to the one with the track
     start: float  # Unix time
     failed: bool
 
@@ -170,6 +175,7 @@ class ChannelItem(BaseModel):
     id: str
     name: str
     playlist: int
+    parts: list[int]  # its playlist and all playlists in that
     icon: str | None  # address
     listeners: int
     now: PlayItem | None
@@ -198,8 +204,11 @@ Name = Annotated[
 
 
 class NodeItem(BaseModel):
+    """Has either a track or a playlist."""
+
     id: str = Field(min_length=1, max_length=64)
-    track: str = Field(max_length=200)  # album id, slash, track id
+    track: str = Field("", max_length=200)  # album id, slash, track id
+    playlist: int | None = None
 
 
 class EdgeItem(BaseModel):
@@ -211,8 +220,12 @@ class EdgeItem(BaseModel):
 class PlaylistItem(BaseModel):
     id: int
     name: str
-    tracks: int
+    tracks: int  # also those of the playlists in it
     duration: float  # of one round, on average
+    shortest: float
+    longest: float
+    covers: list[str]  # addresses of up to four
+    parts: list[int]  # itself and all playlists in it
     channels: list[str]  # names of the channels that play it
 
 
@@ -227,6 +240,8 @@ class PlaylistDetail(BaseModel):
     nodes: list[NodeItem]
     edges: list[EdgeItem]
     tracks: dict[str, PlaylistTrack]  # by album id, slash, track id
+    playlists: list[PlaylistItem]  # those in it
+    part_of: list[str]  # names of the playlists it is in
 
 
 class NewPlaylist(BaseModel):
@@ -565,11 +580,8 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
     @app.get("/api/playlists")
     def playlists(con: Database) -> list[PlaylistItem]:
         used = stations.channels(con)
-        rows = con.execute("SELECT * FROM playlist ORDER BY name COLLATE NOCASE")
-        return [
-            playlist_item(con, r, [c.name for c in used if c.playlist == r["id"]])
-            for r in rows.fetchall()
-        ]
+        rows = con.execute("SELECT id FROM playlist ORDER BY name COLLATE NOCASE")
+        return [playlist_item(con, r["id"], used) for r in rows.fetchall()]
 
     @app.post("/api/playlists", status_code=201)
     def add_playlist(con: Database, new: NewPlaylist) -> PlaylistDetail:
@@ -583,7 +595,7 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
     @app.put("/api/playlists/{id}")
     def change_playlist(con: Database, id: int, new: ChangedPlaylist) -> PlaylistDetail:
         graph = Playlist(
-            [Node(n.id, n.track) for n in new.nodes],
+            [Node(n.id, n.track, n.playlist) for n in new.nodes],
             [Edge(e.source, e.target, e.weight) for e in new.edges],
         )
         stations.change_playlist(con, id, new.name, graph, new.changed)
@@ -633,18 +645,29 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
 
 
 def playlist_item(
-    con: sqlite3.Connection, row: sqlite3.Row, channels: list[str]
+    con: sqlite3.Connection, id: int, channels: list[stations.Channel]
 ) -> PlaylistItem:
-    graph = stations.from_json(row["graph"])
-    chances = graph.probabilities()
-    tracks = stations.track_rows(con, [n.track for n in graph.nodes.values()])
-    known = [(id, tracks.get(n.track)) for id, n in graph.nodes.items()]
+    nested = stations.load_nested(con, id)
+    tracks = nested.tracks()
+    rows = stations.track_rows(con, tracks)
+    length = nested.length({ref: r["duration"] or 0.0 for ref, r in rows.items()})
+    pictures = {
+        address: None
+        for ref in tracks
+        if (r := rows.get(ref))
+        and (address := cover_address(r["album"], r["cover_stamp"]))
+    }
+    row = con.execute("SELECT name FROM playlist WHERE id = ?", [id]).fetchone()
     return PlaylistItem(
-        id=row["id"],
+        id=id,
         name=row["name"],
-        tracks=len(graph.nodes),
-        duration=sum(chances[id] * (t["duration"] or 0) for id, t in known if t),
-        channels=channels,
+        tracks=len(tracks),
+        duration=length.average,
+        shortest=length.shortest,
+        longest=length.longest,
+        covers=list(pictures)[:4],
+        parts=sorted(nested.playlists),
+        channels=[c.name for c in channels if id in c.parts],
     )
 
 
@@ -653,12 +676,15 @@ def playlist_detail(con: sqlite3.Connection, id: int) -> PlaylistDetail:
     if row is None:
         raise stations.NotFound("there is no such playlist")
     graph = stations.from_json(row["graph"])
-    tracks = stations.track_rows(con, [n.track for n in graph.nodes.values()])
+    nodes = graph.nodes.values()
+    tracks = stations.track_rows(con, [n.track for n in nodes if n.track])
+    inner = {n.playlist: None for n in nodes if n.playlist is not None}
+    used = stations.channels(con)
     return PlaylistDetail(
         id=id,
         name=row["name"],
         changed=row["changed"],
-        nodes=[NodeItem(id=n.id, track=n.track) for n in graph.nodes.values()],
+        nodes=[NodeItem(id=n.id, track=n.track, playlist=n.playlist) for n in nodes],
         edges=[
             EdgeItem(source=e.source, target=e.target, weight=e.weight)
             for source in (START, *graph.nodes)
@@ -670,17 +696,20 @@ def playlist_detail(con: sqlite3.Connection, id: int) -> PlaylistDetail:
             )
             for ref, t in tracks.items()
         },
+        playlists=[playlist_item(con, part, used) for part in inner],
+        part_of=stations.users(con, id),
     )
 
 
 def channel_item(con: sqlite3.Connection, station: Station, now: float) -> ChannelItem:
     id = station.channel.id
     stamp = station.channel.icon
-    playing = play_items(con, station.timeline.around(now, 0, 0))
+    playing = play_items(con, station, station.timeline.around(now, 0, 0))
     return ChannelItem(
         id=id,
         name=station.channel.name,
         playlist=station.channel.playlist,
+        parts=sorted(station.channel.parts),
         icon=f"/api/channels/{id}/icon/{stamp}" if stamp else None,
         listeners=station.listeners(),
         now=playing[0] if playing else None,
@@ -696,17 +725,21 @@ def channel_detail(
     return ChannelDetail(
         **channel_item(con, station, now).model_dump(),
         time=now,
-        plays=play_items(con, station.timeline.around(now, before, after)),
+        plays=play_items(con, station, station.timeline.around(now, before, after)),
     )
 
 
-def play_items(con: sqlite3.Connection, plays: list[Play]) -> list[PlayItem]:
+def play_items(
+    con: sqlite3.Connection, station: Station, plays: list[Play]
+) -> list[PlayItem]:
     rows = stations.track_rows(con, [p.track for p in plays])
     return [
         PlayItem(
             **found_track(rows[p.track]).model_dump(exclude={"duration"}),
             duration=p.duration,
-            node=p.node,
+            places=[
+                Place(playlist=id, node=node) for id, node in station.timeline.places(p)
+            ],
             start=p.start,
             failed=p.failed,
         )

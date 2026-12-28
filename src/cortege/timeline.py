@@ -13,8 +13,8 @@ import threading
 from dataclasses import dataclass
 
 from . import catalog
-from .playlist import Playlist
-from .stations import Channel, load_playlist, split, track_rows
+from .playlist import Nested, Step
+from .stations import Channel, load_nested, split, track_rows
 
 log = logging.getLogger(__name__)
 
@@ -28,7 +28,7 @@ UNKNOWN_GAIN = -6.0  # dB, for files without ReplayGain; about the usual value
 
 @dataclass(eq=False)
 class Play:
-    node: str
+    node: str  # as in playlist.Step
     track: str
     label: str  # for players that show one line of text
     duration: float  # seconds, as the catalog has it until the end was reached
@@ -52,7 +52,7 @@ class Timeline:
         self._rng = rng or random.Random()
         self._lock = threading.RLock()
         self._plays: list[Play] = []
-        self._playlist: Playlist | None = None
+        self._playlist: Nested | None = None
         self._tracks: dict[str, sqlite3.Row] = {}
         self._ahead: str | None = None  # as stored in the database
 
@@ -71,19 +71,21 @@ class Timeline:
             ).fetchone()
             self._ahead = row["ahead"] if row else None
             if self._plays and self._ahead:
-                self._append(json.loads(self._ahead), self._plays[-1].end)
+                nodes: list[str] = json.loads(self._ahead)
+                assert self._playlist is not None
+                steps = [s for n in nodes if (s := self._playlist.step(n))]
+                self._append(steps, self._plays[-1].end)
             self.fill(now)
 
     def _read_playlist(self, con: sqlite3.Connection) -> None:
-        self._playlist = load_playlist(con, self.channel.playlist)
+        self._playlist = load_nested(con, self.channel.playlist)
         self.refresh(con)
 
     def refresh(self, con: sqlite3.Connection) -> None:
         """Take over what the catalog says about the tracks now."""
         with self._lock:
             if self._playlist:
-                tracks = [n.track for n in self._playlist.nodes.values()]
-                self._tracks = track_rows(con, tracks)
+                self._tracks = track_rows(con, self._playlist.tracks())
 
     def replace(self, con: sqlite3.Connection, channel: Channel, now: float) -> None:
         """Go on with a changed or another playlist after the current track."""
@@ -95,9 +97,9 @@ class Timeline:
             self._plays = [p for p in self._plays if p.start <= now + NEAR]
             if self._plays:
                 last = self._plays[-1]
-                if same and last.node in self._playlist.nodes:
-                    path = self._playlist.walk(self._rng, after=last.node)
-                    self._append([n.id for n in path], last.end)
+                steps = self._playlist.walk_after(last.node, self._rng) if same else None
+                if steps:
+                    self._append(steps, last.end)
             self.fill(now)
 
     def fill(self, now: float) -> None:
@@ -110,8 +112,7 @@ class Timeline:
             else:
                 end = self._plays[-1].end
             while end < now + AHEAD:
-                path = self._playlist.walk(self._rng)
-                then = self._append([n.id for n in path], end)
+                then = self._append(self._playlist.walk(self._rng), end)
                 if then - end < 1:
                     break
                 end = then
@@ -124,12 +125,14 @@ class Timeline:
                 drop += 1
             del self._plays[:drop]
 
-    def _append(self, nodes: list[str], start: float) -> float:
-        """Add plays for the nodes that can be played; return when the last one ends."""
-        assert self._playlist is not None
-        known = self._playlist.nodes
-        tracks = [(id, known[id].track) for id in nodes if id in known]
-        tracks = [(id, t) for id, t in tracks if playable(self._tracks.get(t))]
+    def places(self, play: Play) -> list[tuple[int, str]]:
+        """The playlists a play comes from, as Nested.places() returns them."""
+        with self._lock:
+            return self._playlist.places(play.node) if self._playlist else []
+
+    def _append(self, steps: list[Step], start: float) -> float:
+        """Add plays for the tracks that can be played; return when the last one ends."""
+        tracks = [(s.node, s.track) for s in steps if playable(self._tracks.get(s.track))]
         before = split(self._plays[-1].track)[0] if self._plays else None
         for i, (id, track) in enumerate(tracks):
             row = self._tracks[track]

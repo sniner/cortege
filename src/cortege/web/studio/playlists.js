@@ -1,7 +1,8 @@
 // All playlists and channels: make, rename, assign and delete them.
 
 import { $, count, duration, el, get, icon, send, toast } from "./common.js";
-import * as desk from "./desk.js";
+import { desk } from "./editor/desk.js";
+import { Playlist, addButton, remember } from "./items.js";
 
 export async function show() {
   document.title = "Playlists · cortege";
@@ -28,6 +29,8 @@ export async function show() {
       ? adding("New channel", (name) => send("POST", "/api/channels", { name, playlist: lists[0].id }), lists)
       : el("p", { class: "dim" }, "A channel needs a playlist."));
 }
+
+desk.addEventListener("saved", () => $("#playlists").hidden || show());
 
 async function attempt(action) {
   try {
@@ -67,11 +70,14 @@ function deleting(name, remove) {
 }
 
 function playlist(p) {
+  const item = new Playlist(p);
+  const ref = remember(item);
   const edit = el("button", { type: "button", class: "name" }, p.name);
   edit.addEventListener("click", () => attempt(() => desk.open(p.id)));
   const facts = [count(p.tracks, "track"), p.tracks ? `about ${duration(p.duration)}` : null,
     p.channels.length ? `on air: ${p.channels.join(", ")}` : null];
-  return el("li", {}, edit, el("span", { class: "dim" }, facts.filter(Boolean).join(" · ")),
+  return el("li", { "data-ref": ref }, item.picture(), edit, el("span", { class: "dim" }, facts.filter(Boolean).join(" · ")),
+    addButton(item),
     deleting(p.name, async () => {
       await send("DELETE", `/api/playlists/${p.id}`);
       desk.forget(p.id);

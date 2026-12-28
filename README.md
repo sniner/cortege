@@ -118,6 +118,13 @@ to 1: a branch with the factor 0.5 is chosen half as often as one with 1. To let
 end later or earlier, drag the symbol where it joins to another track. "Try a round"
 shows one of the possible rounds.
 
+A long playlist is easier to handle in parts: make a playlist of each part and put them
+one after the other into another playlist. To add a playlist to the open one, drag it from
+the list under Playlists or use its + button. It is played from its start to its end and
+can have branches before, after and beside it like a track. Click it to open it; the way
+back is above its name. The same playlist can be part of several others, and a change to
+it applies to all of them.
+
 Changes are kept in the browser until you save them. A channel that plays the playlist
 goes on with the saved version after the current track. "Put on air" gives the playlist
 to a channel or creates a new one.

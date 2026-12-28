@@ -1,7 +1,8 @@
 // Listening to a single track. The channel goes on without sound in the meantime.
 
 import * as player from "../player.js";
-import { $, duration, toast, tracks } from "./common.js";
+import { $, duration, toast } from "./common.js";
+import { find } from "./items.js";
 
 const audio = $("#preview");
 let track = null;
@@ -64,5 +65,5 @@ $("#toggle").addEventListener("click", (e) => {
 });
 document.addEventListener("click", (e) => {
   const ref = e.target.closest("[data-preview]")?.dataset.preview;
-  if (ref) preview(tracks.get(ref));
+  if (ref) preview(find(ref).data);
 });

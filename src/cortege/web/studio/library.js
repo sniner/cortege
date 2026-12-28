@@ -1,7 +1,8 @@
 // The media library: a list of albums with search and filters, and a page per album.
 // What is shown is in the address after the "#", so links and the back button work.
 
-import { $, count, cover, duration, el, get, remember, tools, tracksOf } from "./common.js";
+import { $, count, cover, duration, el, get } from "./common.js";
+import { Track, find, remember, tools, tracksOf } from "./items.js";
 
 const PAGE = 100;
 const form = $("#filter");
@@ -82,12 +83,13 @@ function item(album) {
 }
 
 function track(t) {
-  const ref = remember(t);
+  const track = new Track(t);
+  const ref = remember(track);
   return el("li", { "data-ref": ref }, el("a", { href: `#/album/${t.album.id}` },
     cover(t.album, 96),
     el("span", { class: "text" }, t.title,
       el("span", { class: "sub" }, `${t.artist.join(", ")} · ${t.album.title}`)),
-    el("span", { class: "time" }, duration(t.duration))), tools(ref));
+    el("span", { class: "time" }, duration(t.duration))), tools(track));
 }
 
 function describe(total, values) {
@@ -194,7 +196,7 @@ const day = (time) => new Date(time * 1000).toLocaleDateString("en-GB", { day: "
 
 function rows(album) {
   const discs = new Set(album.tracks.map((t) => t.disc));
-  const refs = new Map(tracksOf(album).map((t) => [t.id, remember(t)]));
+  const refs = new Map(tracksOf(album).map((t) => [t.data.id, remember(t)]));
   const out = [];
   let disc = null;
   let number = 0;
@@ -221,7 +223,7 @@ function rows(album) {
       el("td", { class: "number" }, String(number)),
       el("td", {}, t.title, ...lines.map((c) => el("span", { class: "sub" }, c))),
       el("td", { class: "time" }, duration(t.duration)),
-      el("td", { class: "buttons" }, ref ? tools(ref) : null)));
+      el("td", { class: "buttons" }, ref ? tools(find(ref)) : null)));
   }
   return out;
 }

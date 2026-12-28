@@ -3,9 +3,10 @@
 
 import { active, button } from "../bar.js";
 import * as player from "../player.js";
-import { $, count, cover, duration, el, get, icon, remember, tools } from "./common.js";
 import { audience } from "./audience.js";
-import * as desk from "./desk.js";
+import { $, count, cover, duration, el, get, icon } from "./common.js";
+import { desk } from "./editor/desk.js";
+import { Track, remember, tools } from "./items.js";
 
 const POLL = 5_000;
 let drawn = "";
@@ -51,7 +52,8 @@ function channel(c, chart) {
 }
 
 function line(play, time) {
-  const ref = remember(play);
+  const track = new Track(play);
+  const ref = remember(track);
   // The clocks of the two computers may differ.
   const start = new Date(Date.now() + (play.start - time) * 1000);
   return el("li", { class: play.failed ? "missing" : null, "data-ref": ref }, el("a", { href: `#/album/${play.album.id}` },
@@ -60,5 +62,5 @@ function line(play, time) {
     el("span", { class: "text" }, play.title,
       el("span", { class: "sub" }, `${play.artist.join(", ")} · ${play.album.title}`
         + (play.failed ? " · could not be played" : ""))),
-    el("span", { class: "time" }, duration(play.duration))), tools(ref));
+    el("span", { class: "time" }, duration(play.duration))), tools(track));
 }

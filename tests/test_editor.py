@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from conftest import Library, picture
 from fastapi.testclient import TestClient
+from httpx2 import Response
 from PIL import Image
 
 from cortege import stations
@@ -151,3 +152,33 @@ def test_plays_of_a_track(library: Library, client: TestClient) -> None:
     assert (second["plays"], second["played"], second["played_on"]) == (2, 100, "Night")
     albums = client.get("/api/albums?sort=-plays").json()["items"]
     assert [a["id"] for a in albums] == ["b", "a"]
+
+
+def test_playlist_in_a_playlist(client: TestClient) -> None:
+    def save(playlist: dict[str, object], node: dict[str, object]) -> Response:
+        edges = [{"source": "start", "target": "n"}, {"source": "n", "target": "end"}]
+        body = {**playlist, "nodes": [{"id": "n", **node}], "edges": edges}
+        return client.put(f"/api/playlists/{playlist['id']}", json=body)
+
+    new = client.post("/api/playlists", json={"name": "Part"}).json()
+    part = client.put(f"/api/playlists/{new['id']}", json=branched(new["changed"])).json()
+    outer = client.post("/api/playlists", json={"name": "Outer"}).json()
+    saved = save(outer, {"playlist": part["id"]}).json()
+    [inner] = saved["playlists"]
+    assert (inner["name"], inner["tracks"], inner["duration"]) == ("Evening", 2, 100)
+    assert client.get(f"/api/playlists/{part['id']}").json()["part_of"] == ["Outer"]
+
+    # Neither a circle nor a node without anything to play is stored.
+    response = save(part, {"playlist": outer["id"]})
+    assert response.status_code == 422
+    assert "Outer cannot be part" in response.json()["detail"]
+    assert save(saved, {}).status_code == 422
+    assert save(saved, {"playlist": 99}).status_code == 404
+
+    client.post("/api/channels", json={"name": "C", "playlist": outer["id"]})
+    [channel] = client.get("/api/channels").json()
+    assert channel["parts"] == [part["id"], outer["id"]]
+    assert [p["node"] for p in channel["now"]["places"]][0] == "n"
+    response = client.delete(f"/api/playlists/{part['id']}")
+    assert response.status_code == 409
+    assert response.json()["detail"] == "the playlist is part of Outer"

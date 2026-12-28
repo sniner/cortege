@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import catalog
 from .describe import nfc
-from .playlist import END, START, Edge, Node, Playlist
+from .playlist import END, START, Edge, Nested, Node, Playlist
 
 SLUG_RE = re.compile(r"[^a-z0-9]+")
 
@@ -34,8 +34,9 @@ class Channel:
     id: str
     name: str
     playlist: int
-    changed: str  # when the playlist was changed last
+    changed: str  # when the playlist or one in it was changed last
     icon: str | None = None  # stamp of the icon
+    parts: frozenset[int] = frozenset()  # its playlist and all playlists in that
 
 
 def reference(album: str, track: str) -> str:
@@ -49,7 +50,12 @@ def split(track: str) -> tuple[str, str]:
 
 
 def to_json(playlist: Playlist) -> str:
-    nodes = [{"id": n.id, "track": n.track} for n in playlist.nodes.values()]
+    nodes = [
+        {"id": n.id, "track": n.track}
+        if n.playlist is None
+        else {"id": n.id, "playlist": n.playlist}
+        for n in playlist.nodes.values()
+    ]
     edges = [
         {"source": e.source, "target": e.target, "weight": e.weight}
         for source in (START, *playlist.nodes)
@@ -83,21 +89,66 @@ def save_playlist(
     con: sqlite3.Connection, name: str, playlist: Playlist, *, replace: bool = False
 ) -> int:
     now = datetime.now(UTC).isoformat()
-    known = con.execute("SELECT id FROM playlist WHERE name = ?", [name]).fetchone()
-    if known is None:
-        cursor = con.execute(
-            "INSERT INTO playlist (name, graph, changed) VALUES (?, ?, ?)",
-            [name, to_json(playlist), now],
-        )
-        assert cursor.lastrowid is not None
-        return cursor.lastrowid
-    if not replace:
-        raise Conflict(f"there is a playlist {name!r} already")
-    con.execute(
-        "UPDATE playlist SET graph = ?, changed = ? WHERE id = ?",
-        [to_json(playlist), now, known["id"]],
+    with catalog.transaction(con):
+        known = con.execute("SELECT id FROM playlist WHERE name = ?", [name]).fetchone()
+        if known is None:
+            cursor = con.execute(
+                "INSERT INTO playlist (name, graph, changed) VALUES (?, ?, ?)",
+                [name, to_json(playlist), now],
+            )
+            assert cursor.lastrowid is not None
+            id = cursor.lastrowid
+        elif replace:
+            id = known["id"]
+            con.execute(
+                "UPDATE playlist SET graph = ?, changed = ? WHERE id = ?",
+                [to_json(playlist), now, id],
+            )
+        else:
+            raise Conflict(f"there is a playlist {name!r} already")
+        _store_parts(con, id, playlist)
+    return id
+
+
+def _store_parts(con: sqlite3.Connection, id: int, playlist: Playlist) -> None:
+    contained = {n.playlist for n in playlist.nodes.values() if n.playlist is not None}
+    for part in contained:
+        row = con.execute("SELECT name FROM playlist WHERE id = ?", [part]).fetchone()
+        if row is None:
+            raise NotFound(f"there is no playlist {part}")
+        if id in parts(con, part):
+            raise StationError(
+                f"{row['name']} cannot be part of this playlist, because it contains it"
+                if part != id
+                else "a playlist cannot be part of itself"
+            )
+    con.execute("DELETE FROM part WHERE playlist = ?", [id])
+    con.executemany("INSERT INTO part VALUES (?, ?)", [(id, part) for part in contained])
+
+
+def parts(con: sqlite3.Connection, id: int) -> frozenset[int]:
+    """The playlist and all playlists in it, also through others."""
+    rows = con.execute(
+        "WITH RECURSIVE found (id) AS (SELECT ? UNION "
+        "SELECT p.contains FROM part p JOIN found f ON p.playlist = f.id) "
+        "SELECT id FROM found",
+        [id],
     )
-    return known["id"]
+    return frozenset(r["id"] for r in rows)
+
+
+def users(con: sqlite3.Connection, id: int) -> list[str]:
+    """The names of the playlists that have this one as a part."""
+    rows = con.execute(
+        "SELECT p.name FROM part JOIN playlist p ON p.id = part.playlist "
+        "WHERE part.contains = ? ORDER BY p.name COLLATE NOCASE",
+        [id],
+    )
+    return [r["name"] for r in rows]
+
+
+def load_nested(con: sqlite3.Connection, id: int) -> Nested:
+    return Nested(id, {part: load_playlist(con, part) for part in parts(con, id)})
 
 
 def load_playlist(con: sqlite3.Connection, id: int) -> Playlist:
@@ -126,6 +177,7 @@ def change_playlist(
             )
         except sqlite3.IntegrityError:
             raise Conflict(f"there is a playlist {name!r} already") from None
+        _store_parts(con, id, playlist)
     return now
 
 
@@ -133,6 +185,8 @@ def delete_playlist(con: sqlite3.Connection, id: int) -> None:
     used = [c.name for c in channels(con) if c.playlist == id]
     if used:
         raise Conflict(f"the playlist is played on {', '.join(used)}")
+    if used := users(con, id):
+        raise Conflict(f"the playlist is part of {', '.join(used)}")
     if not con.execute("DELETE FROM playlist WHERE id = ?", [id]).rowcount:
         raise NotFound("there is no such playlist")
 
@@ -213,16 +267,27 @@ def delete_channel(con: sqlite3.Connection, id: str) -> None:
 
 
 def channels(con: sqlite3.Connection) -> list[Channel]:
-    return [
-        Channel(
-            row["id"], row["name"], row["playlist"], row["changed"], row["icon_stamp"]
+    found = []
+    for row in con.execute(
+        "SELECT id, name, playlist, icon_stamp FROM channel ORDER BY position, name"
+    ).fetchall():
+        contained = parts(con, row["playlist"])
+        # The text of the times sorts like the times.
+        changed = max(
+            con.execute("SELECT changed FROM playlist WHERE id = ?", [part]).fetchone()[0]
+            for part in contained
         )
-        for row in con.execute(
-            "SELECT c.id, c.name, c.playlist, c.icon_stamp, p.changed "
-            "FROM channel c JOIN playlist p ON p.id = c.playlist "
-            "ORDER BY c.position, c.name"
+        found.append(
+            Channel(
+                row["id"],
+                row["name"],
+                row["playlist"],
+                changed,
+                row["icon_stamp"],
+                contained,
+            )
         )
-    ]
+    return found
 
 
 def find_paths(

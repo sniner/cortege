@@ -151,3 +151,49 @@ def test_channel_id(filled: Library) -> None:
         stations.add_channel(filled.con, "!!", id)
     with pytest.raises(stations.StationError, match="already"):
         stations.save_playlist(filled.con, "p", stations.in_order(["a/1"]))
+
+
+def outer(library: Library, inner: int) -> Playlist:
+    return Playlist(
+        [Node("x", "a/1"), Node("p", playlist=inner), Node("y", "a/3")],
+        [Edge(START, "x"), Edge("x", "p"), Edge("p", "y"), Edge("y", END)],
+    )
+
+
+def test_playlist_in_a_playlist(filled: Library) -> None:
+    inner = stations.save_playlist(filled.con, "in", stations.in_order(["b/1", "b/2"]))
+    id = stations.save_playlist(filled.con, "out", outer(filled, inner))
+    stations.add_channel(filled.con, "C", id)
+    timeline = tune(filled.con)
+    assert tracks(timeline) == ["a/1", "b/1", "b/2", "a/3"]
+    timeline.store(filled.con, NOW + 80)
+    timeline = tune(filled.con, NOW + 90)
+    assert tracks(timeline, NOW + 90) == ["b/1", "b/2", "a/3", "a/1"]
+
+    # A change of the inner playlist is one of the channel.
+    [before] = stations.channels(filled.con)
+    changed = stations.in_order(["b/1", "a/2"])
+    stations.save_playlist(filled.con, "in", changed, replace=True)
+    [after] = stations.channels(filled.con)
+    assert before.changed < after.changed and after.parts == {inner, id}
+    timeline.replace(filled.con, after, NOW + 90)
+    assert tracks(timeline, NOW + 90) == ["b/1", "a/2", "a/3", "a/1"]
+
+
+def test_playlist_cannot_contain_itself(filled: Library) -> None:
+    inner = stations.save_playlist(filled.con, "in", stations.in_order(["b/1"]))
+    id = stations.save_playlist(filled.con, "out", outer(filled, inner))
+    with pytest.raises(stations.StationError, match="out cannot be part"):
+        stations.save_playlist(filled.con, "in", outer(filled, id), replace=True)
+    with pytest.raises(stations.StationError, match="itself"):
+        stations.save_playlist(filled.con, "in", outer(filled, inner), replace=True)
+    # Nothing of it is stored.
+    assert tracks_of(filled, inner) == ["b/1"]
+    with pytest.raises(stations.Conflict, match="part of out"):
+        stations.delete_playlist(filled.con, inner)
+    stations.delete_playlist(filled.con, id)
+    stations.delete_playlist(filled.con, inner)
+
+
+def tracks_of(library: Library, id: int) -> list[str]:
+    return stations.load_nested(library.con, id).tracks()
