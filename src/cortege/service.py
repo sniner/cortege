@@ -8,7 +8,7 @@ import sqlite3
 import tempfile
 import threading
 import time as clock
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from importlib import metadata, resources
@@ -22,6 +22,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 
 from . import catalog, clips, stations
+from .access import Access, Gate, Visitor, allow, from_elsewhere
+from .account_routes import account_routes
 from .covers import SIZES, CoverError, icon, thumbnail
 from .playlist import START, Edge, Node, Playlist, PlaylistError
 from .radio import Radio, Station, find_file
@@ -53,6 +55,7 @@ MAX_CLIP = 500_000_000  # bytes
 # For listeners: ten that were played, and some more, because files that were played once
 # are not shown and the sound is behind the clock.
 HEARD_PLAYS = 14
+CHECK_EVERY = 10.0  # seconds between two checks of the listener of an MP3 stream
 
 Sort = Literal["artist", "title", "year", "-year", "-added", "-plays"]
 
@@ -398,13 +401,22 @@ def create_app(settings: Settings) -> FastAPI:
             daily.cancel()
         await asyncio.to_thread(radio.stop)
 
-    app = FastAPI(title="cortege", lifespan=lifespan, redoc_url=None, docs_url=None)
+    gate = Gate(radio)
+    app = FastAPI(
+        title="cortege", lifespan=lifespan, openapi_url=None, dependencies=[Depends(gate)]
+    )
     app.middleware("http")(secure)
     app.state.settings = settings
     app.state.radio = radio
     add_routes(app, settings, scanner)
-    add_radio_routes(app, radio)
+    account_routes(app, settings.database)
+    add_radio_routes(app, radio, gate)
     add_editor_routes(app, settings, radio)
+
+    @app.get("/openapi.json", include_in_schema=False)
+    def description() -> JSONResponse:
+        return JSONResponse(app.openapi())
+
     pages = resources.files(__package__) / "web"
     app.mount("/", StaticFiles(directory=str(pages), html=True))
     return app
@@ -413,7 +425,12 @@ def create_app(settings: Settings) -> FastAPI:
 async def secure(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
-    response = await call_next(request)
+    if from_elsewhere(request):
+        response: Response = JSONResponse(
+            {"detail": "this request comes from another web site"}, 403
+        )
+    else:
+        response = await call_next(request)
     response.headers["Content-Security-Policy"] = POLICY
     response.headers["X-Content-Type-Options"] = "nosniff"
     # Without this a browser may keep an old script next to a new page.
@@ -494,6 +511,7 @@ def add_routes(app: FastAPI, settings: Settings, scanner: Scanner) -> None:
         return TrackPage(total=total, items=items)
 
     @app.get("/api/covers/{album_id}/{stamp}")
+    @allow(Access.LISTENER)
     def cover(con: Database, album_id: str, stamp: str, size: int = 320) -> FileResponse:
         if size not in SIZES:
             raise HTTPException(
@@ -525,13 +543,19 @@ def station(request: Request, channel: str) -> Station:
 OnAir = Annotated[Station, Depends(station)]
 
 
-def add_radio_routes(app: FastAPI, radio: Radio) -> None:
+def add_radio_routes(app: FastAPI, radio: Radio, gate: Gate) -> None:
     @app.get("/api/channels")
-    def channels(con: Database) -> list[ChannelItem]:
+    @allow(Access.LISTENER)
+    def channels(con: Database, visitor: Visitor) -> list[ChannelItem]:
         now = clock.time()
-        return [channel_item(con, s, now) for s in radio.stations.values()]
+        return [
+            channel_item(con, s, now)
+            for s in radio.stations.values()
+            if visitor or s.channel.open
+        ]
 
     @app.get("/api/channels/{channel}")
+    @allow(Access.CHANNEL)
     def channel(con: Database, station: OnAir) -> ChannelDetail:
         """For listeners: the current track and the ones before it."""
         return channel_detail(con, station, HEARD_PLAYS, 0)
@@ -553,20 +577,24 @@ def add_radio_routes(app: FastAPI, radio: Radio) -> None:
         return Audience(end=end, changes=changes)
 
     @app.get("/api/channels/{channel}/icon/{stamp}")
+    @allow(Access.CHANNEL)
     def channel_icon(con: Database, channel: str, stamp: str) -> Response:
         if (png := stations.icon(con, channel, stamp)) is None:
             raise HTTPException(404, "no such icon")
         return Response(png, media_type="image/png", headers={"Cache-Control": FOREVER})
 
     @app.put("/api/channels/{channel}/listeners/{listener}", status_code=204)
+    @allow(Access.CHANNEL)
     def listens(station: OnAir, listener: ListenerId) -> None:
         station.seen(listener)
 
     @app.delete("/api/channels/{channel}/listeners/{listener}", status_code=204)
+    @allow(Access.CHANNEL)
     def left(station: OnAir, listener: ListenerId) -> None:
         station.left(listener)
 
     @app.get("/live/{channel}.mp3")
+    @allow(Access.CHANNEL)
     async def mp3(station: OnAir, request: Request) -> StreamingResponse:
         headers = {"Cache-Control": "no-store", "icy-name": station.channel.id}
         if request.headers.get("icy-metadata") == "1":
@@ -574,9 +602,11 @@ def add_radio_routes(app: FastAPI, radio: Radio) -> None:
             sound = station.mp3.with_titles()
         else:
             sound = (data async for _, data in station.mp3.listen())
+        sound = while_allowed(sound, lambda: gate.lets_in(request))
         return StreamingResponse(sound, media_type="audio/mpeg", headers=headers)
 
     @app.get("/live/{channel}/index.m3u8")
+    @allow(Access.CHANNEL)
     async def hls(station: OnAir) -> Response:
         if (text := await station.hls.playlist()) is None:
             raise HTTPException(503, "the channel has nothing to play")
@@ -587,12 +617,27 @@ def add_radio_routes(app: FastAPI, radio: Radio) -> None:
         )
 
     @app.get("/live/{channel}/{name}")
+    @allow(Access.CHANNEL)
     def segment(station: OnAir, name: str) -> FileResponse:
         if (path := station.hls.file(name)) is None:
             raise HTTPException(404, "no such segment")
         return FileResponse(
             path, media_type="audio/mp4", headers={"Cache-Control": "max-age=60"}
         )
+
+
+async def while_allowed(
+    sound: AsyncGenerator[bytes], allowed: Callable[[], bool]
+) -> AsyncIterator[bytes]:
+    """End a stream when its listener is signed out or the account is locked."""
+    check = clock.monotonic() + CHECK_EVERY
+    async with contextlib.aclosing(sound) as chunks:
+        async for data in chunks:
+            if clock.monotonic() > check:
+                if not await asyncio.to_thread(allowed):
+                    return
+                check = clock.monotonic() + CHECK_EVERY
+            yield data
 
 
 async def picture(request: Request) -> bytes:

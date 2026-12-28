@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · cortege</title>
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../forms.css">
+<script type="module" src="login.js"></script>
+</head>
+<body>
+<main class="narrow">
+  <h1 class="brand"><img src="../icon.svg" alt="" width="40" height="40">cortege</h1>
+  <form id="login" class="panel">
+    <label>Name <input name="name" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="80" required autofocus></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" maxlength="1000" required></label>
+    <p id="problem" class="problem" role="alert" hidden></p>
+    <button type="submit" class="main">Sign in</button>
+  </form>
+  <section id="empty" class="panel" hidden>
+    <h2>There is no account yet</h2>
+    <p>Add the first one on the computer where cortege runs. If <code>cortege serve</code> is
+      started with <code>--data</code>, add the same here:</p>
+    <pre>cortege user add NAME --role edit</pre>
+    <p>Then <a href="">load this page again</a>.</p>
+  </section>
+</main>
+</body>
+</html>

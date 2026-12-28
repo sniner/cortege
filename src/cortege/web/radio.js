@@ -2,7 +2,7 @@
 // played. What comes next is a surprise.
 
 import { active, button, channels, current, elapsed, here, played, problem, start } from "./channels.js";
-import { $, cover, duration, el, icon } from "./common.js";
+import { $, cover, duration, el, get, icon, showAccount } from "./common.js";
 import * as player from "./player.js";
 
 const PLAYED = 10;
@@ -77,4 +77,5 @@ function past(play) {
 }
 
 $("#toggle").addEventListener("click", () => player.toggle(player.state.channel));
+get("/api/me").then(showAccount, () => {});
 start(draw);

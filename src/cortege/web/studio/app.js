@@ -1,8 +1,9 @@
-// The studio, for those who run the channels. Which page is shown. It is in the address after the "#", so links and the back button
-// work, and the player and the playlist being edited stay when the page changes.
+// The studio, for those who run the channels. Which page is shown is in the address after
+// the "#", so links and the back button work, and the player and the playlist being edited
+// stay when the page changes.
 
 import * as bar from "./bar.js";
-import { $ } from "./common.js";
+import { $, get, showAccount } from "./common.js";
 import { desk } from "./editor/desk.js";
 import * as library from "./library.js";
 import * as onAir from "./on-air.js";
@@ -39,6 +40,14 @@ const heights = new ResizeObserver(() => {
 });
 heights.observe($("header"));
 heights.observe($("#player"));
+
+// Only editors get any further. Listeners have the web player.
+const visitor = await get("/api/me");
+if (visitor.me?.role === "listen") {
+  location.replace("/");
+  await new Promise(() => {});
+}
+showAccount(visitor);
 
 history.scrollRestoration = "manual";
 addEventListener("hashchange", route);

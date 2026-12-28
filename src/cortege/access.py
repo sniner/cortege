@@ -1,0 +1,170 @@
+"""Who may do what: the check of every request."""
+
+import contextlib
+import ipaddress
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from enum import Enum, auto
+from typing import Annotated
+from urllib.parse import urlsplit
+
+from fastapi import Depends, HTTPException, Request
+
+from . import accounts, catalog
+from .accounts import Session
+from .radio import Radio
+
+COOKIE = "cortege"
+
+
+class Access(Enum):
+    """Who may use a route."""
+
+    ANYONE = auto()
+    LISTENER = auto()  # every account, and everyone while any channel is open
+    CHANNEL = auto()  # every account, and everyone if the channel is open
+    ACCOUNT = auto()
+    EDITOR = auto()
+
+
+def allow[F: Callable[..., object]](access: Access) -> Callable[[F], F]:
+    """Mark the function of a route. Without a mark the route is for editors only."""
+
+    def mark(function: F) -> F:
+        setattr(function, "access", access)  # noqa: B010
+        return function
+
+    return mark
+
+
+class Gate:
+    """Checks every request to a route. Files of the web pages are not checked: they
+    have no data in them."""
+
+    def __init__(self, radio: Radio) -> None:
+        self.radio = radio
+
+    def __call__(self, request: Request) -> None:
+        access = getattr(request.scope["endpoint"], "access", Access.EDITOR)
+        session = self._session(request)
+        request.state.session = session
+        if access is Access.ANYONE:
+            return
+        if session is None:
+            if not self._open(access, request):
+                raise HTTPException(401, "not signed in")
+        elif access is Access.EDITOR and not session.account.edits:
+            raise HTTPException(403, "this account may only listen")
+
+    def _session(self, request: Request) -> Session | None:
+        if (secret := request.cookies.get(COOKIE)) is None:
+            return None
+        with contextlib.closing(catalog.connect(self.radio.database)) as con:
+            return accounts.session(con, secret)
+
+    def _open(self, access: Access, request: Request) -> bool:
+        stations = self.radio.stations
+        if access is Access.LISTENER:
+            return any(s.channel.open for s in stations.values())
+        if access is Access.CHANNEL:
+            station = stations.get(request.path_params["channel"])
+            return station is not None and station.channel.open
+        return False
+
+    def lets_in(self, request: Request) -> bool:
+        """Check a request again that is still being answered."""
+        try:
+            self(request)
+        except HTTPException:
+            return False
+        return True
+
+
+def signed_in(request: Request) -> Session | None:
+    return request.state.session
+
+
+def own_session(request: Request) -> Session:
+    if (session := signed_in(request)) is None:
+        raise HTTPException(401, "not signed in")
+    return session
+
+
+Visitor = Annotated[Session | None, Depends(signed_in)]
+OwnSession = Annotated[Session, Depends(own_session)]
+
+
+def from_elsewhere(request: Request) -> bool:
+    """Whether another web site makes the browser send a request that changes something."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return False
+    if site := request.headers.get("sec-fetch-site"):
+        return site not in ("same-origin", "none")
+    # Browsers send Sec-Fetch-Site only over HTTPS and to the same computer.
+    if (origin := request.headers.get("origin")) is None:
+        return False
+    return urlsplit(origin).netloc != request.headers.get("host")
+
+
+@dataclass
+class _Failures:
+    count: int
+    last: float
+    until: float  # when the next attempt is allowed
+
+
+class Throttle:
+    """Makes an address wait after failed attempts, longer each time.
+
+    Counted by address and not by account: otherwise anyone could keep the owner of an
+    account from signing in.
+    """
+
+    FREE = 5  # attempts without waiting
+    FIRST = 30.0  # seconds
+    LONGEST = 3600.0
+    FORGET = 86400.0
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._failures: dict[str, _Failures] = {}
+        self._lock = threading.Lock()
+
+    def attempt(self, address: str) -> float:
+        """Return how many seconds the address has to wait. If that is 0, the attempt
+        counts as failed until success() is called, so that many at the same time do
+        not get through."""
+        now = self._clock()
+        with self._lock:
+            self._failures = {
+                k: f for k, f in self._failures.items() if now - f.last < self.FORGET
+            }
+            found = self._failures.setdefault(network(address), _Failures(0, now, now))
+            if found.until > now:
+                return found.until - now
+            found.count += 1
+            found.last = now
+            if (more := found.count - self.FREE) >= 0:
+                # The exponent is limited because the count is not.
+                wait = min(self.FIRST * 2 ** min(more, 20), self.LONGEST)
+                found.until = now + wait
+            return 0.0
+
+    def success(self, address: str) -> None:
+        with self._lock:
+            self._failures.pop(network(address), None)
+
+
+def network(address: str) -> str:
+    """The address, or for IPv6 the part that a visitor cannot choose."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped:
+            return str(ip.ipv4_mapped)
+        return str(ipaddress.ip_network((ip, 64), strict=False))
+    return str(ip)

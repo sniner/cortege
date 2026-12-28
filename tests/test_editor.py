@@ -4,12 +4,13 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from conftest import Library, picture
+from conftest import Library, picture, sign_in
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from PIL import Image
 
 from cortege import stations
+from cortege.accounts import Role
 from cortege.service import Settings, create_app
 
 
@@ -19,6 +20,7 @@ def client(library: Library, tmp_path: Path) -> Iterator[TestClient]:
     library.scan()
     settings = Settings(library.root, library.data, tmp_path / "cache", None, False)
     with TestClient(create_app(settings)) as client:
+        sign_in(client, library, "Ada", Role.EDIT)
         yield client
 
 

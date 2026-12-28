@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account · cortege</title>
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../forms.css">
+<script type="module" src="account.js"></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="../"><img src="../icon.svg" alt="" width="32" height="32">cortege</a>
+  <nav><a href="../">Web player</a><a id="studio" href="../studio/" hidden>Studio</a></nav>
+</header>
+<main class="narrow" hidden>
+  <section class="panel">
+    <h2 id="name"></h2>
+    <p id="role" class="dim"></p>
+    <button id="logout" type="button">Sign out</button>
+  </section>
+  <section class="panel">
+    <h2>Signed-in devices</h2>
+    <ul id="sessions"></ul>
+  </section>
+  <form id="password" class="panel">
+    <h2>Change password</h2>
+    <input name="username" autocomplete="username" hidden>
+    <label>Current password <input name="current" type="password" autocomplete="current-password" maxlength="1000" required></label>
+    <label>New password, at least 8 characters <input name="new" type="password" autocomplete="new-password" minlength="8" maxlength="1000" required></label>
+    <label>New password again <input name="again" type="password" autocomplete="new-password" maxlength="1000" required></label>
+    <p class="dim">This signs you out on all other devices.</p>
+    <p id="answer" role="status" hidden></p>
+    <button type="submit">Change password</button>
+  </form>
+</main>
+</body>
+</html>

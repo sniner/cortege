@@ -8,11 +8,12 @@ from itertools import islice
 from pathlib import Path
 
 import pytest
-from conftest import Library
+from conftest import Library, sign_in
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
 from cortege import audio, stations
+from cortege.accounts import Role
 from cortege.scan import scan
 from cortege.sender import SECOND, Source, icy_title
 from cortege.service import Settings, create_app
@@ -46,6 +47,7 @@ def radio(library: Library) -> Library:
 def client(radio: Library, tmp_path: Path) -> Iterator[TestClient]:
     settings = Settings(radio.root, radio.data, tmp_path / "cache", None, False)
     with TestClient(create_app(settings)) as client:
+        sign_in(client, radio, "Ada", Role.EDIT)
         yield client
 
 

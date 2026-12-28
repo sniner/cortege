@@ -1,0 +1,257 @@
+import asyncio
+from collections.abc import AsyncGenerator, Iterator
+from pathlib import Path
+
+import pytest
+from conftest import PASSWORD, Library, sign_in
+from fastapi import FastAPI
+from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
+
+from cortege import accounts, service, stations
+from cortege.access import COOKIE, Throttle
+from cortege.account_routes import device_name
+from cortege.accounts import Role
+from cortege.service import Settings, create_app, while_allowed
+
+
+@pytest.fixture
+def client(library: Library, tmp_path: Path) -> Iterator[TestClient]:
+    """Two channels, and nobody is signed in."""
+    library.add("Band/One", "a", ["A1", "A2"])
+    library.scan()
+    for name in ("Evening", "Morning"):
+        playlist = stations.save_playlist(library.con, name, stations.in_order(["a/1"]))
+        stations.put_on_air(library.con, playlist)
+    settings = Settings(library.root, library.data, tmp_path / "cache", None, False)
+    with TestClient(create_app(settings)) as client:
+        yield client
+
+
+def routes(client: TestClient) -> list[tuple[str, str]]:
+    app = client.app
+    assert isinstance(app, FastAPI)
+    values = {"channel": "evening", "listener": "12345678", "name": "1.m4s", "id": "99"}
+    found = []
+    for route in app.routes:
+        if isinstance(route, APIRoute):
+            path = route.path
+            for name in route.param_convertors:
+                path = path.replace(f"{{{name}}}", values.get(name, "1"))
+            found += [(method, path) for method in sorted(route.methods or ())]
+    return found
+
+
+ANYONE = {("GET", "/api/me"), ("POST", "/api/login"), ("POST", "/api/logout")}
+ACCOUNT = {
+    ("PUT", "/api/account/password"),
+    ("GET", "/api/account/sessions"),
+    ("DELETE", "/api/account/sessions/99"),
+}
+LISTENERS = {
+    ("GET", "/api/channels"),
+    ("GET", "/api/channels/evening"),
+    ("GET", "/api/channels/evening/icon/1"),
+    ("PUT", "/api/channels/evening/listeners/12345678"),
+    ("DELETE", "/api/channels/evening/listeners/12345678"),
+    ("GET", "/api/covers/1/1"),
+    ("GET", "/live/evening.mp3"),
+    ("GET", "/live/evening/index.m3u8"),
+    ("GET", "/live/evening/1.m4s"),
+}
+# These would go on, or start ffmpeg.
+STREAMS = {("GET", "/live/evening.mp3"), ("GET", "/live/evening/index.m3u8")}
+
+
+def open_channel(library: Library, client: TestClient, id: str, open: bool) -> None:
+    library.con.execute("UPDATE channel SET open = ? WHERE id = ?", [open, id])
+    assert isinstance(client.app, FastAPI)
+    client.app.state.radio.update_now()
+
+
+def test_nothing_without_an_account(client: TestClient) -> None:
+    found = routes(client)
+    assert len(found) > 30 and set(found) > ANYONE | LISTENERS | ACCOUNT
+    for method, path in set(found) - ANYONE:
+        assert client.request(method, path).status_code == 401, (method, path)
+    assert ("GET", "/openapi.json") in found
+    for path in ("/docs", "/redoc"):
+        assert client.get(path).status_code == 404
+
+
+def test_listeners_can_only_listen(library: Library, client: TestClient) -> None:
+    sign_in(client, library, "Bob", Role.LISTEN)
+    for method, path in set(routes(client)) - ANYONE - STREAMS:
+        status = client.request(method, path).status_code
+        allowed = (method, path) in LISTENERS | ACCOUNT
+        assert (status == 403) != allowed, (method, path)
+    assert [c["id"] for c in client.get("/api/channels").json()] == ["evening", "morning"]
+
+
+def test_open_channel(library: Library, client: TestClient) -> None:
+    open_channel(library, client, "evening", True)
+    for method, path in LISTENERS - STREAMS:
+        assert client.request(method, path).status_code != 401, (method, path)
+        other = path.replace("evening", "morning")
+        if other != path:
+            assert client.request(method, other).status_code == 401, (method, other)
+    assert client.get("/api/playlists").status_code == 401
+    assert [c["id"] for c in client.get("/api/channels").json()] == ["evening"]
+    open_channel(library, client, "evening", False)
+    assert client.get("/api/channels/evening").status_code == 401
+
+
+def test_sign_in_and_out(library: Library, client: TestClient) -> None:
+    assert client.get("/api/me").json() == {"me": None, "empty": True}
+    sign_in(client, library, "Ada", Role.EDIT)
+    assert client.get("/api/me").json()["me"] == {"name": "Ada", "role": "edit"}
+    assert client.get("/api/playlists").status_code == 200
+    secret = client.cookies[COOKIE]
+    assert client.post("/api/logout").status_code == 204
+    assert client.get("/api/me").json() == {"me": None, "empty": False}
+    # The session has ended, not only the cookie is gone.
+    client.cookies.set(COOKIE, secret)
+    assert client.get("/api/playlists").status_code == 401
+
+
+def test_cookie(library: Library, client: TestClient) -> None:
+    accounts.add(library.con, "Ada", PASSWORD, Role.EDIT)
+    login = {"name": "Ada", "password": PASSWORD}
+    cookie = client.post("/api/login", json=login).headers["set-cookie"]
+    assert "HttpOnly" in cookie and "SameSite=lax" in cookie and "Secure" not in cookie
+    cookie = client.post("https://testserver/api/login", json=login).headers["set-cookie"]
+    assert "Secure" in cookie
+
+
+def test_new_password(library: Library, client: TestClient) -> None:
+    sign_in(client, library, "Bob", Role.LISTEN)
+    other = accounts.log_in(library.con, "Bob", PASSWORD, "Firefox on Linux")
+    assert other
+    here, there = client.get("/api/account/sessions").json()
+    assert here["current"] != there["current"]
+    change = {"current": "wrong", "new": "battery staple"}
+    address = "/api/account/password"
+    assert client.put(address, json=change).status_code == 422
+    change["current"] = PASSWORD
+    assert client.put(address, json=change | {"new": "short"}).status_code == 422
+    assert client.put(address, json=change).status_code == 204
+    [left] = client.get("/api/account/sessions").json()
+    assert left["current"]
+    assert accounts.session(library.con, other[0]) is None
+    assert accounts.log_in(library.con, "Bob", "battery staple", "")
+
+
+def test_sessions_of_others_stay(library: Library, client: TestClient) -> None:
+    sign_in(client, library, "Bob", Role.LISTEN)
+    ada = accounts.add(library.con, "Ada", PASSWORD, Role.EDIT)
+    found = accounts.log_in(library.con, "Ada", PASSWORD, "")
+    assert found
+    [session] = accounts.sessions(library.con, ada.id)
+    client.delete(f"/api/account/sessions/{session.id}")
+    assert accounts.session(library.con, found[0])
+
+
+@pytest.mark.parametrize(
+    ("agent", "name"),
+    [
+        (
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 "
+            "(KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
+            "Safari on iPhone",
+        ),
+        (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0",
+            "Edge on Windows",
+        ),
+        ("Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Firefox/140.0", "Firefox on Linux"),
+        ("curl/8.7.1", "Unknown device"),
+    ],
+)
+def test_device_name(agent: str, name: str) -> None:
+    assert device_name(agent) == name
+
+
+def test_locked_account(library: Library, client: TestClient) -> None:
+    sign_in(client, library, "Ada", Role.EDIT)
+    client.post("/api/logout")
+    sign_in(client, library, "Eve", Role.EDIT)
+    accounts.lock(library.con, accounts.find(library.con, "Eve").id)
+    assert client.get("/api/playlists").status_code == 401
+    wrong = client.post("/api/login", json={"name": "Eve", "password": "wrong"})
+    right = client.post("/api/login", json={"name": "Eve", "password": PASSWORD})
+    assert wrong.status_code == right.status_code == 401
+    assert wrong.json() == right.json()
+
+
+def test_waiting_after_failures(library: Library, client: TestClient) -> None:
+    accounts.add(library.con, "Ada", PASSWORD, Role.EDIT)
+    for _ in range(5):
+        login = client.post("/api/login", json={"name": "Ada", "password": "wrong"})
+        assert login.status_code == 401
+    login = client.post("/api/login", json={"name": "Ada", "password": PASSWORD})
+    assert login.status_code == 429
+    assert login.json()["detail"] == "too many attempts, try again in 30 seconds"
+    assert login.headers["retry-after"] == "30"
+
+
+def test_throttle() -> None:
+    now = 0.0
+    throttle = Throttle(lambda: now)
+    assert [throttle.attempt("192.0.2.1") for _ in range(5)] == [0] * 5
+    waits = []
+    for _ in range(9):
+        waits.append(throttle.attempt("192.0.2.1"))
+        now += waits[-1]
+        assert throttle.attempt("192.0.2.1") == 0
+    assert waits == [30, 60, 120, 240, 480, 960, 1920, 3600, 3600]
+    assert throttle.attempt("192.0.2.2") == 0, "another address does not wait"
+    throttle.success("192.0.2.1")
+    assert throttle.attempt("192.0.2.1") == 0
+    # A home has a whole network of IPv6 addresses.
+    for i in range(5):
+        assert throttle.attempt(f"2001:db8::{i}") == 0
+    assert throttle.attempt("2001:db8::99") == 30
+    now += 86400
+    assert [throttle.attempt("2001:db8::1") for _ in range(5)] == [0] * 5
+
+
+@pytest.mark.parametrize(
+    ("headers", "refused"),
+    [
+        ({}, False),
+        ({"Origin": "http://testserver"}, False),
+        ({"Origin": "http://example.com"}, True),
+        ({"Origin": "null"}, True),
+        ({"Sec-Fetch-Site": "same-origin", "Origin": "https://radio.example.com"}, False),
+        ({"Sec-Fetch-Site": "same-site"}, True),
+        ({"Sec-Fetch-Site": "cross-site"}, True),
+    ],
+)
+def test_requests_from_other_sites(
+    library: Library, client: TestClient, headers: dict[str, str], refused: bool
+) -> None:
+    sign_in(client, library, "Ada", Role.EDIT)
+    copy = client.post("/api/playlists/1/copy", headers=headers)
+    assert copy.status_code == (403 if refused else 201)
+    assert client.get("/api/playlists", headers=headers).status_code == 200
+
+
+def test_stream_ends_with_the_permission(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(service, "CHECK_EVERY", -1.0)
+    closed = False
+    answers = iter([True, True, False])
+
+    async def sound() -> AsyncGenerator[bytes]:
+        nonlocal closed
+        try:
+            while True:
+                yield b"x"
+        finally:
+            closed = True
+
+    async def listen() -> int:
+        return len([d async for d in while_allowed(sound(), lambda: next(answers))])
+
+    assert asyncio.run(listen()) == 2
+    assert closed

@@ -4,7 +4,7 @@
 import { active } from "../channels.js";
 import * as player from "../player.js";
 import { audience } from "./audience.js";
-import { $, count, cover, duration, el, get, icon, send, toast } from "./common.js";
+import { $, count, cover, duration, el, get, icon, request, send, toast } from "./common.js";
 import { desk } from "./editor/desk.js";
 import { Track, remember } from "./items.js";
 import { facts, unreachable } from "./status.js";
@@ -133,7 +133,7 @@ async function insert(c, file) {
   show();
   try {
     const name = file.name.replace(/\.[^.]+$/, "").slice(0, 80) || "File";
-    const response = await fetch(`/api/channels/${c.id}/clips?${new URLSearchParams({ name })}`,
+    const response = await request(`/api/channels/${c.id}/clips?${new URLSearchParams({ name })}`,
       { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
     const answer = await response.json();
     if (!response.ok) throw new Error(typeof answer.detail === "string" ? answer.detail : `error ${response.status}`);
@@ -164,7 +164,7 @@ function next(c, play) {
 function picture(c) {
   const button = el("button", { type: "button", class: "picture", title: "Choose an icon", "aria-label": `Choose an icon for ${c.name}` }, icon(c));
   button.addEventListener("click", () => choose("image/*", async (file) => {
-    const response = await fetch(`/api/channels/${c.id}/icon`, { method: "PUT", body: file });
+    const response = await request(`/api/channels/${c.id}/icon`, { method: "PUT", body: file });
     if (!response.ok) toast(`Not changed: ${(await response.json()).detail}.`);
     show();
   }));

@@ -1,7 +1,7 @@
 // The media library: a list of albums with search and filters, and a page per album.
 // What is shown is in the address after the "#", so links and the back button work.
 
-import { $, count, cover, duration, el, get } from "./common.js";
+import { $, count, cover, duration, el, get, request } from "./common.js";
 import { desk } from "./editor/desk.js";
 import { Track, find, remember, tools, tracksOf } from "./items.js";
 
@@ -342,7 +342,7 @@ form.q.addEventListener("input", () => {
 });
 for (const name of ["genre", "years", "sort"]) form[name].addEventListener("change", () => changed(false));
 $("#rescan").addEventListener("click", async () => {
-  await fetch("/api/library/scan", { method: "POST" });
+  await request("/api/library/scan", { method: "POST" });
   status();
 });
 addEventListener("scroll", () => {

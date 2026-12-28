@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 import getpass
+import ipaddress
 import logging
 import os
 import shlex
@@ -127,8 +128,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="run the web service",
         description=(
             "Run the web service with the channels and the media library. It reads the "
-            "library when it starts and once a day. There is no login yet, so by default it can only "
-            "be reached from this computer."
+            "library when it starts and once a day. The accounts for it are added with "
+            "`cortege user add`. By default it can only be reached from this computer."
         ),
     )
     add_data(p)
@@ -146,6 +147,15 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     p.add_argument(
         "--port", type=int, default=8480, help="port to listen on (default: %(default)s)"
+    )
+    p.add_argument(
+        "--proxy",
+        type=network,
+        action="append",
+        default=["127.0.0.1", "::1"],
+        metavar="ADDRESS",
+        help="address or network of a reverse proxy on another computer, which has to "
+        "send X-Forwarded-For and X-Forwarded-Proto; may be repeated",
     )
     p.add_argument(
         "--scan-at",
@@ -227,6 +237,15 @@ def add_data(parser: argparse.ArgumentParser) -> None:
 def home(variable: str, default: str) -> Path:
     base = os.environ.get(variable)
     return (Path(base) if base else Path.home() / default) / "cortege"
+
+
+def network(text: str) -> str:
+    try:
+        return str(ipaddress.ip_network(text))
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not an address such as 192.0.2.7 or a network such as 192.0.2.0/24"
+        ) from None
 
 
 def clock_time(text: str) -> time | None:
@@ -441,12 +460,22 @@ def run_serve(args: argparse.Namespace) -> int:
     if shutil.which("ffmpeg") is None:
         log.error("ffmpeg is not installed; cortege needs it to play the channels")
         return 2
+    args.data.mkdir(parents=True, exist_ok=True)
+    with contextlib.closing(catalog.connect(settings.database)) as con:
+        if not accounts.any_accounts(con):
+            log.warning(
+                "there is no account yet, so nobody can sign in; add one with "
+                "`cortege user add NAME --role edit --data %s`",
+                shlex.quote(str(args.data.resolve())),
+            )
     log.info("http://%s:%s/", args.host, args.port)
     uvicorn.run(
         create_app(settings),
         host=args.host,
         port=args.port,
         log_level="warning",
+        # Without the address of the visitor, failed logins would count for everyone.
+        forwarded_allow_ips=args.proxy,
         # A listener of an MP3 stream would never end the connection.
         timeout_graceful_shutdown=2,
     )

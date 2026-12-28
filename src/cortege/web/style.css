@@ -24,6 +24,8 @@ header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap;
   gap: .6rem 1.2rem; align-items: center; padding: .6rem 1.2rem; background: var(--bg);
   border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: .5rem; font-size: 1.15rem; font-weight: 600; }
+header nav { display: flex; gap: 1.2rem; }
+#me { margin-left: auto; overflow: hidden; max-width: 14rem; text-overflow: ellipsis; white-space: nowrap; }
 main { flex: 1; width: 100%; min-width: 0; padding: 1rem 1.2rem 2rem; }
 .cover { display: grid; place-items: center; width: 100%; aspect-ratio: 1; overflow: hidden;
   border-radius: 6px; background: var(--card); border: 1px solid var(--line);

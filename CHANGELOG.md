@@ -6,11 +6,19 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Added
 
-- **`cortege user`**: adds, lists, locks and deletes accounts for the web service, and sets their
-  passwords. An account may only listen or also edit
+- **Login**: the web player and the studio need an account now. After five wrong passwords the next
+  attempts have to wait, longer each time
+- **`cortege user`**: adds, lists, locks and deletes accounts, and sets their passwords. An account
+  can either only listen or also use the studio. Add the first one with
+  `cortege user add NAME --role edit`; until then nobody can sign in
+- **Page of the account**: change your password, see on which devices you are signed in, and sign out
+- **`--proxy`** for `cortege serve`: the address of a reverse proxy on another computer. See
+  "On the internet" in the README
 
 ### Changed
 
+- **Streams and API**: `/live/` and `/api/` answer 401 without a login, so players such as VLC
+  cannot play the channels at the moment
 - **Database**: it is converted at the first start, and cortege 0.1.0 cannot open it afterwards. Make
   a copy of `cortege.db` before the upgrade if you may want to go back
 

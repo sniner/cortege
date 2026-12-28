@@ -3,10 +3,12 @@ from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 from PIL import Image
 from threnody.tags import Stream, TagError
 
-from cortege import catalog
+from cortege import accounts, catalog
+from cortege.accounts import Role
 from cortege.albumfile import NAME, Album, AlbumFile, Track
 from cortege.audio import Audio, Gain
 from cortege.scan import Result, scan
@@ -64,6 +66,20 @@ class Library:
     def titles(self, sort: str = "artist", **wanted: object) -> list[str]:
         chosen = catalog.Filter(**wanted)  # pyright: ignore[reportArgumentType]
         return [r["title"] for r in catalog.albums(self.con, chosen, sort, 0, 100)[1]]
+
+
+PASSWORD = "correct horse"
+
+
+def sign_in(client: TestClient, library: Library, name: str, role: Role) -> None:
+    accounts.add(library.con, name, PASSWORD, role)
+    login = {"name": name, "password": PASSWORD}
+    assert client.post("/api/login", json=login).status_code == 200
+
+
+@pytest.fixture(autouse=True)
+def cheap_passwords(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(accounts, "COST", 2)
 
 
 @pytest.fixture

@@ -9,11 +9,6 @@ from cortege.accounts import Account, AccountError, Conflict, NotFound, Role
 PASSWORD = "correct horse"
 
 
-@pytest.fixture(autouse=True)
-def cheap(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(accounts, "COST", 2)
-
-
 @pytest.fixture
 def con(library: Library) -> sqlite3.Connection:
     return library.con

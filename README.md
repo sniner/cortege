@@ -1,7 +1,7 @@
 # <img src="src/cortege/web/icon.svg" alt="" width="40" height="40"> cortege
 
 > [!NOTE]
-> Work in progress. Channels play and playlists can be edited, but there is no login yet.
+> Work in progress. Channels play, playlists can be edited, and there is a login.
 
 A radio station for your own music library. Each channel plays one or more
 playlists in a loop, around the clock, and you listen in the browser, on the
@@ -14,7 +14,7 @@ together stay together. The same playlist sounds different on every round.
 
 Planned:
 
-- a login, and a player that can be installed as an app
+- a player that can be installed as an app
 - a Docker image
 
 ## Installing
@@ -92,6 +92,8 @@ runs the channels and has two web pages. It needs [ffmpeg](https://ffmpeg.org/).
 cortege --library /mnt/music serve
 ```
 
+Before you can use them you need an account, see [Accounts](#accounts).
+
 - http://127.0.0.1:8480/ is the web player for your listeners. It shows the channels and
   what they play now. For the channel being heard it also shows the ten tracks before, but
   not what comes next.
@@ -125,6 +127,50 @@ whose file is missing is skipped.
 Sound is only encoded while somebody listens. The short files for HLS are written to the
 folder for temporary files (`TMPDIR`), about 2 MB per channel; on a server it should be in
 memory, because they are written all the time.
+
+## Accounts
+
+Without an account nothing can be seen or heard. Add the first one on the computer where
+cortege runs. The command asks for the password:
+
+```
+cortege user add ada --role edit
+```
+
+If you start `cortege serve` with `--data`, use the same `--data` here. An account with the
+role `edit` can use the studio; one with the role `listen`, the default, only the web
+player. The name at the top right leads to the page of the account, where you change your
+password, see on which devices you are signed in and sign out. A device stays signed in
+until it has not been used for 90 days.
+
+- `cortege user list` shows the accounts, `cortege user remove ada` deletes one.
+- `cortege user password ada` sets a new password. The account is signed out everywhere.
+- `cortege user lock ada` signs an account out everywhere and refuses its password until
+  `cortege user unlock ada`.
+
+After five wrong passwords from the same internet address the next attempt has to wait 30
+seconds, and the time doubles with each further one, up to an hour.
+
+### On the internet
+
+Passwords must not be sent without encryption, so put a reverse proxy with HTTPS before
+cortege. For nginx:
+
+```
+location / {
+    proxy_pass http://127.0.0.1:8480;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;
+    client_max_body_size 500m;
+}
+```
+
+If the proxy runs on another computer, start cortege with a `--host` the proxy can reach
+and with `--proxy` and the address of the proxy, for example `--proxy 192.0.2.7`.
+Otherwise all visitors seem to have the address of the proxy, and the wrong passwords of
+one make all of them wait.
 
 ## Playlists
 
@@ -179,11 +225,6 @@ album shows how often each track was played, when last and on which channel. A t
 is in playlists has their names below it, here and in the search. Click a name to open
 that playlist with the track selected.
 
-> [!WARNING]
-> There is no login yet. By default the service can only be reached from the same
-> computer. With another `--host`, everyone who can reach the port can listen, browse
-> the library and change or delete playlists and channels.
-
 The library is read when the service starts, once a day and when you press "Read library
 again". Files in it are never changed. The first time takes a few minutes, because length,
 format and volume come from the audio files; after that only new and changed files are
@@ -203,7 +244,8 @@ them, run `cortege --library /mnt/music scan --allow-missing`.
 - `--scan-at HH:MM`: when to read the library every day, default 04:00; `never` turns
   it off
 
-The pages use a REST API below `/api/`, described at `/openapi.json`.
+The pages use a REST API below `/api/`, described at `/openapi.json` for accounts that
+can edit.
 
 ## Development
 

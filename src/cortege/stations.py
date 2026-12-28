@@ -39,6 +39,7 @@ class Channel:
     changed: str  # when the playlist or one in it was changed last
     icon: str | None = None  # stamp of the icon
     parts: frozenset[int] = frozenset()  # its playlist and all playlists in that
+    open: bool = False  # also for people without an account
 
 
 @dataclass(frozen=True)
@@ -343,7 +344,7 @@ def channels(con: sqlite3.Connection, *, all: bool = False) -> list[Channel]:
     """The channels that are on air, or all of them."""
     found = []
     for row in con.execute(
-        "SELECT id, name, playlist, icon_stamp FROM channel WHERE on_air OR ? "
+        "SELECT id, name, playlist, icon_stamp, open FROM channel WHERE on_air OR ? "
         "ORDER BY position, name",
         [all],
     ).fetchall():
@@ -361,6 +362,7 @@ def channels(con: sqlite3.Connection, *, all: bool = False) -> list[Channel]:
                 changed,
                 row["icon_stamp"],
                 contained,
+                bool(row["open"]),
             )
         )
     return found
