@@ -1,0 +1,101 @@
+"""Covers in the sizes the web pages need."""
+
+import base64
+import binascii
+import io
+import logging
+import os
+import re
+import tempfile
+from pathlib import Path
+
+import mutagen
+import mutagen.flac
+import mutagen.id3
+import mutagen.mp4
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+SIZES = (96, 320, 800)
+FRONT = 3  # the picture type of a front cover, the same in ID3 and FLAC
+KEY_RE = re.compile(r"[0-9a-zA-Z_-]+")
+
+log = logging.getLogger(__name__)
+
+
+class CoverError(Exception):
+    """There is no usable picture; the message says why."""
+
+
+def pictures(path: Path) -> list[tuple[int, bytes]]:
+    """Return type and content of the pictures in an audio file."""
+    try:
+        audio = mutagen.File(path)
+    except mutagen.MutagenError as e:
+        raise CoverError(str(e) or type(e).__name__) from e
+    if isinstance(audio, mutagen.flac.FLAC):
+        return [(p.type, p.data) for p in audio.pictures]
+    tags = audio.tags if audio is not None else None
+    if isinstance(tags, mutagen.mp4.MP4Tags):
+        return [(FRONT, bytes(data)) for data in tags.get("covr") or []]
+    if isinstance(tags, mutagen.id3.ID3):
+        # The frame classes are made at run time, a type checker does not know them.
+        return [(int(f.type), f.data) for f in tags.getall("APIC")]  # pyright: ignore
+    found = []
+    for text in (tags.get("metadata_block_picture") or []) if tags else []:
+        try:
+            picture = mutagen.flac.Picture(base64.b64decode(text))
+        except (binascii.Error, mutagen.flac.error):
+            continue
+        found.append((picture.type, picture.data))
+    return found
+
+
+def embedded(path: Path) -> bytes:
+    """Return the front cover in an audio file, or else its first picture."""
+    found = pictures(path)
+    if not found:
+        raise CoverError("no picture in the file")
+    return next((data for kind, data in found if kind == FRONT), found[0][1])
+
+
+def has_embedded(path: Path) -> bool:
+    try:
+        return bool(pictures(path))
+    except (CoverError, OSError):
+        return False
+
+
+def thumbnail(source: Path, key: str, size: int, cache: Path) -> Path:
+    """Return source as a JPEG file of at most size by size pixels.
+
+    source is an image or an audio file with a picture in it. key has to change with
+    the picture; an existing file with this key and size is returned as it is.
+    """
+    if not KEY_RE.fullmatch(key):
+        raise CoverError(f"{key!r} is not a valid key")
+    target = cache / "covers" / key[:2] / f"{key}-{size}.jpg"
+    if target.exists():
+        return target
+    try:
+        with Image.open(open_source(source)) as image:
+            # Lets the JPEG decoder skip detail that is not needed.
+            image.draft("RGB", (size, size))
+            small = ImageOps.exif_transpose(image).convert("RGB")
+            small.thumbnail((size, size), Image.Resampling.LANCZOS)
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError) as e:
+        raise CoverError(f"{source.name}: {e}") from e
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(dir=target.parent)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            small.save(f, "JPEG", quality=85, optimize=True, progressive=True)
+        Path(name).replace(target)
+    except BaseException:
+        Path(name).unlink(missing_ok=True)
+        raise
+    return target
+
+
+def open_source(source: Path) -> Path | io.BytesIO:
+    is_image = source.suffix.lower() in Image.registered_extensions()
+    return source if is_image else io.BytesIO(embedded(source))

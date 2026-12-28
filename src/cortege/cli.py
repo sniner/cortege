@@ -1,14 +1,23 @@
 """Command line interface."""
 
 import argparse
+import contextlib
 import logging
+import os
+import sqlite3
 import sys
+from datetime import time
 from pathlib import Path
 
+import uvicorn
 from threnody.scan import Refusal, resolve_only
 
+from . import catalog
 from .albumfile import NAME
 from .describe import Change, describe, files
+from .scan import ScanRefused, scan
+from .service import Settings, create_app
+from .service import verdict as scan_verdict
 
 log = logging.getLogger("cortege")
 
@@ -64,21 +73,147 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         default=4,
         help="files read in parallel (default: 4)",
     )
+    p = commands.add_parser(
+        "scan",
+        help="read the library into the database",
+        description=(
+            f"Read the {NAME} files into the database, and length and format of new "
+            "and changed audio files. `cortege serve` does the same on its own; this "
+            "command is for a library in which many albums were removed."
+        ),
+    )
+    add_data(p)
+    p.add_argument(
+        "--allow-missing",
+        action="store_true",
+        help="accept any number of albums that are gone from the library",
+    )
+    p = commands.add_parser(
+        "serve",
+        help="run the web service",
+        description=(
+            "Run the web service with the media library. It reads the library when it "
+            "starts and once a day. There is no login yet, so by default it can only "
+            "be reached from this computer."
+        ),
+    )
+    add_data(p)
+    p.add_argument(
+        "--cache",
+        type=Path,
+        default=home("XDG_CACHE_HOME", ".cache"),
+        metavar="DIR",
+        help="folder for scaled covers, can be deleted at any time (default: %(default)s)",
+    )
+    p.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="address to listen on (default: %(default)s)",
+    )
+    p.add_argument(
+        "--port", type=int, default=8480, help="port to listen on (default: %(default)s)"
+    )
+    p.add_argument(
+        "--scan-at",
+        type=clock_time,
+        default="04:00",
+        metavar="HH:MM",
+        help="when to read the library every day, or 'never' (default: %(default)s)",
+    )
     return parser.parse_args(argv)
+
+
+def add_data(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--data",
+        type=Path,
+        default=home("XDG_DATA_HOME", ".local/share"),
+        metavar="DIR",
+        help="folder for the database (default: %(default)s)",
+    )
+    parser.add_argument(
+        "-j",
+        "--jobs",
+        type=int,
+        default=4,
+        help="files read in parallel (default: 4)",
+    )
+
+
+def home(variable: str, default: str) -> Path:
+    base = os.environ.get(variable)
+    return (Path(base) if base else Path.home() / default) / "cortege"
+
+
+def clock_time(text: str) -> time | None:
+    if text == "never":
+        return None
+    try:
+        return time.fromisoformat(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not a time such as 04:00"
+        ) from None
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     level = logging.WARNING if args.quiet else logging.INFO
     logging.basicConfig(level=level, format="%(message)s", stream=sys.stderr)
-    return run_describe(args)
+    if not args.library.is_dir():
+        log.error("%s: no such directory, check that the share is mounted", args.library)
+        return 2
+    commands = {"describe": run_describe, "scan": run_scan, "serve": run_serve}
+    try:
+        return commands[args.command](args)
+    except (OSError, sqlite3.Error, catalog.CatalogError) as e:
+        log.error("%s", e)
+        return 2
+
+
+def run_scan(args: argparse.Namespace) -> int:
+    args.data.mkdir(parents=True, exist_ok=True)
+    last = ""
+
+    def progress(step: str, done: int, total: int) -> None:
+        nonlocal last
+        if step != last:
+            log.info("%s%s", step, f", {total:,} in all" if total else "")
+            last = step
+
+    with contextlib.closing(catalog.connect(args.data / catalog.NAME)) as con:
+        try:
+            result = scan(
+                con,
+                args.library,
+                allow_missing=args.allow_missing,
+                jobs=max(1, args.jobs),
+                progress=progress,
+            )
+        except ScanRefused as e:
+            log.error("%s", e)
+            return 2
+    for where, what in result.problems:
+        log.warning("%s: %s", where, what)
+    print(scan_verdict(result))
+    return 1 if result.problems else 0
+
+
+def run_serve(args: argparse.Namespace) -> int:
+    settings = Settings(
+        library=args.library,
+        data=args.data,
+        cache=args.cache,
+        scan_at=args.scan_at,
+        jobs=max(1, args.jobs),
+    )
+    log.info("media library: http://%s:%s/", args.host, args.port)
+    uvicorn.run(create_app(settings), host=args.host, port=args.port, log_level="warning")
+    return 0
 
 
 def run_describe(args: argparse.Namespace) -> int:
     library: Path = args.library
-    if not library.is_dir():
-        log.error("%s: no such directory, check that the share is mounted", library)
-        return 2
     try:
         only = resolve_only(library, frozenset(args.only), frozenset())
     except Refusal as e:

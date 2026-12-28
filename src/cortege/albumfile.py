@@ -2,6 +2,7 @@
 
 import os
 import tempfile
+import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -137,6 +138,17 @@ class AlbumFile:
         except BaseException:
             temporary.unlink(missing_ok=True)
             raise
+
+
+def read_album(path: Path) -> Album:
+    """Read an album.toml that is not to be changed, much faster than AlbumFile.read.
+
+    Raises AlbumFileError for a file with errors in it; OSError is left to the caller.
+    """
+    try:
+        return parse(tomllib.loads(path.read_text(encoding="utf-8")))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
+        raise AlbumFileError(f"not a valid TOML file: {e}") from e
 
 
 def update(

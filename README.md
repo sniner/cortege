@@ -1,7 +1,8 @@
-# cortege
+# <img src="src/cortege/web/icon.svg" alt="" width="40" height="40"> cortege
 
 > [!NOTE]
-> Work in progress. There is no radio to listen to yet.
+> Work in progress. You can browse your music library, but there is no radio to listen to
+> yet.
 
 A radio station for your own music library. Each channel plays one or more
 playlists in a loop, around the clock, and you listen in the browser, on the
@@ -17,7 +18,7 @@ Planned:
 - a graphical playlist editor
 - a dashboard with the current and the next track of every channel and the number
   of listeners over time
-- a media library with search, covers and play history
+- play counts in the media library
 - a REST API with login, and a player that can be installed as an app
 - a Docker image
 
@@ -77,6 +78,43 @@ such as a remaster. See [The year](docs/library.md#the-year) for where they come
 
 Exit code 0 means that everything is described, 1 that there were problems (listed as
 warnings), 2 that the command did not start.
+
+## The media library
+
+`cortege serve` shows the library in the browser, at http://127.0.0.1:8480/ unless you
+choose another port:
+
+```
+cortege --library /mnt/music serve
+```
+
+You can search for artists, albums and tracks, and choose albums by genre, by year of
+release or by artist. The search ignores case and accents and finds the beginnings of
+words.
+
+> [!WARNING]
+> There is no login yet. By default the service can only be reached from the same
+> computer. With another `--host`, everyone who can reach the port can browse the library.
+
+The library is read when the service starts, once a day and when you press "Read library
+again". Files in it are never changed. The first time takes a few minutes, because length
+and format come from the audio files; after that only new and changed files are read. New
+albums need an `album.toml`, see above. The page lists the folders that have none.
+
+If you rename or move an album folder, cortege recognizes the album by its `album.toml`.
+An album that is gone from the library is no longer shown, but it is not forgotten: when
+it is back, it is the same album as before. If many albums are gone at once, nothing is
+changed, because then a disk or a network share is probably missing. If you did remove
+them, run `cortege --library /mnt/music scan --allow-missing`.
+
+- `--host ADDRESS`, `--port PORT`: where to listen, default 127.0.0.1 and 8480
+- `--data DIR`: folder for the database, default `~/.local/share/cortege`
+- `--cache DIR`: folder for scaled covers, default `~/.cache/cortege`. You can delete it
+  at any time.
+- `--scan-at HH:MM`: when to read the library every day, default 04:00; `never` turns
+  it off
+
+The pages use a REST API below `/api/`, described at `/openapi.json`.
 
 ## Development
 

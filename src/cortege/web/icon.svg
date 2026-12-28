@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>cortege</title>
+  <style>
+    svg { color: #8a3b12 }
+    @media (prefers-color-scheme: dark) { svg { color: #e59a63 } }
+  </style>
+  <path d="M17 46V21M27 37V29M37 37V13M47 46V21"
+    fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+  <g fill="currentColor">
+    <circle cx="17" cy="48" r="6.5"/>
+    <circle cx="47" cy="48" r="6.5"/>
+  </g>
+</svg>

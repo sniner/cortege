@@ -1,0 +1,408 @@
+"""Reading the library into the catalog."""
+
+import concurrent.futures
+import json
+import logging
+import os
+import sqlite3
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from itertools import batched
+from pathlib import Path
+
+from threnody.library import is_audio, is_skipped
+from threnody.tags import Reader, Stream, TagError, read_audio
+
+from . import catalog
+from .albumfile import NAME, Album, AlbumFileError, Track, read_album
+from .covers import has_embedded
+from .describe import nfc
+
+# A scan that misses more albums than this share of those known, and more than
+# GONE_MIN, changes nothing: probably a disk or a share is not there.
+GONE_SHARE = 0.05
+GONE_MIN = 3
+BATCH = 200  # audio files per transaction
+
+log = logging.getLogger(__name__)
+
+# Called with what is being done, how much of it is done and how much there is, 0 if
+# that is not known.
+Progress = Callable[[str, int, int], None]
+
+
+class ScanRefused(Exception):
+    """The library does not look complete; the message says what to do."""
+
+
+@dataclass
+class Result:
+    albums: int = 0
+    new: int = 0
+    changed: int = 0
+    gone: int = 0
+    read: int = 0  # audio files
+    # What is wrong with an album, by its folder.
+    problems: list[tuple[str, str]] = field(default_factory=list)
+    undescribed: list[str] = field(default_factory=list)  # folders without album.toml
+
+
+@dataclass
+class Discovery:
+    albums: dict[Path, os.stat_result] = field(default_factory=dict)
+    # NFC form of the path of every audio file -> path, both relative to the library
+    audio: dict[str, str] = field(default_factory=dict)
+    undescribed: list[Path] = field(default_factory=list)
+    unreadable: dict[Path, str] = field(default_factory=dict)
+
+    def unseen(self, folder: str) -> bool:
+        """Whether folder may be there although it was not found."""
+        path = Path(folder)
+        return any(path.is_relative_to(p) for p in self.unreadable)
+
+
+@dataclass
+class Job:
+    """An audio file to be read for its length and format."""
+
+    album: str
+    track: str
+    path: str
+    stamp: str
+
+
+def scan(
+    con: sqlite3.Connection,
+    library: Path,
+    *,
+    allow_missing: bool = False,
+    jobs: int = 4,
+    progress: Progress = lambda step, done, total: None,
+    read: Reader = read_audio,
+) -> Result:
+    """Bring the catalog up to date with the album.toml files of the library.
+
+    Raises ScanRefused if so much is gone that the library is probably not complete.
+    Files in the library are only read.
+    """
+    found = discover(library, progress)
+    known = {row["id"]: row for row in con.execute("SELECT * FROM album")}
+    result = Result(undescribed=[str(p) for p in found.undescribed])
+    result.problems += [(str(p), reason) for p, reason in found.unreadable.items()]
+    # Folders of which it is not known what is in their album.toml.
+    unclear: set[str] = set()
+    albums = read_albums(library, found, known, result, unclear, progress)
+    gone = [
+        row
+        for row in known.values()
+        if not row["gone"]
+        and row["id"] not in albums
+        and row["folder"] not in unclear
+        and not found.unseen(row["folder"])
+    ]
+    if not allow_missing:
+        check_gone(sum(not row["gone"] for row in known.values()), len(gone), library)
+    with catalog.transaction(con):
+        store(con, library, found, known, albums, gone, result)
+    read_streams(con, library, found, result, jobs, progress, read)
+    return result
+
+
+def discover(library: Path, progress: Progress) -> Discovery:
+    found = Discovery()
+    progress("looking for albums", 0, 0)
+
+    def on_error(e: OSError) -> None:
+        folder = Path(e.filename or library)
+        found.unreadable[folder.relative_to(library)] = e.strerror or str(e)
+
+    for folder, dirnames, filenames in library.walk(on_error=on_error):
+        rel = folder.relative_to(library)
+        dirnames[:] = sorted(d for d in dirnames if not is_skipped(d))
+        if NAME in filenames and rel != Path():
+            progress("looking for albums", len(found.albums), 0)
+            try:
+                found.albums[rel] = (folder / NAME).stat()
+            except OSError as e:
+                found.unreadable[rel] = e.strerror or str(e)
+        audio = [f for f in filenames if is_audio(f) and not is_skipped(f)]
+        for name in audio:
+            path = (rel / name).as_posix()
+            found.audio[nfc(path)] = path
+        inside = any(p in found.albums for p in (rel, *rel.parents))
+        if audio and not inside and not found.unseen(str(rel)):
+            found.undescribed.append(rel)
+    return found
+
+
+def read_albums(
+    library: Path,
+    found: Discovery,
+    known: dict[str, sqlite3.Row],
+    result: Result,
+    unclear: set[str],
+    progress: Progress,
+) -> dict[str, tuple[Path, Album | None]]:
+    """Return folder and content of the albums by id, None for an unchanged file."""
+    by_folder = {row["folder"]: row for row in known.values() if not row["gone"]}
+    albums: dict[str, tuple[Path, Album | None]] = {}
+    for i, (folder, stat) in enumerate(found.albums.items()):
+        if i % 50 == 0:
+            progress(f"reading {NAME} files", i, len(found.albums))
+        row = by_folder.get(folder.as_posix())
+        album = None
+        if row is not None and row["stamp"] == stamp(stat):
+            album_id = row["id"]
+        else:
+            try:
+                album = read_album(library / folder / NAME)
+            except (AlbumFileError, OSError) as e:
+                result.problems.append((str(folder), f"{NAME}: {e}"))
+                unclear.add(folder.as_posix())
+                continue
+            album_id = album.id
+        if album_id in albums:
+            result.problems.append(
+                (
+                    str(folder),
+                    f"{NAME} has the same id as the one in {albums[album_id][0]}; if "
+                    f"this folder is a copy, delete its {NAME} and run "
+                    "`cortege describe`",
+                )
+            )
+            continue
+        albums[album_id] = (folder, album)
+    return albums
+
+
+def check_gone(known: int, gone: int, library: Path) -> None:
+    if gone > max(GONE_MIN, int(known * GONE_SHARE)):
+        raise ScanRefused(
+            f"{gone:,} of {known:,} albums are gone from {library}, nothing was changed; "
+            "check that all of the library is there, or run "
+            "`cortege scan --allow-missing` if you removed them"
+        )
+
+
+def store(
+    con: sqlite3.Connection,
+    library: Path,
+    found: Discovery,
+    known: dict[str, sqlite3.Row],
+    albums: dict[str, tuple[Path, Album | None]],
+    gone: list[sqlite3.Row],
+    result: Result,
+) -> None:
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    result.albums = len(albums)
+    for album_id, (folder, album) in albums.items():
+        if album is not None:
+            if album_id not in known:
+                result.new += 1
+            else:
+                result.changed += 1
+            store_album(con, folder, album, stamp(found.albums[folder]), now)
+    con.executemany("UPDATE album SET gone = 1 WHERE id = ?", ([r["id"]] for r in gone))
+    result.gone = len(gone)
+    if result.new or result.changed:
+        catalog.index_texts(con)
+    mark_missing(con, found, albums, result)
+    for album_id, (folder, _) in albums.items():
+        store_cover(con, library, folder, album_id, result)
+
+
+def store_album(
+    con: sqlite3.Connection, folder: Path, album: Album, file_stamp: str, now: str
+) -> None:
+    year = album.date[:4] if album.date and album.date[:4].isdecimal() else None
+    values = {
+        "id": album.id,
+        "folder": folder.as_posix(),
+        "title": album.title,
+        "artist": names(album.artist),
+        "artist_sort": catalog.sort_key(" ".join(album.artist)),
+        "title_sort": catalog.sort_key(album.title),
+        "date": album.date,
+        "year": int(year) if year else None,
+        "edition_date": album.edition_date,
+        "genres": names(album.genres),
+        "musicbrainz": album.musicbrainz,
+        "cover": album.cover,
+        "stamp": file_stamp,
+        "added": now,
+        "gone": 0,
+    }
+    updates = ", ".join(f"{c} = excluded.{c}" for c in values if c not in ("id", "added"))
+    con.execute(
+        f"INSERT INTO album ({', '.join(values)}) "
+        f"VALUES ({', '.join('?' * len(values))}) "
+        f"ON CONFLICT (id) DO UPDATE SET {updates}",
+        list(values.values()),
+    )
+    store_tracks(con, album)
+    genres = {g for t in [album, *album.tracks] for g in t.genres}
+    artists = {n for t in [album, *album.tracks] for n in t.artist}
+    for table, entries in (("album_genre", genres), ("album_name", artists)):
+        con.execute(f"DELETE FROM {table} WHERE album = ?", [album.id])
+        con.executemany(
+            f"INSERT INTO {table} VALUES (?, ?)", ((album.id, e) for e in entries)
+        )
+
+
+def store_tracks(con: sqlite3.Connection, album: Album) -> None:
+    """What was read from the audio files is kept as long as the file is the same."""
+    old = {row["id"]: row for row in catalog.tracks(con, album.id)}
+    con.execute("DELETE FROM track WHERE album = ?", [album.id])
+    for position, t in enumerate(album.tracks, start=1):
+        values = track_values(album.id, position, t)
+        if (row := old.get(t.id)) and nfc(row["file"]) == nfc(t.file):
+            for column in ("stamp", *STREAM_COLUMNS):
+                values[column] = row[column]
+        con.execute(
+            f"INSERT INTO track ({', '.join(values)}) "
+            f"VALUES ({', '.join('?' * len(values))})",
+            list(values.values()),
+        )
+
+
+def track_values(album: str, position: int, t: Track) -> dict[str, object]:
+    return {
+        "album": album,
+        "id": t.id,
+        "position": position,
+        "file": t.file,
+        "title": t.title,
+        "disc": t.disc,
+        "artist": names(t.artist),
+        "composer": names(t.composer),
+        "performer": names(t.performer),
+        "conductor": names(t.conductor),
+        "date": t.date,
+        "genres": names(t.genres),
+    }
+
+
+def mark_missing(
+    con: sqlite3.Connection,
+    found: Discovery,
+    albums: dict[str, tuple[Path, Album | None]],
+    result: Result,
+) -> None:
+    changes: list[tuple[int, str, str]] = []
+    for row in con.execute("SELECT album, id, file, missing FROM track").fetchall():
+        if row["album"] not in albums:
+            continue
+        folder = albums[row["album"]][0]
+        path = folder / row["file"]
+        if found.unseen(path.as_posix()):
+            continue
+        missing = nfc(path.as_posix()) not in found.audio
+        if missing:
+            result.problems.append(
+                (
+                    str(folder),
+                    f"{row['file']} is listed in {NAME} but not there; if you renamed "
+                    "it, run `cortege describe`",
+                )
+            )
+        if missing != bool(row["missing"]):
+            changes.append((missing, row["album"], row["id"]))
+    con.executemany("UPDATE track SET missing = ? WHERE album = ? AND id = ?", changes)
+
+
+def store_cover(
+    con: sqlite3.Connection, library: Path, folder: Path, album_id: str, result: Result
+) -> None:
+    """Note whether there is a cover. Without an image file, the picture in the first
+    audio file is taken."""
+    row = catalog.album(con, album_id)
+    assert row is not None
+    file: str | None = row["cover"] or catalog.first_file(con, album_id)
+    now = None
+    if file:
+        try:
+            now = stamp((library / folder / file).stat())
+        except OSError as e:
+            if row["cover"]:
+                result.problems.append((str(folder), f"{file}: {e.strerror or e}"))
+    # "-" and the stamp: no picture in this file, do not look again.
+    old = row["cover_stamp"]
+    if file and now and not row["cover"] and old not in (now, f"-{now}"):
+        now = now if has_embedded(library / folder / file) else f"-{now}"
+    elif now and not row["cover"]:
+        now = old
+    if now != old:
+        con.execute("UPDATE album SET cover_stamp = ? WHERE id = ?", [now, album_id])
+
+
+STREAM_COLUMNS = ("duration", "format", "bitrate", "sample_rate", "bit_depth")
+
+
+def read_streams(
+    con: sqlite3.Connection,
+    library: Path,
+    found: Discovery,
+    result: Result,
+    jobs: int,
+    progress: Progress,
+    read: Reader,
+) -> None:
+    """Read length and format of the audio files that are new or changed."""
+    rows = con.execute(
+        "SELECT t.album, t.id, t.stamp, a.folder, t.file FROM track t "
+        "JOIN album a ON a.id = t.album WHERE NOT a.gone AND NOT t.missing "
+        "ORDER BY a.artist_sort, a.year, t.album, t.position"
+    ).fetchall()
+
+    def check(row: sqlite3.Row) -> Job | None:
+        path = f"{row['folder']}/{row['file']}"
+        path = found.audio.get(nfc(path), path)
+        try:
+            now = stamp((library / path).stat())
+        except OSError:
+            return None
+        return Job(row["album"], row["id"], path, now) if now != row["stamp"] else None
+
+    def load(job: Job) -> tuple[Job, Stream | str]:
+        try:
+            return job, read(library / job.path).stream
+        except (TagError, OSError) as e:
+            return job, str(e)
+
+    progress("checking the audio files", 0, len(rows))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        wanted = [job for job in pool.map(check, rows) if job]
+        done = 0
+        for batch in batched(wanted, BATCH):
+            progress("reading the audio files", done, len(wanted))
+            loaded = list(pool.map(load, batch))
+            with catalog.transaction(con):
+                store_streams(con, loaded, result)
+            done += len(batch)
+    result.read = len(wanted)
+
+
+def store_streams(
+    con: sqlite3.Connection, loaded: Iterable[tuple[Job, Stream | str]], result: Result
+) -> None:
+    for job, stream in loaded:
+        if isinstance(stream, str):
+            # Without a stamp the file is read again next time, and reported again.
+            values = [None] * (len(STREAM_COLUMNS) + 1)
+            result.problems.append((job.path, f"cannot be read: {stream}"))
+        else:
+            values = [job.stamp, *(getattr(stream, c) for c in STREAM_COLUMNS)]
+        con.execute(
+            f"UPDATE track SET stamp = ?, {', '.join(f'{c} = ?' for c in STREAM_COLUMNS)} "
+            "WHERE album = ? AND id = ?",
+            [*values, job.album, job.track],
+        )
+
+
+def stamp(stat: os.stat_result) -> str:
+    return f"{stat.st_mtime_ns:x}-{stat.st_size:x}"
+
+
+def names(values: list[str]) -> str:
+    return json.dumps(values, ensure_ascii=False)
