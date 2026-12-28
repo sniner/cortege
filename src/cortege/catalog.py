@@ -142,6 +142,39 @@ CREATE TABLE clip (                -- files that were played once, see clips.py
 );
 """
 
+ACCOUNT_SCHEMA = """
+CREATE TABLE account (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    key TEXT NOT NULL UNIQUE,      -- the name without case
+    password TEXT NOT NULL,        -- hash, see accounts.py
+    role TEXT NOT NULL,
+    locked INTEGER NOT NULL DEFAULT 0,
+    created REAL NOT NULL,         -- Unix time
+    used REAL                      -- last use of a session or a token
+);
+CREATE TABLE session (             -- a browser that is signed in
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account INTEGER NOT NULL REFERENCES account (id) ON DELETE CASCADE,
+    hash TEXT NOT NULL UNIQUE,     -- of the secret in the cookie
+    device TEXT NOT NULL,
+    created REAL NOT NULL,
+    used REAL NOT NULL
+);
+CREATE INDEX session_by_account ON session (account);
+CREATE TABLE token (               -- for players that cannot sign in
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account INTEGER NOT NULL REFERENCES account (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    secret TEXT NOT NULL UNIQUE,   -- readable, because its owner can look it up
+    created REAL NOT NULL,
+    used REAL,
+    UNIQUE (account, name)
+);
+-- Whether people without an account can listen.
+ALTER TABLE channel ADD COLUMN open INTEGER NOT NULL DEFAULT 0;
+"""
+
 # Entry n brings a database from version n to n + 1.
 MIGRATIONS = (
     SCHEMA,
@@ -150,6 +183,7 @@ MIGRATIONS = (
     NESTED_SCHEMA,
     ON_AIR_SCHEMA,
     CLIP_SCHEMA,
+    ACCOUNT_SCHEMA,
 )
 VERSION = len(MIGRATIONS)
 

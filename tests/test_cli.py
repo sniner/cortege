@@ -1,8 +1,10 @@
+import io
 from pathlib import Path
 
+import pytest
 from conftest import Library
 
-from cortege import stations
+from cortege import accounts, stations
 from cortege.cli import main
 
 
@@ -30,3 +32,39 @@ def test_import_that_fails_stores_nothing(library: Library, tmp_path: Path) -> N
     # The address of a channel needs a letter or a digit.
     assert main([*command, "--data", str(library.data), "--channel", "!"]) == 2
     assert not library.con.execute("SELECT 1 FROM playlist").fetchone()
+
+
+def test_user_commands(
+    library: Library, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def user(*args: str, password: str = "") -> int:
+        monkeypatch.setattr("sys.stdin", io.StringIO(f"{password}\n"))
+        return main(["user", *args, "--data", str(library.data)])
+
+    assert user("add", "Ada", "--role", "edit", password="correct horse") == 0
+    assert user("add", "ada", password="correct horse") == 2, "the name is in use"
+    assert user("add", "Bob", password="short") == 2
+    assert user("add", "Bob", password="battery staple") == 0
+    assert accounts.log_in(library.con, "ADA", "correct horse", "")
+    assert user("password", "Ada", password="another horse") == 0
+    assert not accounts.log_in(library.con, "Ada", "correct horse", "")
+    assert user("lock", "Ada") == 2, "nobody else can edit"
+    assert user("lock", "Bob") == 0
+    capsys.readouterr()
+    assert user("list") == 0
+    ada, bob = capsys.readouterr().out.splitlines()
+    assert ada.startswith("Ada  edit") and "last used" in ada
+    assert bob.split() == ["Bob", "listen", "locked", "never", "used"]
+    assert user("unlock", "Bob") == 0
+    assert user("remove", "Bob") == 0
+    assert [a.name for a in accounts.accounts(library.con)] == ["Ada"]
+
+
+def test_user_commands_do_not_create_a_database(tmp_path: Path) -> None:
+    assert main(["user", "list", "--data", str(tmp_path / "typo")]) == 2
+    assert not (tmp_path / "typo").exists()
+
+
+def test_library_is_needed_except_for_accounts() -> None:
+    with pytest.raises(SystemExit):
+        main(["scan"])

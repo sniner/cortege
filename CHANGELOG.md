@@ -4,6 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ## [Unreleased]
 
+### Added
+
+- **`cortege user`**: adds, lists, locks and deletes accounts for the web service, and sets their
+  passwords. An account may only listen or also edit
+
+### Changed
+
+- **Database**: it is converted at the first start, and cortege 0.1.0 cannot open it afterwards. Make
+  a copy of `cortege.db` before the upgrade if you may want to go back
+
 ### Fixed
 
 - **`cortege import`**: works again; it always stopped with "cannot start a transaction within a

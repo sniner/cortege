@@ -2,18 +2,21 @@
 
 import argparse
 import contextlib
+import getpass
 import logging
 import os
+import shlex
 import shutil
 import sqlite3
 import sys
-from datetime import time
+from collections.abc import Callable
+from datetime import datetime, time
 from pathlib import Path
 
 import uvicorn
 from threnody.scan import Refusal, resolve_only
 
-from . import catalog, stations
+from . import accounts, catalog, stations
 from .albumfile import NAME
 from .describe import Change, describe, files
 from .playlist import PlaylistError
@@ -31,9 +34,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--library",
         type=Path,
-        required=True,
         metavar="DIR",
-        help="the music library: a folder per artist with a folder per album in it",
+        help="the music library: a folder per artist with a folder per album in it; "
+        "needed by every command except 'user'",
     )
     parser.add_argument("-q", "--quiet", action="store_true", help="log only problems")
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
@@ -151,7 +154,53 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         metavar="HH:MM",
         help="when to read the library every day, or 'never' (default: %(default)s)",
     )
-    return parser.parse_args(argv)
+    add_user_commands(
+        commands.add_parser(
+            "user",
+            help="manage the accounts",
+            description="Manage the accounts for the web service.",
+        )
+    )
+    args = parser.parse_args(argv)
+    if args.library is None and args.command != "user":
+        parser.error(f"{args.command} needs the music library, name it with --library")
+    return args
+
+
+def add_user_commands(parser: argparse.ArgumentParser) -> None:
+    commands = parser.add_subparsers(dest="action", required=True, metavar="ACTION")
+
+    def command(name: str, help: str, more: str = "") -> argparse.ArgumentParser:
+        text = f"{help[0].upper()}{help[1:]}."
+        p = commands.add_parser(name, help=help, description=f"{text} {more}".strip())
+        if name != "list":
+            p.add_argument("name", metavar="NAME", help="name of the account")
+        add_data_folder(p)
+        return p
+
+    asks = "The password is asked for, or read from the standard input if that is no terminal."
+    p = command("add", "add an account", asks)
+    p.add_argument(
+        "--role",
+        choices=list(accounts.Role),
+        default=accounts.Role.LISTEN,
+        help="'listen' for the web player only, 'edit' also for the studio and the "
+        "accounts (default: %(default)s)",
+    )
+    command("list", "list the accounts")
+    command(
+        "password",
+        "set a new password",
+        f"This signs the account out everywhere; its tokens stay valid. {asks}",
+    )
+    command(
+        "lock",
+        "lock an account",
+        "This signs the account out everywhere and makes its tokens invalid until it is "
+        "unlocked.",
+    )
+    command("unlock", "unlock an account")
+    command("remove", "delete an account and its tokens")
 
 
 def add_data_folder(parser: argparse.ArgumentParser) -> None:
@@ -195,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     level = logging.WARNING if args.quiet else logging.INFO
     logging.basicConfig(level=level, format="%(message)s", stream=sys.stderr)
-    if not args.library.is_dir():
+    if args.library is not None and not args.library.is_dir():
         log.error("%s: no such directory, check that the share is mounted", args.library)
         return 2
     commands = {
@@ -203,6 +252,7 @@ def main(argv: list[str] | None = None) -> int:
         "scan": run_scan,
         "import": run_import,
         "serve": run_serve,
+        "user": run_user,
     }
     try:
         return commands[args.command](args)
@@ -285,6 +335,99 @@ def run_import(args: argparse.Namespace) -> int:
     text = f"playlist {name}: {files(len(tracks))}"
     print(f"{text}, played on channel {args.channel}" if args.channel else text)
     return 0
+
+
+def run_user(args: argparse.Namespace) -> int:
+    path: Path = args.data / catalog.NAME
+    if args.action == "add":
+        args.data.mkdir(parents=True, exist_ok=True)
+    elif not path.is_file():
+        log.error(
+            "there is no database in %s; give the --data of `cortege serve`", args.data
+        )
+        return 2
+    actions: dict[str, Callable[[sqlite3.Connection, argparse.Namespace], str]] = {
+        "add": add_user,
+        "list": list_users,
+        "password": set_password,
+        "lock": lock_user,
+        "unlock": unlock_user,
+        "remove": remove_user,
+    }
+    with contextlib.closing(catalog.connect(path)) as con:
+        try:
+            print(actions[args.action](con, args))
+        except accounts.AccountError as e:
+            log.error("%s", e)
+            return 2
+    return 0
+
+
+def add_user(con: sqlite3.Connection, args: argparse.Namespace) -> str:
+    # Before the password is typed.
+    with contextlib.suppress(accounts.NotFound):
+        accounts.find(con, args.name)
+        raise accounts.Conflict(
+            f"there is an account {args.name!r} already; use `cortege user password` "
+            "to give it a new password"
+        )
+    added = accounts.add(con, args.name, ask_password(), accounts.Role(args.role))
+    can = "can listen and edit" if added.edits else "can listen"
+    return f"account {added.name} added in {args.data}, it {can}"
+
+
+def list_users(con: sqlite3.Connection, _: argparse.Namespace) -> str:
+    found = accounts.accounts(con)
+    if not found:
+        return "no accounts yet; add one with `cortege user add NAME --role edit`"
+    width = max(len(a.name) for a in found)
+    return "\n".join(
+        f"{a.name:{width}}  {a.role:6}  {'locked' if a.locked else '':6}  {last_used(a)}"
+        for a in found
+    )
+
+
+def last_used(account: accounts.Account) -> str:
+    if account.used is None:
+        return "never used"
+    return f"last used {datetime.fromtimestamp(account.used):%Y-%m-%d %H:%M}"
+
+
+def set_password(con: sqlite3.Connection, args: argparse.Namespace) -> str:
+    account = accounts.find(con, args.name)
+    accounts.set_password(con, account.id, ask_password())
+    text = f"new password for {account.name}, signed out everywhere"
+    if account.locked:
+        text += f"; still locked, run `cortege user unlock {shlex.quote(account.name)}`"
+    return text
+
+
+def lock_user(con: sqlite3.Connection, args: argparse.Namespace) -> str:
+    account = accounts.find(con, args.name)
+    accounts.lock(con, account.id)
+    return f"{account.name} is locked"
+
+
+def unlock_user(con: sqlite3.Connection, args: argparse.Namespace) -> str:
+    account = accounts.find(con, args.name)
+    accounts.unlock(con, account.id)
+    return f"{account.name} is not locked"
+
+
+def remove_user(con: sqlite3.Connection, args: argparse.Namespace) -> str:
+    account = accounts.find(con, args.name)
+    accounts.remove(con, account.id)
+    return f"account {account.name} deleted"
+
+
+def ask_password() -> str:
+    if not sys.stdin.isatty():
+        return sys.stdin.readline().rstrip("\r\n")
+    password = getpass.getpass("Password: ")
+    accounts.check_password(password)
+    if getpass.getpass("Again: ") != password:
+        raise accounts.AccountError("the two passwords differ, nothing was changed")
+    return password
 
 
 def run_serve(args: argparse.Namespace) -> int:
