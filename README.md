@@ -141,7 +141,7 @@ Before you can use them you need an account, see [Accounts](#accounts).
 
 - http://127.0.0.1:8480/ is the web player for your listeners. It shows the channels and
   what they play now. A click on a channel plays it and shows it large, with the ten tracks
-  before further down, but not what comes next. "Channels" leads back, while the music
+  before beside or below it, but not what comes next. "Channels" leads back, while the music
   goes on.
 - http://127.0.0.1:8480/studio/ is for you: the channels, the media library, and the
   playlists.

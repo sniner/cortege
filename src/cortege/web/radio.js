@@ -7,6 +7,7 @@ import { $, cover, duration, el, get, icon, showAccount } from "./common.js";
 import * as player from "./player.js";
 
 const PLAYED = 10;
+const wide = matchMedia("(min-width: 800px) and (min-height: 500px)"); // as in style.css; the channels have large covers
 const shown = {}; // what each part of the page shows, to draw only what has changed
 
 /** Whether the large view is shown. It is an entry in the history of the browser, so the
@@ -41,7 +42,7 @@ function card(channel) {
   const track = current(channel);
   const chosen = player.state.channel?.id === channel.id;
   const node = el("div", { class: chosen ? "channel on" : "channel" },
-    track ? cover(track.album, 320) : icon(channel),
+    track ? cover(track.album, wide.matches ? 800 : 320) : icon(channel),
     el("div", { class: "text" },
       el("span", { class: "name" }, icon(channel), channel.name),
       el("span", { class: "title" }, track?.title ?? "Nothing to play"),
@@ -60,7 +61,8 @@ function draw() {
   $("#silent").textContent = problem || "There is no channel yet.";
   $("#silent").hidden = !problem && channels.length > 0;
   const seen = channels.map((c) => [c.id, c.name, c.icon, current(c)]);
-  part("channels", [seen, on, channel?.id], () => $("#channels").replaceChildren(...channels.map(card)));
+  part("channels", [seen, on, channel?.id, wide.matches], () => $("#channels").replaceChildren(...channels.map(card)));
+  document.body.classList.toggle("large", large());
   $("#channels").hidden = large();
   $(".brand").hidden = large();
   $("#back").hidden = $("#stage").hidden = !large();
@@ -79,6 +81,7 @@ function stage(channel, on) {
   part("channel", [channel.id, channel.name, channel.icon], () => $("#playing-channel").replaceChildren(icon(channel), channel.name));
   part("track", [channel.id, track], () => {
     $("#playing-cover").replaceChildren(track ? cover(track.album, 800) : icon(channel));
+    $("#backdrop").replaceChildren(...(track ? [cover(track.album, 96)] : []));
     $("#playing-title").textContent = track?.title ?? "Nothing to play";
     $("#playing-artist").textContent = track?.artist.join(", ") ?? "";
     $("#playing-album").textContent = track ? [track.album.title, track.album.year].filter(Boolean).join(" · ") : "";
