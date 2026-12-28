@@ -36,6 +36,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Fixed
 
+- **`cortege describe`**: a compilation without an album artist in the tags gets the artist "Various
+  Artists" and no longer that of one of its tracks. Existing `album.toml` files are not changed:
+  correct `artist` there, and give the tracks without an `artist` of their own the old one
 - **`cortege import`**: works again; it always stopped with "cannot start a transaction within a
   transaction"
 

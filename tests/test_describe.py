@@ -23,8 +23,9 @@ class Library:
         file = self.root / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.touch()
-        artist = tags.pop("artist", "Band")
-        credits = [("artist", artist), ("album_artist", "Band")]
+        credits = [("artist", tags.pop("artist", "Band"))]
+        if album_artist := tags.pop("album_artist", "Band"):
+            credits.append(("album_artist", album_artist))
         values = {"album": "Album", "credits": credits, "genres": ["Rock"]} | tags
         self.tags[file] = Tags(title=title, **values)  # pyright: ignore[reportArgumentType]
 
@@ -68,6 +69,34 @@ def test_an_album_is_described_from_its_tags(library: Library):
     # Only what differs from the album is repeated for a track.
     assert (one.artist, one.date, one.genres) == ([], None, [])
     assert two.artist == ["Guest"]
+
+
+@pytest.mark.parametrize(
+    ("artists", "own_album_artist", "expected"),
+    [
+        ("Ann Ben Cem Dan", False, "Various Artists"),
+        # Some taggers repeat the artist of the track as that of the album.
+        ("Ann Ben Cem Dan", True, "Various Artists"),
+        ("Ann Ann Ben Cem Dan Eve", False, "Ann"),
+        ("Ann Ben Cem", False, "Ann"),
+        ("Ann|feat.|Ben Ann|(ft.|Cem) Ann|featuring|Dan Ann Eve", False, "Ann"),
+    ],
+)
+def test_the_artist_of_a_compilation(
+    tmp_path: Path, artists: str, own_album_artist: bool, expected: str
+) -> None:
+    lib = Library(tmp_path)
+    named = [a.replace("|", " ") for a in artists.split()]
+    for i, artist in enumerate(named, start=1):
+        own = artist if own_album_artist else None
+        lib.add(f"X/Y/{i}.flac", f"T{i}", number=i, artist=artist, album_artist=own)
+    file = lib.describe()["X/Y"].file
+    assert file
+    assert file.album.artist[0].startswith(expected)
+    # Together with the album every track still has the artist of its tags.
+    assert [t.artist or file.album.artist for t in file.album.tracks] == [
+        [a] for a in named
+    ]
 
 
 def test_a_second_run_reads_and_changes_nothing(library: Library):

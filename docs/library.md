@@ -66,6 +66,12 @@ The Band – The Album (1972) {musicbrainz-00000000-0000-0000-0000-000000000000}
 
 Anything in square brackets, such as `[vinyl]`, is ignored.
 
+### The artist
+
+The artist of the album is the album artist in the tags. If they name none, it is the
+artist with the most tracks, or `Various Artists` if nobody has at least a third of them.
+The tracks of a compilation keep their own artists.
+
 ### The year
 
 `date` in `album.toml` is the date the music was first released, so an album of 1984

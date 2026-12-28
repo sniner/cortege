@@ -27,6 +27,8 @@ COVER_NAMES = ("cover", "folder", "front")
 COVER_WORD_RE = re.compile(r"(?<![a-z])(?:cover|front)(?![a-z])", re.IGNORECASE)
 COVER_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
 ART_FOLDERS = ("art", "artwork", "cover", "covers", "scans")
+VARIOUS = "Various Artists"
+GUEST_RE = re.compile(r"\s+[(\[]?(?:feat|ft|featuring)\b.*", re.IGNORECASE)
 DISC_FOLDER_RE = re.compile(r"(?:CD|Disc|Disk) ?(\d+)", re.IGNORECASE)
 NUMBER_RE = re.compile(r"^\s*(?:\d+-)?\d+\s*[-._]*\s*")
 
@@ -194,13 +196,11 @@ def folder_tags(names: list[str], folder: Path, tags: dict[Path, Found]) -> Fold
 def create(library: Path, folder: Path, discs: list[Path], found: list[Found]) -> Change:
     every = [f.tags for f in found]
     named = parse_path(folder, [d.relative_to(folder) for d in discs])
-    artist = most_common(tuple(names(t, "album_artist")) or None for t in every)
-    artist = artist or most_common(tuple(names(t, "artist")) or None for t in every)
     dates = album_dates(every, named.year)
     album = Album(
         id="".join(secrets.choice(ID_CHARACTERS) for _ in range(8)),
         title=most_common(t.album for t in every) or named.title,
-        artist=list(artist or (folder.parts[0],)),
+        artist=album_artist(every) or [folder.parts[0]],
         date=dates.first,
         edition_date=dates.edition,
         genres=list(most_common(tuple(t.genres) or None for t in every) or ()),
@@ -319,6 +319,25 @@ def date(tags: Tags) -> str | None:
 
 def names(tags: Tags, role: str) -> list[str]:
     return [name for r, name in tags.credits if r == role]
+
+
+def album_artist(every: list[Tags]) -> list[str]:
+    """Return the artist of an album from its tags, or nothing if they name none.
+
+    Many taggers leave out the album artist of a compilation, or repeat the artist of
+    each track in it.
+    """
+    for role in ("album_artist", "artist"):
+        if found := [tuple(n) for t in every if (n := names(t, role))]:
+            is_mixed = shared_most(found) * 3 < len(found)
+            return [VARIOUS] if is_mixed else list(most_common(found) or ())
+    return []
+
+
+def shared_most(artists: list[tuple[str, ...]]) -> int:
+    """How many tracks the artist with the most tracks has, also with guests."""
+    counts = Counter(n for a in artists for n in {GUEST_RE.sub("", n) for n in a})
+    return max(counts.values())
 
 
 def most_common(values: Iterable[H | None]) -> H | None:
