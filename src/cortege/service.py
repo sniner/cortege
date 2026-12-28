@@ -22,13 +22,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 
 from . import catalog, clips, stations
-from .access import Access, Gate, Visitor, allow, from_elsewhere
+from .access import Access, Gate, UsedToken, Visitor, allow, from_elsewhere
 from .account_routes import account_routes
 from .covers import SIZES, CoverError, icon, thumbnail
 from .playlist import START, Edge, Node, Playlist, PlaylistError
 from .radio import Radio, Station, find_file
 from .scan import Progress, Result, ScanRefused, scan
-from .sender import ICY_EVERY
+from .sender import ICY_EVERY, with_token
 from .timeline import Play
 
 log = logging.getLogger(__name__)
@@ -594,7 +594,7 @@ def add_radio_routes(app: FastAPI, radio: Radio, gate: Gate) -> None:
         station.left(listener)
 
     @app.get("/live/{channel}.mp3")
-    @allow(Access.CHANNEL)
+    @allow(Access.STREAM)
     async def mp3(station: OnAir, request: Request) -> StreamingResponse:
         headers = {"Cache-Control": "no-store", "icy-name": station.channel.id}
         if request.headers.get("icy-metadata") == "1":
@@ -606,10 +606,12 @@ def add_radio_routes(app: FastAPI, radio: Radio, gate: Gate) -> None:
         return StreamingResponse(sound, media_type="audio/mpeg", headers=headers)
 
     @app.get("/live/{channel}/index.m3u8")
-    @allow(Access.CHANNEL)
-    async def hls(station: OnAir) -> Response:
+    @allow(Access.STREAM)
+    async def hls(station: OnAir, token: UsedToken) -> Response:
         if (text := await station.hls.playlist()) is None:
             raise HTTPException(503, "the channel has nothing to play")
+        if token:
+            text = with_token(text, token)
         return Response(
             text,
             media_type="application/vnd.apple.mpegurl",
@@ -617,7 +619,7 @@ def add_radio_routes(app: FastAPI, radio: Radio, gate: Gate) -> None:
         )
 
     @app.get("/live/{channel}/{name}")
-    @allow(Access.CHANNEL)
+    @allow(Access.STREAM)
     def segment(station: OnAir, name: str) -> FileResponse:
         if (path := station.hls.file(name)) is None:
             raise HTTPException(404, "no such segment")

@@ -89,7 +89,8 @@ function folded(c, i) {
   const lists = [["Up next", c.plays.slice(i + 1)], ["Played", c.plays.slice(0, i).reverse()]];
   const program = el("div", { class: "program" },
     ...lists.filter(([, plays]) => plays.length).flatMap(([name, plays]) => [el("h3", {}, name), list(plays)]),
-    el("p", { class: "dim streams" }, "For other players: ", link(c.hls, "HLS"), " ", link(c.mp3, "MP3")));
+    el("p", { class: "dim streams" }, "For other players: ", link(c.hls, "HLS"), " ", link(c.mp3, "MP3"),
+      " with a ", link("/account/#tokens", "token")));
   const fold = el("button", { type: "button", class: "fold" }, "Timeline");
   const draw = () => {
     program.hidden = !unfolded.has(c.id);

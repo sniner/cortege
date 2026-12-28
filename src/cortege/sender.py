@@ -276,6 +276,14 @@ class Hls(Stream):
         return path if path.is_file() else None
 
 
+def with_token(playlist: str, token: str) -> str:
+    """Players take the addresses of the files from the playlist as they are, without
+    the token in the address of the playlist itself."""
+    query = f"?token={token}"
+    files = re.sub(r"^(?!#)(\S+)$", rf"\g<1>{query}", playlist, flags=re.MULTILINE)
+    return re.sub(r'URI="([^"]+)"', rf'URI="\g<1>{query}"', files)
+
+
 class Listener:
     def __init__(self) -> None:
         self.loop = asyncio.get_running_loop()

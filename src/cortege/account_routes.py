@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from . import accounts, catalog
 from .access import COOKIE, Access, OwnSession, Throttle, Visitor, allow
-from .accounts import Account, Role
+from .accounts import Account, Role, Token
 
 # The service decides when a session ends; browsers allow no more than this.
 COOKIE_AGE = 400 * 86400  # seconds
@@ -60,6 +60,18 @@ class SessionItem(BaseModel):
     device: str
     used: float  # Unix time
     current: bool  # the one this request belongs to
+
+
+class NewToken(BaseModel):
+    name: str = Field(max_length=200)
+
+
+class TokenItem(BaseModel):
+    id: int
+    name: str
+    secret: str
+    created: float  # Unix time
+    used: float | None
 
 
 def account_routes(app: FastAPI, database: Path) -> None:
@@ -150,6 +162,35 @@ def account_routes(app: FastAPI, database: Path) -> None:
     def end_session(own: OwnSession, id: int) -> None:
         with connect() as con:
             accounts.end_session(con, own.account.id, id)
+
+    @app.get("/api/account/tokens")
+    @allow(Access.ACCOUNT)
+    def tokens(own: OwnSession, response: Response) -> list[TokenItem]:
+        response.headers["Cache-Control"] = "no-store"
+        with connect() as con:
+            return [token_item(t) for t in accounts.tokens(con, own.account.id)]
+
+    @app.post("/api/account/tokens", status_code=201)
+    @allow(Access.ACCOUNT)
+    def add_token(own: OwnSession, new: NewToken) -> TokenItem:
+        with connect() as con:
+            return token_item(accounts.add_token(con, own.account.id, new.name))
+
+    @app.delete("/api/account/tokens/{id}", status_code=204)
+    @allow(Access.ACCOUNT)
+    def delete_token(own: OwnSession, id: int) -> None:
+        with connect() as con:
+            accounts.delete_token(con, own.account.id, id)
+
+
+def token_item(token: Token) -> TokenItem:
+    return TokenItem(
+        id=token.id,
+        name=token.name,
+        secret=token.secret,
+        created=token.created,
+        used=token.used,
+    )
 
 
 def who(account: Account) -> Me:

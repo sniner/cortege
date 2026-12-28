@@ -8,6 +8,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 - **Login**: the web player and the studio need an account now. After five wrong passwords the next
   attempts have to wait, longer each time
+- **Tokens**: players that cannot sign in, such as VLC, play a channel with a token in the address.
+  Everyone manages their own on the page of the account: create, name, show and delete them, and copy
+  the finished addresses
 - **`cortege user`**: adds, lists, locks and deletes accounts, and sets their passwords. An account
   can either only listen or also use the studio. Add the first one with
   `cortege user add NAME --role edit`; until then nobody can sign in
@@ -17,8 +20,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Changed
 
-- **Streams and API**: `/live/` and `/api/` answer 401 without a login, so players such as VLC
-  cannot play the channels at the moment
+- **Streams**: `/live/` needs a login or a token. Players such as VLC need a new address, which you
+  can copy on the page of your account
+- **API**: `/api/` needs a login
 - **Database**: it is converted at the first start, and cortege 0.1.0 cannot open it afterwards. Make
   a copy of `cortege.db` before the upgrade if you may want to go back
 

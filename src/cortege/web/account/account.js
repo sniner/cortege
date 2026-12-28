@@ -1,6 +1,7 @@
 // The page for one's own account.
 
 import { $, date, el, get, request, send } from "../common.js";
+import * as tokens from "./tokens.js";
 
 const form = $("#password");
 
@@ -47,8 +48,10 @@ $("#logout").addEventListener("click", async () => {
 });
 
 await sessions(); // leads to the login if necessary
+await tokens.show();
 const { me } = await get("/api/me");
 $("#name").textContent = me.name;
 $("#role").textContent = me.role === "edit" ? "This account can listen and edit." : "This account can listen.";
 $("#studio").hidden = me.role !== "edit";
 $("main").hidden = false;
+if (location.hash) $(location.hash)?.scrollIntoView();

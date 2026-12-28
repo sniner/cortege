@@ -24,6 +24,18 @@
     <h2>Signed-in devices</h2>
     <ul id="sessions"></ul>
   </section>
+  <section id="tokens" class="panel">
+    <h2>Tokens for other players</h2>
+    <p class="dim">Players such as VLC or a kitchen radio cannot sign in. A token in the address of a
+      channel lets them play it. Make one for every player, so that you can delete it on its own.
+      Whoever has the address can listen with it, but do nothing else.</p>
+    <ul></ul>
+    <form class="line">
+      <input name="name" placeholder="Name, for example Kitchen" aria-label="Name of the new token" maxlength="80" autocomplete="off" required>
+      <button type="submit">Create</button>
+    </form>
+    <p id="token-problem" class="problem" role="alert" hidden></p>
+  </section>
   <form id="password" class="panel">
     <h2>Change password</h2>
     <input name="username" autocomplete="username" hidden>

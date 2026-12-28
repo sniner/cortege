@@ -47,6 +47,9 @@ ACCOUNT = {
     ("PUT", "/api/account/password"),
     ("GET", "/api/account/sessions"),
     ("DELETE", "/api/account/sessions/99"),
+    ("GET", "/api/account/tokens"),
+    ("POST", "/api/account/tokens"),
+    ("DELETE", "/api/account/tokens/99"),
 }
 LISTENERS = {
     ("GET", "/api/channels"),
@@ -170,6 +173,27 @@ def test_sessions_of_others_stay(library: Library, client: TestClient) -> None:
 )
 def test_device_name(agent: str, name: str) -> None:
     assert device_name(agent) == name
+
+
+def test_token_is_only_for_streams(library: Library, client: TestClient) -> None:
+    sign_in(client, library, "Bob", Role.LISTEN)
+    token = client.post("/api/account/tokens", json={"name": "VLC"}).json()
+    assert client.post("/api/account/tokens", json={"name": "VLC"}).status_code == 409
+    client.post("/api/logout")
+    query = {"token": token["secret"]}
+    for method, path in set(routes(client)) - ANYONE - STREAMS:
+        # There is no such segment.
+        expected = 404 if path.startswith("/live/") else 401
+        status = client.request(method, path, params=query).status_code
+        assert status == expected, (method, path)
+        if expected == 404:
+            wrong = client.request(method, path, params={"token": "wrong"})
+            assert wrong.status_code == 401
+    bob = accounts.find(library.con, "Bob")
+    [stored] = accounts.tokens(library.con, bob.id)
+    assert stored.used
+    accounts.delete_token(library.con, bob.id, stored.id)
+    assert client.get("/live/evening/1.m4s", params=query).status_code == 401
 
 
 def test_locked_account(library: Library, client: TestClient) -> None:

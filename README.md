@@ -117,8 +117,11 @@ that your listeners can choose. Any number of playlists can be on air at the sam
 Other players can use these addresses, with the name of the playlist in lower case. The
 address stays when you rename the playlist or switch it off and on again.
 
-- `/live/evening/index.m3u8`: HLS with AAC, 256 kbit/s
-- `/live/evening.mp3`: MP3, 192 kbit/s, with titles for players such as VLC
+- `/live/evening/index.m3u8?token=...`: HLS with AAC, 256 kbit/s
+- `/live/evening.mp3?token=...`: MP3, 192 kbit/s, with titles for players such as VLC
+
+The token takes the place of the login. You create it on the page of your account, which
+also has the finished addresses to copy.
 
 The volume follows the ReplayGain tags of the files. Tracks of the same album that follow
 each other use the album gain, so there is no jump where one runs into the next. A track
@@ -148,6 +151,11 @@ until it has not been used for 90 days.
 - `cortege user lock ada` signs an account out everywhere and refuses its password until
   `cortege user unlock ada`.
 
+Players that cannot sign in need a token. Create one for each player on the page of your
+account. The eye shows the token and the addresses of all channels with it. A token can
+only be used to listen. Delete it, and a player that uses it stops after about ten seconds.
+Your tokens stay valid when you change your password.
+
 After five wrong passwords from the same internet address the next attempt has to wait 30
 seconds, and the time doubles with each further one, up to an hour.
 
@@ -166,6 +174,9 @@ location / {
     client_max_body_size 500m;
 }
 ```
+
+The addresses for other players have the token in them, so it is in the log of the proxy
+too, unless you turn the log off for `/live/`.
 
 If the proxy runs on another computer, start cortege with a `--host` the proxy can reach
 and with `--proxy` and the address of the proxy, for example `--proxy 192.0.2.7`.

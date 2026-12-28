@@ -1,6 +1,6 @@
 // All playlists: make them, copy them, open them, put them on air and delete them.
 
-import { $, count, duration, el, get, send, toast } from "./common.js";
+import { $, count, deleting, duration, el, get, send, toast } from "./common.js";
 import { desk } from "./editor/desk.js";
 import { Draft } from "./editor/draft.js";
 import { Playlist, find, remember } from "./items.js";
@@ -65,24 +65,6 @@ function duplicating({ id, name }) {
   return button;
 }
 
-/** The first click asks, the second one deletes. */
-function deleting(name, remove) {
-  const button = el("button", { type: "button", "aria-label": `Delete ${name}` }, "Delete");
-  let sure = false;
-  button.addEventListener("click", () => {
-    if (sure) return attempt(remove);
-    sure = true;
-    button.textContent = "Really delete?";
-    button.classList.add("main");
-    setTimeout(() => {
-      sure = false;
-      button.textContent = "Delete";
-      button.classList.remove("main");
-    }, 4000);
-  });
-  return button;
-}
-
 function playlist(p) {
   const item = new Playlist(p);
   const ref = remember(item);
@@ -94,10 +76,10 @@ function playlist(p) {
       el("span", { class: "dim" }, facts.filter(Boolean).join(" · "))),
     el("div", { class: "foot" },
       duplicating(p),
-      deleting(p.name, async () => {
+      deleting(p.name, () => attempt(async () => {
         await send("DELETE", `/api/playlists/${p.id}`);
         desk.forget(p.id);
-      }),
+      })),
       onAir.element));
   card.addEventListener("click", (e) => {
     if (!e.target.closest("button:not(.name), .switch")) attempt(() => desk.open(p.id));

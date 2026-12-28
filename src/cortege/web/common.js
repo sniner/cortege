@@ -53,6 +53,24 @@ export const reason = ({ detail }) => (typeof detail === "string" ? detail : det
 
 export const count = (n, one, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
 
+/** A button for deleting: the first click asks, the second one calls remove(). */
+export function deleting(name, remove) {
+  const button = el("button", { type: "button", "aria-label": `Delete ${name}` }, "Delete");
+  let sure = false;
+  button.addEventListener("click", () => {
+    if (sure) return remove();
+    sure = true;
+    button.textContent = "Really delete?";
+    button.classList.add("main");
+    setTimeout(() => {
+      sure = false;
+      button.textContent = "Delete";
+      button.classList.remove("main");
+    }, 4000);
+  });
+  return button;
+}
+
 /** A moment, given as Unix time. */
 export const date = (time) => new Date(time * 1000).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 

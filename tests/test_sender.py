@@ -126,6 +126,18 @@ def test_hls(client: TestClient) -> None:
     assert times[0] in client.get(channel["hls"]).text
 
 
+def test_hls_with_a_token(client: TestClient) -> None:
+    token = client.post("/api/account/tokens", json={"name": "VLC"}).json()["secret"]
+    client.post("/api/logout")
+    text = client.get("/live/test/index.m3u8", params={"token": token}).text
+    files = re.findall(r"^\d+\.m4s.*$|init-\d+\.mp4[^\"]*", text, re.M)
+    assert len(files) > 2
+    for name in files:
+        assert client.get(f"/live/test/{name}").status_code == 200, name
+        plain = name.partition("?")[0]
+        assert client.get(f"/live/test/{plain}").status_code == 401
+
+
 def test_listeners(client: TestClient) -> None:
     address = "/api/channels/test/listeners/12345678-abcd"
     assert client.put(address).status_code == 204

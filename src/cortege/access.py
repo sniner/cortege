@@ -25,6 +25,7 @@ class Access(Enum):
     ANYONE = auto()
     LISTENER = auto()  # every account, and everyone while any channel is open
     CHANNEL = auto()  # every account, and everyone if the channel is open
+    STREAM = auto()  # the same, and every token
     ACCOUNT = auto()
     EDITOR = auto()
 
@@ -50,9 +51,12 @@ class Gate:
         access = getattr(request.scope["endpoint"], "access", Access.EDITOR)
         session = self._session(request)
         request.state.session = session
+        request.state.token = None
         if access is Access.ANYONE:
             return
-        if session is None:
+        if access is Access.STREAM and (token := self._token(request)):
+            request.state.token = token
+        elif session is None:
             if not self._open(access, request):
                 raise HTTPException(401, "not signed in")
         elif access is Access.EDITOR and not session.account.edits:
@@ -64,11 +68,18 @@ class Gate:
         with contextlib.closing(catalog.connect(self.radio.database)) as con:
             return accounts.session(con, secret)
 
+    def _token(self, request: Request) -> str | None:
+        """The token in the address, if it is valid."""
+        if (token := request.query_params.get("token")) is None:
+            return None
+        with contextlib.closing(catalog.connect(self.radio.database)) as con:
+            return token if accounts.token_account(con, token) else None
+
     def _open(self, access: Access, request: Request) -> bool:
         stations = self.radio.stations
         if access is Access.LISTENER:
             return any(s.channel.open for s in stations.values())
-        if access is Access.CHANNEL:
+        if access in (Access.CHANNEL, Access.STREAM):
             station = stations.get(request.path_params["channel"])
             return station is not None and station.channel.open
         return False
@@ -86,6 +97,10 @@ def signed_in(request: Request) -> Session | None:
     return request.state.session
 
 
+def used_token(request: Request) -> str | None:
+    return request.state.token
+
+
 def own_session(request: Request) -> Session:
     if (session := signed_in(request)) is None:
         raise HTTPException(401, "not signed in")
@@ -93,6 +108,7 @@ def own_session(request: Request) -> Session:
 
 
 Visitor = Annotated[Session | None, Depends(signed_in)]
+UsedToken = Annotated[str | None, Depends(used_token)]
 OwnSession = Annotated[Session, Depends(own_session)]
 
 
