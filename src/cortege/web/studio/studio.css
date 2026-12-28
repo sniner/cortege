@@ -1,9 +1,10 @@
 nav { display: flex; gap: 1rem; }
 nav a { padding: .3rem 0; color: var(--dim); border-bottom: 2px solid transparent; }
 nav a[aria-current] { color: var(--text); border-color: var(--accent); }
-#filter { flex: 1; display: flex; flex-wrap: wrap; gap: .5rem; }
-#filter input { flex: 1 1 14rem; min-width: 0; }
-#filter select { max-width: 13rem; }
+#filter { position: sticky; top: var(--above, 0); z-index: 1; display: flex; gap: .5rem; background: var(--bg);
+  margin: -1rem -1.2rem 0; padding: 1rem 1.2rem .8rem; }
+#filter input { flex: 4 1 9rem; min-width: 7rem; }
+#filter select { flex: 1 1 7rem; min-width: 4.5rem; max-width: 13rem; text-overflow: ellipsis; }
 #filter select.on { border-color: var(--accent); color: var(--accent); }
 
 #work { flex: 1; display: flex; align-items: flex-start; }
@@ -206,7 +207,9 @@ footer li { overflow-wrap: anywhere; }
   #seek { width: 24vw; }
   .tracks a, .tracks .track { grid-template-columns: 2.6rem 40px 1fr; gap: .5rem; overflow-wrap: anywhere; }
   .tracks .time:last-child { display: none; }
-  #filter select { flex: 1 1 6rem; min-width: 0; }
+  #filter { flex-wrap: wrap; margin-left: -.8rem; margin-right: -.8rem; padding-left: .8rem; padding-right: .8rem; }
+  #filter input { flex-basis: 100%; }
+  #filter select { flex: 1 1 5rem; }
   #album .top { grid-template-columns: 1fr; gap: 1rem; }
   #album .top .cover { max-width: 320px; }
 }
