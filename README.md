@@ -22,7 +22,7 @@ cortege needs Python 3.12 or later, [ffmpeg](https://ffmpeg.org/) and git. With
 [uv](https://docs.astral.sh/uv/):
 
 ```
-uv tool install git+https://github.com/sniner/cortege@v0.1.0
+uv tool install git+https://github.com/sniner/cortege@v0.2.0
 ```
 
 ### Using the Docker image
