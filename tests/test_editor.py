@@ -197,6 +197,43 @@ def test_playlist_in_a_playlist(client: TestClient) -> None:
     assert response.json()["detail"] == "the playlist is part of Outer"
 
 
+def test_playlists_of_a_track(client: TestClient) -> None:
+    def add(name: str, *tracks: str) -> int:
+        new = client.post("/api/playlists", json={"name": name}).json()
+        stops = ["start", *(f"n{i}" for i in range(len(tracks))), "end"]
+        body = {
+            "name": name,
+            "changed": new["changed"],
+            "nodes": [
+                {"id": node, "track": track}
+                for node, track in zip(stops[1:-1], tracks, strict=True)
+            ],
+            "edges": [
+                {"source": a, "target": b} for a, b in zip(stops, stops[1:], strict=False)
+            ],
+        }
+        client.put(f"/api/playlists/{new['id']}", json=body)
+        return new["id"]
+
+    second = add("Part 10", "a/1")
+    first = add("Part 2", "a/1", "a/2", "a/1")
+    expected = [
+        [
+            {"playlist": first, "name": "Part 2", "times": 2},
+            {"playlist": second, "name": "Part 10", "times": 1},
+        ],
+        [{"playlist": first, "name": "Part 2", "times": 1}],
+    ]
+    tracks = client.get("/api/albums/a").json()["tracks"]
+    assert [t["playlists"] for t in tracks] == expected
+    found = client.get("/api/tracks", params={"q": "a1"}).json()["items"]
+    assert [t["playlists"] for t in found] == expected[:1]
+    client.delete(f"/api/playlists/{first}")
+    client.delete(f"/api/playlists/{second}")
+    tracks = client.get("/api/albums/a").json()["tracks"]
+    assert [t["playlists"] for t in tracks] == [[], []]
+
+
 def test_playlists_are_sorted_by_number(client: TestClient) -> None:
     for name in ["part 10", "Part 2", "Alone", "Part"]:
         client.post("/api/playlists", json={"name": name})

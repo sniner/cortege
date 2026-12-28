@@ -79,6 +79,20 @@ class Desk extends EventTarget {
     if (this.draft.graph.has(node)) this.select(node);
   }
 
+  /** Open a playlist and select a track in it. If the track is in it more than once,
+   * every further call goes on to the next place. */
+  locate(id, ref) {
+    return this.#open(async () => {
+      if (this.draft?.id !== id) await this.open(id);
+      const { graph } = this.draft;
+      const places = graph.layout().order.filter((node) => graph.nodes[node] === ref);
+      if (!places.length) return toast("The track is not in the unsaved version of this playlist.");
+      const node = places[(places.indexOf(this.#selected) + 1) % places.length];
+      this.select(node);
+      this.#view.center(node);
+    });
+  }
+
   async restore() {
     try {
       const { id, trail } = JSON.parse(localStorage.getItem(PLACE)) ?? {};

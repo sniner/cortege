@@ -2,9 +2,11 @@
 // What is shown is in the address after the "#", so links and the back button work.
 
 import { $, count, cover, duration, el, get } from "./common.js";
+import { desk } from "./editor/desk.js";
 import { Track, find, remember, tools, tracksOf } from "./items.js";
 
 const PAGE = 100;
+const NAMES = 3; // of playlists that are shown for a track, the others after a click
 const form = $("#filter");
 
 function address(values) {
@@ -89,7 +91,29 @@ function track(t) {
     cover(t.album, 96),
     el("span", { class: "text" }, t.title,
       el("span", { class: "sub" }, `${t.artist.join(", ")} · ${t.album.title}`)),
-    el("span", { class: "time" }, duration(t.duration))), tools(track));
+    el("span", { class: "time" }, duration(t.duration))), tools(track), uses(ref, t.playlists));
+}
+
+/** The playlists a track is in. A click opens one at the track. */
+function uses(ref, playlists) {
+  if (!playlists.length) return null;
+  const names = playlists.map(({ playlist, name, times }) => {
+    const again = times > 1 ? `, ${times} times in it: click again for the next one` : "";
+    const button = el("button", { type: "button", title: `Show the track in ${name}${again}` },
+      times > 1 ? `${name} (${times}×)` : name);
+    button.onclick = () => desk.locate(playlist, ref);
+    return button;
+  });
+  const line = el("span", { class: "sub uses" }, names.length === 1 ? "Playlist: " : "Playlists: ");
+  const list = (buttons) => buttons.flatMap((button, i) => (i ? [", ", button] : [button]));
+  const rest = names.splice(names.length > NAMES + 1 ? NAMES : names.length);
+  line.append(...list(names));
+  if (rest.length) {
+    const more = el("button", { type: "button" }, `${rest.length} more`);
+    more.onclick = () => more.replaceWith(...list(rest));
+    line.append(", ", more);
+  }
+  return line;
 }
 
 function describe(total, values) {
@@ -107,14 +131,17 @@ export function showList(values, place) {
   fill(values);
   if (shown === place) {
     scrollTo(0, scrolled);
+    refreshTracks(); // their playlists may have been changed in the meantime
     return;
   }
   shown = place;
   scrollTo(0, 0);
   load = new Loading(values);
   load.next();
-  load.tracks().catch((e) => console.error(e));
+  refreshTracks();
 }
+
+const refreshTracks = () => load.tracks().catch((e) => console.error(e));
 
 /** Put the values into the form. */
 function fill(values) {
@@ -142,9 +169,12 @@ function changed(replace) {
 
 // The page of an album
 
+let open = null; // the id of the album that is shown
+
 export async function showAlbum(id) {
   const page = $("#album");
   page.replaceChildren();
+  open = null;
   scrollTo(0, 0);
   const place = location.hash;
   let album;
@@ -155,11 +185,22 @@ export async function showAlbum(id) {
     return;
   }
   if (location.hash !== place) return;
+  open = id;
   document.title = `${album.title} · cortege`;
   page.append(
     el("div", { class: "top" }, el("div", { "data-album": album.id }, cover(album, 800)), facts(album)),
     el("table", {}, el("tbody", {}, ...rows(album))));
 }
+
+/** Another version of a playlist has been saved. */
+async function saved() {
+  if (!$("#list").hidden) return refreshTracks();
+  if ($("#album").hidden || !open) return;
+  const id = open;
+  const album = await get(`/api/albums/${encodeURIComponent(id)}`);
+  if (open === id) $("#album tbody").replaceChildren(...rows(album));
+}
+desk.addEventListener("saved", () => saved().catch((e) => console.error(e)));
 
 function links(names, make) {
   return names.flatMap((name, i) => [i ? ", " : null, el("a", { href: make(name) }, name)]);
@@ -221,7 +262,7 @@ function rows(album) {
     const ref = refs.get(t.id);
     out.push(el("tr", { class: t.missing ? "missing" : null, "data-ref": ref },
       el("td", { class: "number" }, String(number)),
-      el("td", {}, t.title, ...lines.map((c) => el("span", { class: "sub" }, c))),
+      el("td", {}, t.title, ...lines.map((c) => el("span", { class: "sub" }, c)), uses(`${album.id}/${t.id}`, t.playlists)),
       el("td", { class: "time" }, duration(t.duration)),
       el("td", { class: "buttons" }, ref ? tools(find(ref)) : null)));
   }

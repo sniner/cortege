@@ -20,6 +20,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   media library, which counts how often each track was played. Channels can have icons
 - **Playlist editor**: put playlists together beside the media library, with branches that chance
   chooses by weight. A channel goes on with the saved version after the current track
+- **Playlists of a track**: the media library shows which playlists a track is in, and a click on
+  one of them opens it at the track
 - **Announcements**: "Insert file…" on the card of a channel plays an audio file from your computer
   once, after the current track
 - **State of the service**: the page On air shows the version and since when the service has been

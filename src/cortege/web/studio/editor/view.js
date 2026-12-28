@@ -235,6 +235,12 @@ export class GraphView {
     this.#rows.querySelector(`.row[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" });
   }
 
+  /** Unlike scrollIntoView() this does not scroll the page. */
+  center(id) {
+    const row = this.#rows.querySelector(`.row[data-id="${CSS.escape(id)}"]`);
+    if (row) this.#area.scrollTop = row.offsetTop - (this.#area.clientHeight - ROW) / 2;
+  }
+
   toTop() {
     this.#area.scrollTop = 0;
   }

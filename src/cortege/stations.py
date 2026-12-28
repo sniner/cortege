@@ -39,6 +39,15 @@ class Channel:
     parts: frozenset[int] = frozenset()  # its playlist and all playlists in that
 
 
+@dataclass(frozen=True)
+class Use:
+    """A playlist that has a certain track."""
+
+    playlist: int
+    name: str
+    times: int
+
+
 def reference(album: str, track: str) -> str:
     """The name of a track in a playlist. Album ids contain no slash."""
     return f"{album}/{track}"
@@ -145,6 +154,22 @@ def users(con: sqlite3.Connection, id: int) -> list[str]:
         [id],
     )
     return [r["name"] for r in rows]
+
+
+def uses(con: sqlite3.Connection, tracks: Iterable[str]) -> dict[str, list[Use]]:
+    """The playlists that have the tracks themselves, not through another playlist."""
+    rows = con.execute(
+        "SELECT n.value ->> 'track' AS track, p.id, p.name, count(*) AS times "
+        "FROM playlist p, json_each(p.graph, '$.nodes') n "
+        "WHERE n.value ->> 'track' IN (SELECT value FROM json_each(?)) "
+        "GROUP BY 1, p.id",
+        [json.dumps(list(tracks))],
+    )
+    found: dict[str, list[Use]] = {}
+    for row in rows:
+        use = Use(row["id"], row["name"], row["times"])
+        found.setdefault(row["track"], []).append(use)
+    return found
 
 
 def load_nested(con: sqlite3.Connection, id: int) -> Nested:

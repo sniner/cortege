@@ -113,6 +113,12 @@ class AlbumPage(BaseModel):
     items: list[AlbumItem]
 
 
+class UseItem(BaseModel):
+    playlist: int
+    name: str
+    times: int  # how often the track is in it
+
+
 class TrackItem(BaseModel):
     id: str
     title: str
@@ -132,6 +138,7 @@ class TrackItem(BaseModel):
     plays: int
     played: float | None  # when last, as Unix time
     played_on: str | None  # name of the channel
+    playlists: list[UseItem]
 
 
 class AlbumDetail(AlbumItem):
@@ -154,9 +161,13 @@ class FoundTrack(BaseModel):
     album: AlbumItem
 
 
+class ListedTrack(FoundTrack):
+    playlists: list[UseItem]
+
+
 class TrackPage(BaseModel):
     total: int
-    items: list[FoundTrack]
+    items: list[ListedTrack]
 
 
 class Count(BaseModel):
@@ -459,7 +470,8 @@ def add_routes(app: FastAPI, settings: Settings, scanner: Scanner) -> None:
         if (row := catalog.album(con, album_id)) is None:
             raise HTTPException(404, "no such album")
         tracks = catalog.tracks(con, album_id)
-        return album_detail(row, tracks, catalog.plays(con, album_id))
+        uses = stations.uses(con, [stations.reference(album_id, t["id"]) for t in tracks])
+        return album_detail(row, tracks, catalog.plays(con, album_id), uses)
 
     @app.get("/api/tracks")
     def tracks(
@@ -468,7 +480,15 @@ def add_routes(app: FastAPI, settings: Settings, scanner: Scanner) -> None:
         limit: Annotated[int, Query(ge=1, le=500)] = 50,
     ) -> TrackPage:
         total, rows = catalog.find_tracks(con, q, limit)
-        return TrackPage(total=total, items=[found_track(r) for r in rows])
+        refs = [stations.reference(r["album"], r["id"]) for r in rows]
+        uses = stations.uses(con, refs)
+        items = [
+            ListedTrack(
+                **found_track(row).model_dump(), playlists=use_items(uses.get(ref, []))
+            )
+            for ref, row in zip(refs, rows, strict=True)
+        ]
+        return TrackPage(total=total, items=items)
 
     @app.get("/api/covers/{album_id}/{stamp}")
     def cover(con: Database, album_id: str, stamp: str, size: int = 320) -> FileResponse:
@@ -838,8 +858,18 @@ def album_item(row: sqlite3.Row) -> AlbumItem:
     )
 
 
+def use_items(uses: list[stations.Use]) -> list[UseItem]:
+    return [
+        UseItem(playlist=u.playlist, name=u.name, times=u.times)
+        for u in sorted(uses, key=lambda u: natural(u.name))
+    ]
+
+
 def album_detail(
-    row: sqlite3.Row, tracks: list[sqlite3.Row], plays: dict[str, sqlite3.Row]
+    row: sqlite3.Row,
+    tracks: list[sqlite3.Row],
+    plays: dict[str, sqlite3.Row],
+    uses: dict[str, list[stations.Use]],
 ) -> AlbumDetail:
     return AlbumDetail(
         **album_item(row).model_dump(),
@@ -850,11 +880,20 @@ def album_detail(
         musicbrainz=row["musicbrainz"],
         gone=row["gone"],
         duration=sum(t["duration"] or 0 for t in tracks if not t["missing"]),
-        tracks=[track_item(t, plays.get(t["id"])) for t in tracks],
+        tracks=[
+            track_item(
+                t,
+                plays.get(t["id"]),
+                uses.get(stations.reference(t["album"], t["id"]), []),
+            )
+            for t in tracks
+        ],
     )
 
 
-def track_item(row: sqlite3.Row, played: sqlite3.Row | None) -> TrackItem:
+def track_item(
+    row: sqlite3.Row, played: sqlite3.Row | None, uses: list[stations.Use]
+) -> TrackItem:
     lists = ("artist", "composer", "performer", "conductor", "genres")
     values = {k: row[k] for k in TrackItem.model_fields if k in row.keys()}  # noqa: SIM118
     values |= {k: catalog.names(row[k]) for k in lists}
@@ -862,6 +901,7 @@ def track_item(row: sqlite3.Row, played: sqlite3.Row | None) -> TrackItem:
         "plays": played["count"] if played else 0,
         "played": played["start"] if played else None,
         "played_on": played["channel"] if played else None,
+        "playlists": use_items(uses),
     }
     return TrackItem.model_validate(values)
 

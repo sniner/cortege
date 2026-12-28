@@ -157,7 +157,9 @@ the file replaces an existing playlist.
 The studio shows the library in the browser. You can search for
 artists, albums and tracks, and choose albums by genre, by year of release or by artist.
 The search ignores case and accents and finds the beginnings of words. The page of an
-album shows how often each track was played, when last and on which channel.
+album shows how often each track was played, when last and on which channel. A track that
+is in playlists has their names below it, here and in the search. Click a name to open
+that playlist with the track selected.
 
 > [!WARNING]
 > There is no login yet. By default the service can only be reached from the same
