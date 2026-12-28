@@ -90,7 +90,8 @@ function folded(c, i) {
   const program = el("div", { class: "program" },
     ...lists.filter(([, plays]) => plays.length).flatMap(([name, plays]) => [el("h3", {}, name), list(plays)]),
     el("p", { class: "dim streams" }, "For other players: ", link(c.hls, "HLS"), " ", link(c.mp3, "MP3"),
-      " with a ", link("/account/#tokens", "token")));
+      ...(c.open ? [] : [" with a ", link("/account/#tokens", "token")])),
+    openSwitch(c));
   const fold = el("button", { type: "button", class: "fold" }, "Timeline");
   const draw = () => {
     program.hidden = !unfolded.has(c.id);
@@ -102,6 +103,23 @@ function folded(c, i) {
   });
   draw();
   return [fold, program];
+}
+
+/** Whether people without an account can listen. */
+function openSwitch(c) {
+  const box = el("input", { type: "checkbox", role: "switch" });
+  box.checked = c.open;
+  box.addEventListener("change", async () => {
+    box.disabled = true;
+    try {
+      await send("PUT", `/api/channels/${c.id}/open`, { on: box.checked });
+      toast(box.checked ? `Everyone can listen to ${c.name} now.` : `Only people with an account can listen to ${c.name} now.`);
+    } catch (e) {
+      toast(`Not changed: ${e.message}.`);
+    }
+    show();
+  });
+  return el("label", { class: c.open ? "switch on" : "switch" }, box, "Everyone can listen, without an account");
 }
 
 function listenButton(c) {

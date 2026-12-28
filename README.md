@@ -133,8 +133,9 @@ memory, because they are written all the time.
 
 ## Accounts
 
-Without an account nothing can be seen or heard. Add the first one on the computer where
-cortege runs. The command asks for the password:
+Without an account nothing can be seen or heard, except for channels that you open to
+everyone. Add the first one on the computer where cortege runs. The command asks for the
+password:
 
 ```
 cortege user add ada --role edit
@@ -158,6 +159,15 @@ Your tokens stay valid when you change your password.
 
 After five wrong passwords from the same internet address the next attempt has to wait 30
 seconds, and the time doubles with each further one, up to an hour.
+
+Accounts can also be managed in the studio: the gear at the top right leads to the
+settings, where you add, lock and delete accounts, change what they can do and give them new
+passwords. There is always at least one account that can edit; the last one cannot be
+locked or deleted.
+
+To let everyone listen to a channel, unfold "Timeline" on its card and turn on "Everyone
+can listen, without an account". Its streams need no token then. The other channels stay
+hidden from people without an account.
 
 Where it is hard to run a command, as in a container, `cortege serve` can add the first
 account: set the environment variables `CORTEGE_ADMIN_NAME` and `CORTEGE_ADMIN_PASSWORD`,
@@ -243,10 +253,10 @@ is in playlists has their names below it, here and in the search. Click a name t
 that playlist with the track selected.
 
 The library is read when the service starts, once a day and when you press "Read library
-again". Files in it are never changed. The first time takes a few minutes, because length,
-format and volume come from the audio files; after that only new and changed files are
-read. New albums need an `album.toml`, see above. The page lists the folders that have
-none.
+again" in the settings of the studio, behind the gear. Files in it are never changed.
+The first time takes a few minutes, because length, format and volume come from the
+audio files; after that only new and changed files are read. New albums need an
+`album.toml`, see above. The settings list the folders that have none.
 
 If you rename or move an album folder, cortege recognizes the album by its `album.toml`.
 An album that is gone from the library is no longer shown, but it is not forgotten: when

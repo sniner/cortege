@@ -66,10 +66,13 @@ LISTENERS = {
 STREAMS = {("GET", "/live/evening.mp3"), ("GET", "/live/evening/index.m3u8")}
 
 
-def open_channel(library: Library, client: TestClient, id: str, open: bool) -> None:
-    library.con.execute("UPDATE channel SET open = ? WHERE id = ?", [open, id])
-    assert isinstance(client.app, FastAPI)
-    client.app.state.radio.update_now()
+def open_channel(client: TestClient, library: Library, open: bool) -> None:
+    if not accounts.any_accounts(library.con):
+        accounts.add(library.con, "Ada", PASSWORD, Role.EDIT)
+    client.post("/api/login", json={"name": "Ada", "password": PASSWORD})
+    assert client.put("/api/channels/evening/open", json={"on": open}).status_code == 204
+    assert client.get("/api/channels").json()[0]["open"] is open
+    client.post("/api/logout")
 
 
 def test_nothing_without_an_account(client: TestClient) -> None:
@@ -92,7 +95,7 @@ def test_listeners_can_only_listen(library: Library, client: TestClient) -> None
 
 
 def test_open_channel(library: Library, client: TestClient) -> None:
-    open_channel(library, client, "evening", True)
+    open_channel(client, library, True)
     for method, path in LISTENERS - STREAMS:
         assert client.request(method, path).status_code != 401, (method, path)
         other = path.replace("evening", "morning")
@@ -100,7 +103,7 @@ def test_open_channel(library: Library, client: TestClient) -> None:
             assert client.request(method, other).status_code == 401, (method, other)
     assert client.get("/api/playlists").status_code == 401
     assert [c["id"] for c in client.get("/api/channels").json()] == ["evening"]
-    open_channel(library, client, "evening", False)
+    open_channel(client, library, False)
     assert client.get("/api/channels/evening").status_code == 401
 
 
@@ -194,6 +197,33 @@ def test_token_is_only_for_streams(library: Library, client: TestClient) -> None
     assert stored.used
     accounts.delete_token(library.con, bob.id, stored.id)
     assert client.get("/live/evening/1.m4s", params=query).status_code == 401
+
+
+def test_accounts(library: Library, client: TestClient) -> None:
+    sign_in(client, library, "Ada", Role.EDIT)
+    new = {"name": "Bob", "password": PASSWORD}
+    bob = client.post("/api/accounts", json=new).json()
+    assert (bob["role"], bob["locked"], bob["used"], bob["own"]) == (
+        "listen",
+        False,
+        None,
+        False,
+    )
+    assert client.post("/api/accounts", json=new).status_code == 409
+    assert "password" not in client.get("/api/accounts").text
+    address = f"/api/accounts/{bob['id']}"
+    assert client.patch(address, json={"role": "edit"}).json()["role"] == "edit"
+    assert client.patch(address, json={"locked": True}).json()["locked"]
+    # One part is refused, so nothing is changed.
+    refused = client.patch(address, json={"role": "listen", "password": "short"})
+    assert refused.status_code == 422
+    assert client.get("/api/accounts").json()[1]["role"] == "edit"
+    [ada] = [a for a in client.get("/api/accounts").json() if a["own"]]
+    for change in ({"role": "listen"}, {"locked": True}):
+        assert client.patch(f"/api/accounts/{ada['id']}", json=change).status_code == 409
+    assert client.delete(f"/api/accounts/{ada['id']}").status_code == 409
+    assert client.delete(address).status_code == 204
+    assert client.patch(address, json={"locked": False}).status_code == 404
 
 
 def test_locked_account(library: Library, client: TestClient) -> None:

@@ -8,6 +8,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 - **Login**: the web player and the studio need an account now. After five wrong passwords the next
   attempts have to wait, longer each time
+- **Settings**: the gear in the studio leads to a page where accounts are added, locked and deleted
+- **Open channels**: under "Timeline" on the card of a channel you can let everyone listen to it
+  without an account
 - **Tokens**: players that cannot sign in, such as VLC, play a channel with a token in the address.
   Everyone manages their own on the page of the account: create, name, show and delete them, and copy
   the finished addresses
@@ -26,6 +29,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 - **Streams**: `/live/` needs a login or a token. Players such as VLC need a new address, which you
   can copy on the page of your account
 - **API**: `/api/` needs a login
+- **"Read library again"** and the notes about the last reading are in the settings of the studio. At
+  the end of the media library they were out of reach, because more albums are loaded on the way
 - **Database**: it is converted at the first start, and cortege 0.1.0 cannot open it afterwards. Make
   a copy of `cortege.db` before the upgrade if you may want to go back
 

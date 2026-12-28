@@ -40,3 +40,6 @@ const { me, empty } = await get("/api/me");
 if (me) location.replace(next());
 form.hidden = empty;
 $("#empty").hidden = !empty;
+// Only answered if a channel is open to everyone.
+const channels = await fetch("/api/channels").catch(() => null);
+$("#open").hidden = !channels?.ok;

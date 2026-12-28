@@ -9,26 +9,29 @@ import * as library from "./library.js";
 import * as onAir from "./on-air.js";
 import * as playlists from "./playlists.js";
 import { previewed } from "./preview.js";
+import * as settings from "./settings.js";
 
-const PAGES = ["on-air", "list", "album", "playlists"];
+const PAGES = ["on-air", "list", "album", "playlists", "settings"];
 
 function route() {
   const hash = location.hash || "#/";
   const album = hash.match(/^#\/album\/([^/?]+)$/);
   const page = album ? "album"
     : hash.startsWith("#/library") ? "list"
-      : hash === "#/playlists" ? "playlists" : "on-air";
+      : hash === "#/playlists" ? "playlists"
+        : hash === "#/settings" ? "settings" : "on-air";
   for (const id of PAGES) $(`#${id}`).hidden = id !== page;
   const browsing = page === "list" || page === "album";
-  $("#filter").hidden = $("footer").hidden = !browsing;
-  const here = browsing ? "#/library" : page === "playlists" ? "#/playlists" : "#/";
-  for (const link of document.querySelectorAll("nav a")) {
+  $("#filter").hidden = !browsing;
+  const here = browsing ? "#/library" : ["playlists", "settings"].includes(page) ? `#/${page}` : "#/";
+  for (const link of document.querySelectorAll("nav a, #gear")) {
     if (link.getAttribute("href") === here) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   if (album) library.showAlbum(decodeURIComponent(album[1]));
   else if (page === "list") library.showList(library.parameters(), hash);
   else if (page === "playlists") playlists.show();
+  else if (page === "settings") settings.show();
   else onAir.show();
 }
 

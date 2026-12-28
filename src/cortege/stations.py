@@ -264,6 +264,12 @@ def take_off_air(con: sqlite3.Connection, playlist: int) -> None:
     con.execute("UPDATE channel SET on_air = 0 WHERE playlist = ?", [playlist])
 
 
+def set_open(con: sqlite3.Connection, id: str, open: bool) -> None:
+    """Let people without an account listen to the channel, or no longer."""
+    if not con.execute("UPDATE channel SET open = ? WHERE id = ?", [open, id]).rowcount:
+        raise NotFound("there is no such channel")
+
+
 def slug(name: str) -> str:
     plain = unicodedata.normalize("NFKD", name.casefold())
     plain = "".join(c for c in plain if not unicodedata.combining(c))

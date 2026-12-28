@@ -203,6 +203,7 @@ class ChannelItem(BaseModel):
     playlist: int
     parts: list[int]  # its playlist and all playlists in that
     icon: str | None  # address
+    open: bool  # also for people without an account
     listeners: int
     now: PlayItem | None
     hls: str  # addresses of the streams
@@ -726,6 +727,12 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
             stations.take_off_air(con, id)
         radio.update_now()
 
+    @app.put("/api/channels/{channel}/open", status_code=204)
+    def set_open(con: Database, channel: str, new: Switch) -> None:
+        """Whether people without an account can listen."""
+        stations.set_open(con, channel, new.on)
+        radio.update_now()
+
     @app.put("/api/channels/{channel}/icon", status_code=204)
     def set_icon(con: Database, channel: str, data: PictureData) -> None:
         """The body is the picture, in any usual format."""
@@ -842,6 +849,7 @@ def channel_item(con: sqlite3.Connection, station: Station, now: float) -> Chann
         playlist=station.channel.playlist,
         parts=sorted(station.channel.parts),
         icon=f"/api/channels/{id}/icon/{stamp}" if stamp else None,
+        open=station.channel.open,
         listeners=station.listeners(),
         now=playing[0] if playing else None,
         hls=f"/live/{id}/index.m3u8",

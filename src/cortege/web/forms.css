@@ -27,5 +27,6 @@
 .problem { color: var(--accent); }
 .good { color: var(--dim); }
 #login { max-width: 22rem; margin: 0 auto; }
+#open { text-align: center; }
 #login .main { justify-self: stretch; padding: .55rem; }
 h1.brand { justify-content: center; margin: 12vh 0 1.4rem; font-size: 1.5rem; }

@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from . import accounts, catalog
 from .access import COOKIE, Access, OwnSession, Throttle, Visitor, allow
-from .accounts import Account, Role, Token
+from .accounts import Account, Role, Session, Token
 
 # The service decides when a session ends; browsers allow no more than this.
 COOKIE_AGE = 400 * 86400  # seconds
@@ -72,6 +72,30 @@ class TokenItem(BaseModel):
     secret: str
     created: float  # Unix time
     used: float | None
+
+
+class AccountItem(BaseModel):
+    id: int
+    name: str
+    role: Role
+    locked: bool
+    created: float  # Unix time
+    used: float | None
+    own: bool  # the account that sends the request
+
+
+class NewAccount(BaseModel):
+    name: str = Field(max_length=200)
+    password: str
+    role: Role = Role.LISTEN
+
+
+class ChangedAccount(BaseModel):
+    """What is left out stays as it is."""
+
+    role: Role | None = None
+    locked: bool | None = None
+    password: str | None = None
 
 
 def account_routes(app: FastAPI, database: Path) -> None:
@@ -181,6 +205,44 @@ def account_routes(app: FastAPI, database: Path) -> None:
     def delete_token(own: OwnSession, id: int) -> None:
         with connect() as con:
             accounts.delete_token(con, own.account.id, id)
+
+    @app.get("/api/accounts")
+    def all_accounts(own: OwnSession) -> list[AccountItem]:
+        with connect() as con:
+            return [account_item(a, own) for a in accounts.accounts(con)]
+
+    @app.post("/api/accounts", status_code=201)
+    def add_account(own: OwnSession, new: NewAccount) -> AccountItem:
+        with connect() as con:
+            return account_item(accounts.add(con, new.name, new.password, new.role), own)
+
+    @app.patch("/api/accounts/{id}")
+    def change_account(own: OwnSession, id: int, change: ChangedAccount) -> AccountItem:
+        with connect() as con, catalog.transaction(con):
+            if change.role is not None:
+                accounts.set_role(con, id, change.role)
+            if change.password is not None:
+                accounts.set_password(con, id, change.password)
+            if change.locked is not None:
+                (accounts.lock if change.locked else accounts.unlock)(con, id)
+            return account_item(accounts.account(con, id), own)
+
+    @app.delete("/api/accounts/{id}", status_code=204)
+    def remove_account(id: int) -> None:
+        with connect() as con:
+            accounts.remove(con, id)
+
+
+def account_item(account: Account, own: Session) -> AccountItem:
+    return AccountItem(
+        id=account.id,
+        name=account.name,
+        role=account.role,
+        locked=account.locked,
+        created=account.created,
+        used=account.used,
+        own=account.id == own.account.id,
+    )
 
 
 def token_item(token: Token) -> TokenItem:
