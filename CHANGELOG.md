@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
+## [Unreleased]
+
+### Changed
+
+- **Web player**: it shows either the channels or, after a click on one, only that channel with a
+  large cover. "Channels" at the top and the back button lead back to the others while the music goes
+  on, and a bar at the bottom shows what is playing
+
 ## [0.2.1] - 2026-12-28
 
 ### Added

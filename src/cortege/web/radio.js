@@ -1,5 +1,6 @@
-// The web player: the channel being heard, the channels to choose from, and what was
-// played. What comes next is a surprise.
+// The web player. It has two views: the channels to choose from, with a bar for the one
+// being heard, and the large view of that channel with what was played before. What comes
+// next is a surprise.
 
 import { active, button, channels, current, elapsed, here, played, problem, start } from "./channels.js";
 import { $, cover, duration, el, get, icon, showAccount } from "./common.js";
@@ -7,6 +8,26 @@ import * as player from "./player.js";
 
 const PLAYED = 10;
 const shown = {}; // what each part of the page shows, to draw only what has changed
+
+/** Whether the large view is shown. It is an entry in the history of the browser, so the
+ * back button and the gesture of a phone lead to the channels. */
+const large = () => Boolean(history.state?.large && player.state.channel);
+let scrolled = 0; // where the list of the channels was left
+
+function open(click) {
+  if (large()) return;
+  scrolled = scrollY;
+  history.pushState({ large: true }, "");
+  turn(click.detail === 0);
+}
+
+/** Show the view the history asks for. The focus only follows those who use the keyboard,
+ * for others the browser would draw a frame around it. */
+function turn(keyboard) {
+  draw();
+  scrollTo(0, large() ? 0 : scrolled);
+  if (keyboard) (large() ? $("#back") : $("#open")).focus({ preventScroll: true });
+}
 
 /** Draw a part of the page if its data are not those it was drawn for. */
 function part(name, data, make) {
@@ -26,22 +47,28 @@ function card(channel) {
       el("span", { class: "title" }, track?.title ?? "Nothing to play"),
       el("span", { class: "sub" }, track?.artist.join(", ") ?? "")),
     button(channel));
-  // Only the button stops, so a click on the channel being heard does no harm.
+  // Only the button stops. It has done its work when the click arrives here.
   node.addEventListener("click", (e) => {
     if (!e.target.closest("button") && !active(channel.id)) player.play(channel);
+    if (active(channel.id)) open(e);
   });
   return node;
 }
 
 function draw() {
   const { on, channel } = player.state;
-  document.body.classList.toggle("listening", Boolean(channel));
   $("#silent").textContent = problem || "There is no channel yet.";
   $("#silent").hidden = !problem && channels.length > 0;
   const seen = channels.map((c) => [c.id, c.name, c.icon, current(c)]);
   part("channels", [seen, on, channel?.id], () => $("#channels").replaceChildren(...channels.map(card)));
-  $("#stage").hidden = !channel;
-  if (channel) stage(channel, on);
+  $("#channels").hidden = large();
+  $(".brand").hidden = large();
+  $("#back").hidden = $("#stage").hidden = !large();
+  $("#player").hidden = !channel || large();
+  if (channel) {
+    stage(channel, on);
+    small(channel, on);
+  }
   else document.title = "cortege";
 }
 
@@ -65,8 +92,20 @@ function stage(channel, on) {
   $("#toggle").textContent = on ? "❚❚" : "▶\ufe0e";
   $("#toggle").setAttribute("aria-label", on ? "Pause" : "Play");
   const before = played(channel).slice(0, PLAYED);
-  $("#played").hidden = !before.length;
+  $("#played").hidden = !large() || !before.length;
   part("played", before, () => $("#played ol").replaceChildren(...before.map(past)));
+}
+
+/** The bar below the channels. */
+function small(channel, on) {
+  const track = current(channel);
+  const { problem } = player.state;
+  part("small", [channel.id, channel.name, channel.icon, track, on, problem], () => {
+    $("#small-cover").replaceChildren(track ? cover(track.album, 96) : icon(channel));
+    $("#small-title").textContent = track?.title ?? "Nothing to play";
+    $("#small-state").textContent = problem || [channel.name, track?.artist.join(", ")].filter(Boolean).join(" · ");
+    $("#small-toggle").replaceChildren(button(channel));
+  });
 }
 
 function past(play) {
@@ -76,6 +115,12 @@ function past(play) {
       el("span", { class: "sub" }, `${play.artist.join(", ")} · ${play.album.title}`)));
 }
 
+// After a reload nothing is being heard, so there is nothing to show large.
+history.replaceState(null, "");
+history.scrollRestoration = "manual";
+addEventListener("popstate", () => turn(document.activeElement === $("#back")));
+$("#open").addEventListener("click", open);
+$("#back").addEventListener("click", () => history.back());
 $("#toggle").addEventListener("click", () => player.toggle(player.state.channel));
 get("/api/me").then(showAccount, () => {});
 start(draw);
