@@ -224,7 +224,7 @@ class Timeline(Plays):
 
     def _read_playlist(self, con: sqlite3.Connection) -> None:
         self._playlist = load_nested(con, self.channel.playlist)
-        self.refresh(con)
+        self._tracks = track_rows(con, self._playlist.tracks())
 
     def tracks(self) -> list[sqlite3.Row]:
         """The tracks of the playlist, from the first to the last, as track_rows() has
@@ -233,11 +233,19 @@ class Timeline(Plays):
             refs = self._playlist.tracks() if self._playlist else []
             return [self._tracks[ref] for ref in refs if ref in self._tracks]
 
-    def refresh(self, con: sqlite3.Connection) -> None:
-        """Take over what the catalog says about the tracks now."""
+    def refresh(self, con: sqlite3.Connection, now: float) -> None:
+        """Take over what the catalog says about the tracks now. A round of a long
+        playlist takes days, so this also applies to the plays that are planned."""
         with self._lock:
-            if self._playlist:
-                self._tracks = track_rows(con, self._playlist.tracks())
+            if self._playlist is None:
+                return
+            self._tracks = track_rows(con, self._playlist.tracks())
+            begun = self._begun(now)
+            for play in self._plays[begun:]:
+                row = self._tracks.get(play.track)
+                if row and playable(row):
+                    play.piece = piece(row)
+            self._connect(begun)
 
     def replace(self, con: sqlite3.Connection, channel: Channel, now: float) -> None:
         """Go on with a changed or another playlist after the current track."""

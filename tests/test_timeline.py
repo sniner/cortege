@@ -259,6 +259,21 @@ def test_plays_overlap(fading: Library) -> None:
     assert times(again, during) == times(timeline, during)
 
 
+def test_measured_while_on_air(filled: Library) -> None:
+    timeline = on_air(filled, "a/1", "b/1", "a/3", "b/2")
+    first, second, third, fourth = timeline.around(NOW, 0, 3)
+    planned = [p.track for p in timeline.all()]
+    levels = Levels(100.0, -12.0, 0.0, 100.0, (-12.0,), (-12.0,) * 10 + (-30.0,) * 60)
+    for album in "ab":
+        for row in catalog.tracks(filled.con, album):
+            store(filled.con, row, levels)
+    timeline.refresh(filled.con, second.start - 1)
+    # The second one is too near to be changed.
+    starts = [p.start - first.start for p in (second, third, fourth)]
+    assert starts == [100, 200, 294]
+    assert [p.track for p in timeline.all()] == planned
+
+
 def test_other_blending_while_on_air(fading: Library) -> None:
     timeline = on_air(fading, "a/1", "b/1", "a/3", "b/2")
     timeline.fill(NOW)

@@ -178,7 +178,7 @@ class Radio:
         """Take over the catalog after a scan."""
         with contextlib.closing(catalog.connect(self.database)) as con:
             for station in self.stations.values():
-                station.timeline.refresh(con)
+                station.timeline.refresh(con, time.time())
 
     def _missing_file(self) -> None:
         self._missing()
