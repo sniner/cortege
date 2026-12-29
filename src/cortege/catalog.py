@@ -214,6 +214,7 @@ CREATE TABLE level (
     silence REAL NOT NULL,         -- its length in seconds, 0: none
     PRIMARY KEY (album, track)
 );
+ALTER TABLE play ADD COLUMN skip REAL NOT NULL DEFAULT 0;  -- seconds left out at the start
 """
 
 # Entry n brings a database from version n to n + 1.
@@ -281,6 +282,10 @@ TRACK_SORTS = {
 # columns are NULL.
 LEVELS = "LEFT JOIN level l ON l.album = t.album AND l.track = t.id AND l.stamp = t.stamp"
 LEVEL_COLUMNS = "l.silence_start, l.silence"
+# The other ones that levels.stored() needs.
+LEVEL_DETAILS = (
+    "l.duration AS exact_duration, l.loudness, l.first, l.last, l.head, l.tail"
+)
 
 ARTICLE_RE = re.compile(r"^(?:the|die|der|das)\s+(?=\S)")
 WORD_RE = re.compile(r"[^\W_]+")

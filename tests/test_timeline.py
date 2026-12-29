@@ -5,8 +5,9 @@ from pathlib import Path
 import pytest
 from conftest import Library
 
-from cortege import stations
+from cortege import catalog, stations
 from cortege.clips import Clip
+from cortege.levels import Levels, store
 from cortege.playlist import END, START, Edge, Node, Playlist
 from cortege.stations import Channel
 from cortege.timeline import AHEAD, LEAD, Timeline
@@ -198,6 +199,72 @@ def test_playlist_cannot_contain_itself(filled: Library) -> None:
 
 def tracks_of(library: Library, id: int) -> list[str]:
     return stations.load_nested(library.con, id).tracks()
+
+
+@pytest.fixture
+def measured(filled: Library) -> Library:
+    """All tracks have 2 seconds of silence before the sound and 5 after it."""
+    levels = Levels(100.0, -12.0, 2.0, 95.0, (-12.0,), (-12.0,))
+    for album in "ab":
+        for row in catalog.tracks(filled.con, album):
+            store(filled.con, row, levels)
+    return filled
+
+
+def times(
+    timeline: Timeline, now: float = NOW, after: int = 3
+) -> list[tuple[float, ...]]:
+    """Start, first and last second of the file for some plays."""
+    return [
+        (p.start - NOW + LEAD, p.skip, p.skip + p.duration)
+        for p in timeline.around(now, 0, after)
+    ]
+
+
+def test_silence_between_tracks_is_left_out(measured: Library) -> None:
+    timeline = on_air(measured, "a/1", "b/1", "b/2")
+    # B2 comes right after B1 on their album, so nothing is left out there.
+    assert times(timeline) == [(0, 0, 95), (95, 2, 100), (193, 0, 95), (288, 2, 95)]
+    timeline.store(measured.con, NOW + 80)
+    assert times(tune(measured.con, NOW + 80), NOW + 80) == times(timeline, NOW + 80)
+
+
+def test_end_that_was_played_already(measured: Library) -> None:
+    """The playlist is changed when the current track is about to end."""
+    timeline = on_air(measured, "b/1", "b/2")
+    channel = stations.channels(measured.con)[0]
+    other = stations.save_playlist(measured.con, "q", stations.in_order(["a/1"]))
+    channel = Channel(channel.id, "C", other, "")
+    # The end of B1 would be at 95. Streams have the sound up to there and more.
+    timeline.replace(measured.con, channel, NOW - LEAD + 88)
+    assert times(timeline, after=1) == [(0, 0, 100), (100, 2, 95)]
+    timeline = on_air(measured, "b/1", "b/2")
+    timeline.replace(measured.con, channel, NOW - LEAD + 80)
+    assert times(timeline, after=1) == [(0, 0, 95), (95, 2, 95)]
+
+
+def test_clip_between_tracks(measured: Library) -> None:
+    timeline = on_air(measured, "b/1", "b/2")
+    row = measured.con.execute(
+        "INSERT INTO clip (name, duration, gain) VALUES ('News', 10, 0)"
+    )
+    clip = Clip(row.lastrowid or 0, "News", 10.0, 0.0)
+    before = times(timeline)
+    assert timeline.insert(clip, NOW)
+    assert times(timeline, after=2) == [(0, 0, 95), (95, 0, 10), (105, 2, 95)]
+    timeline.withdraw(clip.track, NOW)
+    assert times(timeline) == before
+
+
+def test_file_that_is_shorter_than_measured(measured: Library) -> None:
+    timeline = on_air(measured, "a/1", "b/1")
+    first, second = timeline.around(NOW, 0, 1)
+    timeline.finished(first, 95.0)
+    assert second.start == first.start + 95
+    timeline.finished(second, 40.0)
+    third = timeline.around(NOW, 0, 2)[2]
+    assert (second.skip, second.duration) == (2, 40)
+    assert (third.start, third.skip) == (second.start + 40, 2)
 
 
 def test_clip_is_played_once_after_the_current_track(filled: Library) -> None:

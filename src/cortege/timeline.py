@@ -11,13 +11,14 @@ import random
 import sqlite3
 import threading
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import groupby, pairwise
 
 from . import catalog, clips
 from .clips import Clip, is_clip
+from .levels import stored
 from .playlist import Nested, Step
-from .segue import Piece, choose
+from .segue import Joint, Piece, choose
 from .stations import Channel, load_nested, split, track_rows
 
 log = logging.getLogger(__name__)
@@ -26,6 +27,7 @@ AHEAD = 300.0  # seconds that are planned at least
 LEAD = 30.0  # a new timeline begins this long ago, so streams have sound in reserve
 KEPT = 20  # past plays in memory
 NEAR = 10.0  # plays starting this soon are not replaced, a stream may have them already
+ROUNDED = 0.001  # seconds
 EXACT = 0.5  # a smaller difference in length comes from seeking in a lossy file
 UNKNOWN_GAIN = -6.0  # dB, for files without ReplayGain; about the usual value
 
@@ -39,6 +41,8 @@ class Play:
     gain: float  # dB
     start: float = 0.0  # Unix time
     duration: float = 0.0  # seconds that are played, set by Plays
+    skip: float = 0.0  # seconds of the file that are left out at its beginning
+    read: float = -math.inf  # Unix time; until then a stream may have it already
     measured: bool = False
     failed: bool = False
     row: int | None = None  # in the table play, once it has begun
@@ -48,11 +52,22 @@ class Play:
     def end(self) -> float:
         return self.start + self.duration
 
-    def set(self, start: float, duration: float) -> None:
-        if (start, duration) != (self.start, self.duration):
+    @property
+    def cut(self) -> bool:
+        """Whether it ends before its file does."""
+        return self.skip + self.duration < self.piece.length - ROUNDED
+
+    def set(self, start: float, begin: float, end: float) -> None:
+        """begin and end are seconds from the beginning of the file."""
+        if (start, begin, end - begin) != (self.start, self.skip, self.duration):
             self.start = start
-            self.duration = duration
+            self.skip = begin
+            self.duration = end - begin
             self.stored = False
+
+    def as_played(self, duration: float) -> Piece:
+        """The piece if the file ends after this duration, whatever was measured."""
+        return replace(self.piece, length=self.skip + duration, levels=None)
 
 
 class Plays:
@@ -97,8 +112,7 @@ class Plays:
         first = len(self._plays)
         self._plays += plays
         if start is not None or not first:
-            plays[0].start = start or 0.0
-            plays[0].duration = plays[0].piece.length
+            plays[0].set(start or 0.0, 0.0, plays[0].piece.length)
             first += 1
         self._connect(first)
 
@@ -107,8 +121,10 @@ class Plays:
         gives a play its start and its length, so it has to follow every change."""
         for one, two in pairwise(self._plays[max(first - 1, 0) :]):
             joint = choose(one.piece, two.piece).join(one.piece, two.piece)
-            one.set(one.start, joint.end)
-            two.set(one.end, two.piece.length - joint.begin)
+            if one.start + joint.end - one.skip < one.read:
+                joint = Joint(one.skip + one.duration, joint.begin)
+            one.set(one.start, one.skip, joint.end)
+            two.set(one.end, joint.begin, two.piece.length)
 
     def at(self, moment: float) -> Play | None:
         """The play at a moment, or the first one after it."""
@@ -125,12 +141,13 @@ class Plays:
     def finished(self, play: Play, duration: float, *, failed: bool = False) -> None:
         """Correct the length of a play, and with it the start of all later ones."""
         with self._lock:
-            if not failed and play.measured and abs(duration - play.duration) < EXACT:
-                return
-            play.piece = Piece(duration)
+            exact = EXACT if play.measured else ROUNDED
             play.measured = True
+            if not failed and abs(duration - play.duration) < exact:
+                return
+            play.piece = play.as_played(duration)
             play.failed = failed
-            play.set(play.start, duration)
+            play.set(play.start, play.skip, play.skip + duration)
             play.stored = False
             if play in self._plays:
                 self._connect(self._plays.index(play) + 1)
@@ -155,7 +172,7 @@ class Timeline(Plays):
                 "LIMIT ?",
                 [self.channel.id, KEPT],
             ).fetchall()
-            self._plays = [stored_play(con, row) for row in reversed(last)]
+            self._plays = [stored_play(con, row, now) for row in reversed(last)]
             row = con.execute(
                 "SELECT ahead FROM channel WHERE id = ?", [self.channel.id]
             ).fetchone()
@@ -216,8 +233,12 @@ class Timeline(Plays):
             self.fill(now)
 
     def _begun(self, now: float) -> int:
-        """The number of plays that can no longer be changed."""
-        return sum(p.start <= now + NEAR for p in self._plays)
+        """The number of plays that can no longer be changed. The last of them can still
+        get another end, but not one that is too near."""
+        begun = sum(p.start <= now + NEAR for p in self._plays)
+        if begun:
+            self._plays[begun - 1].read = now + NEAR
+        return begun
 
     def insert(self, clip: Clip, now: float) -> Play | None:
         """Play a clip after the current track and the clips that wait already. Return
@@ -308,14 +329,15 @@ class Timeline(Plays):
     def _store(self, con: sqlite3.Connection, play: Play) -> None:
         if play.row is None:
             cursor = con.execute(
-                "INSERT INTO play (channel, node, album, track, start, duration, gain, "
-                "failed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO play (channel, node, album, track, start, duration, skip, "
+                "gain, failed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     self.channel.id,
                     play.node,
                     *split(play.track),
                     play.start,
                     play.duration,
+                    play.skip,
                     play.gain,
                     play.failed,
                 ],
@@ -323,8 +345,8 @@ class Timeline(Plays):
             play.row = cursor.lastrowid
         elif not play.stored:
             con.execute(
-                "UPDATE play SET start = ?, duration = ?, failed = ? WHERE id = ?",
-                [play.start, play.duration, play.failed, play.row],
+                "UPDATE play SET start = ?, duration = ?, skip = ?, failed = ? WHERE id = ?",
+                [play.start, play.duration, play.skip, play.failed, play.row],
             )
         play.stored = True
 
@@ -333,25 +355,32 @@ def clip_play(clip: Clip) -> Play:
     return Play(clip.track, clip.track, clip.name, Piece(clip.duration), clip.gain)
 
 
-def stored_play(con: sqlite3.Connection, row: sqlite3.Row) -> Play:
+def stored_play(con: sqlite3.Connection, row: sqlite3.Row, now: float) -> Play:
     track = f"{row['album']}/{row['track']}"
     if is_clip(track):
         clip = clips.find(con, track)
         name = clip.name if clip else ""
+        whole = Piece(clip.duration) if clip else None
     else:
         found = track_rows(con, [track]).get(track)
         name = label(found) if found else ""
-    return Play(
+        whole = piece(found) if found and playable(found) else None
+    play = Play(
         row["node"],
         track,
         name,
-        Piece(row["duration"]),
+        whole or Piece(row["skip"] + row["duration"]),
         row["gain"],
         row["start"],
         row["duration"],
+        row["skip"],
         failed=bool(row["failed"]),
         row=row["id"],
     )
+    if play.failed or play.end < now or play.piece.levels is None:
+        # It is over, or its length may have been corrected already.
+        play.piece = play.as_played(play.duration)
+    return play
 
 
 def playable(row: sqlite3.Row | None) -> bool:
@@ -359,7 +388,9 @@ def playable(row: sqlite3.Row | None) -> bool:
 
 
 def piece(row: sqlite3.Row) -> Piece:
-    return Piece(row["duration"])
+    levels = stored(row)
+    length = levels.duration if levels else row["duration"]
+    return Piece(length, row["album"], row["position"], levels)
 
 
 def label(row: sqlite3.Row) -> str:

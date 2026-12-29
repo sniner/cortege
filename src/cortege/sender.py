@@ -22,19 +22,16 @@ from datetime import datetime
 from pathlib import Path
 from typing import IO
 
+from .pcm import FFMPEG, FRAME, RATE, SECOND
 from .timeline import Play, Plays
 
 log = logging.getLogger(__name__)
 
-RATE = 44100
-FRAME = 4  # bytes, 16 bit stereo
-SECOND = RATE * FRAME
 CHUNK = SECOND // 5
 AHEAD = 2.0  # seconds decoded ahead of the clock
 STUCK = 15.0  # seconds without data after which a file is given up
 FAILED = 2.0  # seconds of silence instead of a track that cannot be played
 PCM = ["-f", "s16le", "-ar", str(RATE), "-ac", "2", "-i", "pipe:0"]
-FFMPEG = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin"]
 
 SEGMENT = 6  # seconds
 SEGMENTS = 10  # in the playlist
@@ -93,9 +90,17 @@ class Source:
         offset = max(0.0, start - play.start) if play else 0.0
         while play:
             written = round(offset * RATE) * FRAME
-            for data in self._decode(play, offset):
-                written += len(data)
-                yield data
+            with contextlib.closing(self._decode(play, offset)) as sound:
+                for data in sound:
+                    # The end can still change while the track is playing.
+                    if play.cut:
+                        data = data[
+                            : max(round(play.duration * RATE) * FRAME - written, 0)
+                        ]
+                    if not data:
+                        break
+                    written += len(data)
+                    yield data
             failed = written / SECOND - offset < min(1.0, (play.duration - offset) / 2)
             if failed:
                 log.warning("%s: %s cannot be played", self.plays.name, play.label)
@@ -109,19 +114,20 @@ class Source:
             play = self.plays.after(play, time.time())
             offset = 0.0
 
-    def _decode(self, play: Play, offset: float) -> Iterator[bytes]:
+    def _decode(self, play: Play, offset: float) -> Generator[bytes]:
         if (path := self.locate(play)) is None:
             self.missing()
             return
-        command = decoding(path, play.gain, offset)
+        command = decoding(path, play.gain, play.skip + offset)
         process = subprocess.Popen(command, stdout=subprocess.PIPE, bufsize=0)
         assert process.stdout
         try:
             yield from whole_frames(process.stdout)
         finally:
             process.kill()
-            process.stdout.close()
             process.wait()
+            # Not before it has ended, or it complains about a broken pipe.
+            process.stdout.close()
 
 
 def whole_frames(pipe: IO[bytes]) -> Iterator[bytes]:

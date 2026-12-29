@@ -15,10 +15,12 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 from threnody import open_audio
 
-from cortege import audio, clips, stations
+from cortege import audio, catalog, clips, stations
 from cortege.accounts import Role
+from cortege.levels import measure, store
+from cortege.pcm import FRAME, SECOND
 from cortege.scan import scan
-from cortege.sender import SECOND, Source, icy_title
+from cortege.sender import Source, icy_title
 from cortege.service import Settings, Sound, create_app
 from cortege.timeline import Timeline
 
@@ -101,6 +103,33 @@ def test_sound_is_continuous(radio: Library) -> None:
     assert [round(p.start - first.start, 3) for p in plays] == [0, 12, 19.5, 28.5]
     # The tone never stops, so there is no silence longer than a few samples.
     assert bytes(400) not in sound
+
+
+def test_silence_between_tracks_is_left_out(radio: Library) -> None:
+    """The samples are those of the files, without a gap."""
+    folder = radio.root / "Band/One"
+    for name in ("01 A.flac", "03 C.flac"):
+        command = ["ffmpeg", "-v", "error", "-y", "-i", folder / name, "-af"]
+        subprocess.run([*command, "adelay=1500:all=1,apad=pad_dur=2", folder / "x.flac"])
+        (folder / "x.flac").replace(folder / name)
+    scan(radio.con, radio.root, read=audio.read)
+    for row in catalog.tracks(radio.con, "a"):
+        path = folder / row["file"]
+        store(radio.con, row, measure(path))
+    playlist = stations.in_order(["a/1", "a/3"])
+    stations.save_playlist(radio.con, "p", playlist, replace=True)
+    s = source(radio, [])
+    first = plays_of(s).around(0, 0, 0)[0]
+    sound = b""
+    for data in s.pcm(first.start):
+        sound += data
+        if len(sound) >= (1.5 + 12 + 9) * SECOND:
+            break
+    starts = [p.start - first.start for p in plays_of(s).around(0, 0, 2)]
+    assert starts == [0, pytest.approx(13.5), pytest.approx(22.5)]
+    begin = round(1.5 * SECOND) + FRAME
+    assert not any(sound[: begin - 5 * FRAME])
+    assert bytes(400) not in sound[begin:]
 
 
 def test_missing_file_becomes_a_short_silence(radio: Library) -> None:

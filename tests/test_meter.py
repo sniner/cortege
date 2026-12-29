@@ -109,7 +109,8 @@ def test_new_version_measures_again(
     library.add("Band/Album", "a")
     library.scan()
     run(library, measured)
-    monkeypatch.setattr("cortege.meter.VERSION", 99)
+    for module in ("levels", "meter"):
+        monkeypatch.setattr(f"cortege.{module}.VERSION", 99)
     run(library, measured)
     assert len(measured.files) == 2
 

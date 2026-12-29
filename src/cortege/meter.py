@@ -8,6 +8,7 @@ import contextlib
 import logging
 import sqlite3
 import threading
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from itertools import islice
@@ -16,12 +17,13 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from . import catalog
-from .levels import VERSION, Levels, NotMeasured, Silence, measure, pack
+from .levels import VERSION, Levels, NotMeasured, measure, store
 from .radio import find_file
 
 log = logging.getLogger(__name__)
 
 BATCH = 50  # tracks that are looked up at a time
+TELL_EVERY = 60.0  # seconds
 
 # What is on air comes first, then what is in a playlist.
 WANTED = """
@@ -72,6 +74,8 @@ class Meter:
         self.library = library
         self.jobs = jobs
         self.state = MeterState()
+        # Called after some more tracks have been measured.
+        self.measured: Callable[[], None] = lambda: None
         self._measure = measure
         # Tried without success: by album and track, with the stamp of the file.
         self._failed: dict[tuple[str, str], str] = {}
@@ -117,6 +121,7 @@ class Meter:
             contextlib.closing(catalog.connect(self.database)) as con,
             ThreadPoolExecutor(self.jobs, thread_name_prefix="meter") as pool,
         ):
+            told = time.monotonic()
             while rows := self._wanted(con):
                 self._count(con, running=True)
                 paths = [
@@ -131,7 +136,11 @@ class Meter:
                     else:
                         self._failed[row["album"], row["id"]] = row["stamp"]
                         self.state.failed = len(self._failed)
+                if time.monotonic() - told > TELL_EVERY:
+                    self.measured()
+                    told = time.monotonic()
             self._count(con, running=False)
+        self.measured()
 
     def _wanted(self, con: sqlite3.Connection) -> list[sqlite3.Row]:
         rows = con.execute(WANTED, [VERSION])
@@ -155,16 +164,3 @@ class Meter:
         self.state = MeterState(
             running=running, done=done, total=total, failed=len(self._failed)
         )
-
-
-def store(con: sqlite3.Connection, track: sqlite3.Row, levels: Levels) -> None:
-    silence = levels.silence or Silence(0.0, 0.0)
-    con.execute(
-        "INSERT OR REPLACE INTO level VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [
-            *(track["album"], track["id"], track["stamp"], VERSION),
-            *(levels.duration, levels.loudness, levels.first, levels.last),
-            *(pack(levels.head), pack(levels.tail)),
-            *(silence.start, silence.length),
-        ],
-    )

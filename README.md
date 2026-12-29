@@ -192,6 +192,10 @@ address stays when you rename the playlist or switch it off and on again.
 The token takes the place of the login. You create it on the page of your account, which
 also has the finished addresses to copy.
 
+Silence at the end of a track and at the beginning of the next one is left out, once the
+service has measured the files (see "The media library"). Tracks that follow each other
+on their album are played as they are there, pauses included.
+
 The volume follows the ReplayGain tags of the files. Tracks of the same album that follow
 each other use the album gain, so there is no jump where one runs into the next. A track
 whose file is missing is skipped.

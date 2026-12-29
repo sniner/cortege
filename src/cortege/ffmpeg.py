@@ -14,7 +14,8 @@ from pathlib import Path
 from .clips import LOUDNESS_RE, PEAK_RE, conversion
 from .levels import STEPS, measuring, values
 from .listen import header
-from .sender import RATE, SECOND, decoding, hls_encoding, mp3_encoding
+from .pcm import RATE, SECOND
+from .sender import decoding, hls_encoding, mp3_encoding
 
 PATIENCE = 30.0  # seconds
 FIRST = 7  # number of the first segment, to see that it is used

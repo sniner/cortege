@@ -11,8 +11,9 @@ from collections.abc import Generator, Sequence
 from itertools import chain, repeat
 from pathlib import Path
 
+from .pcm import FRAME, RATE
 from .radio import find_file
-from .sender import CHUNK, FRAME, RATE, Source
+from .sender import CHUNK, Source
 from .stations import split
 from .timeline import Plays
 

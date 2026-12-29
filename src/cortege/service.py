@@ -325,6 +325,7 @@ def create_app(settings: Settings) -> FastAPI:
         meter.start()
 
     scanner.finished = scanned
+    meter.measured = radio.refresh
 
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:

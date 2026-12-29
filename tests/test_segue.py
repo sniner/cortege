@@ -1,0 +1,56 @@
+import pytest
+
+from cortege.levels import EDGE, Levels, evaluate
+from cortege.segue import Append, Blend, Joint, Piece, choose
+
+LOUD = -12.0
+
+
+def piece(*parts: tuple[float, float], album: str = "", position: int = 0) -> Piece:
+    """A track of parts, each with its seconds and its level."""
+    levels = [level for seconds, level in parts for _ in range(round(seconds * 10))]
+    length = len(levels) / 10
+    return Piece(length, album, position, evaluate(levels, length))
+
+
+SONG = piece((2, -100), (60, LOUD), (4, -100))
+
+
+def test_silence_is_left_out() -> None:
+    joint = Blend().join(SONG, SONG)
+    assert (joint.end, joint.begin) == (62, 2)
+
+
+def test_what_cannot_be_heard_is_silence_too() -> None:
+    """Noise that is above the floor, but far below the music."""
+    noisy = piece((2, -65), (60, LOUD), (4, -60))
+    assert Blend().join(noisy, noisy) == Joint(62, 2)
+
+
+def test_quiet_music_is_kept() -> None:
+    soft = piece((5, -45), (60, LOUD), (8, -50))
+    assert Blend().join(soft, soft) == Joint(73, 0)
+
+
+def test_noise_that_is_longer_than_what_is_stored() -> None:
+    noise = EDGE / 10 + 5
+    noisy = piece((noise, -65), (60, LOUD), (noise, -65))
+    assert Blend().join(noisy, noisy) == Joint(noisy.length, 0)
+
+
+@pytest.mark.parametrize(
+    "other", [Piece(50.0), piece((50, -100)), Piece(50.0, levels=Levels(50.0))]
+)
+def test_file_without_a_measurement_or_sound_is_left_as_it_is(other: Piece) -> None:
+    assert Blend().join(other, SONG) == Joint(50, 2)
+    assert Blend().join(SONG, other) == Joint(62, 0)
+
+
+def test_tracks_that_follow_each_other_on_their_album() -> None:
+    one, two, three = (
+        piece((2, -100), (60, LOUD), (4, -100), album="a", position=i) for i in (1, 2, 3)
+    )
+    assert choose(one, two).join(one, two) == Joint(66, 0)
+    for a, b in ((one, three), (two, one), (one, one), (SONG, SONG), (one, SONG)):
+        assert isinstance(choose(a, b), Blend)
+    assert isinstance(choose(two, three), Append)

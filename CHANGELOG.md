@@ -8,11 +8,16 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 - **Loudness of the tracks**: after reading the library, the service measures once how loud each track
   is at its beginning and its end, and whether there is a long silence in it. The settings show how
-  far it is. This prepares the transitions between tracks, nothing sounds different yet. A large
-  library takes hours, and the database grows by about 700 bytes per track
+  far it is. A large library takes hours, and the database grows by about 700 bytes per track
 - **Open playlist**: a track with 5 seconds or more of silence in the middle of it is yellow, with
   the length and the place. The page of its album says it too
 - **API**: a track has `silence`, the longest one between two sounds
+
+### Changed
+
+- **Channels**: silence at the end of a track and at the beginning of the next one is left out, as soon
+  as the files have been measured. Tracks that follow each other on their album are played as they
+  are there. The ▶▶ button plays the transition the same way, ▶ still plays the whole file
 
 ## [0.3.1] - 2026-12-29
 

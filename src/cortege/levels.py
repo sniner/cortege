@@ -6,12 +6,13 @@ other limits do not need another look at the files.
 
 import math
 import re
+import sqlite3
 import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from .sender import FFMPEG, RATE
+from .pcm import FFMPEG, RATE
 
 VERSION = 1  # of the measurement; with another one all files are measured again
 STEPS = 10  # per second
@@ -121,3 +122,31 @@ def pack(levels: Sequence[float]) -> bytes:
 
 def unpack(stored: bytes) -> tuple[float, ...]:
     return tuple(-byte / 2 for byte in stored)
+
+
+def store(con: sqlite3.Connection, track: sqlite3.Row, levels: Levels) -> None:
+    silence = levels.silence or Silence(0.0, 0.0)
+    con.execute(
+        "INSERT OR REPLACE INTO level VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            *(track["album"], track["id"], track["stamp"], VERSION),
+            *(levels.duration, levels.loudness, levels.first, levels.last),
+            *(pack(levels.head), pack(levels.tail)),
+            *(silence.start, silence.length),
+        ],
+    )
+
+
+def stored(row: sqlite3.Row) -> Levels | None:
+    """For the rows of stations.track_rows()."""
+    if row["first"] is None:
+        return None
+    return Levels(
+        row["exact_duration"],
+        row["loudness"],
+        row["first"],
+        row["last"],
+        unpack(row["head"]),
+        unpack(row["tail"]),
+        Silence(row["silence_start"], row["silence"]) if row["silence"] else None,
+    )
