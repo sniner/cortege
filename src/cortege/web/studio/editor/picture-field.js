@@ -2,6 +2,7 @@
 // not a part of the draft: it is changed at once, and undo does not affect it.
 
 import { $, choose, el, picture, reason, request, toast } from "../common.js";
+import { pictureFile } from "./picture-file.js";
 
 export class PictureField {
   #desk;
@@ -18,7 +19,7 @@ export class PictureField {
     this.#drawn = state;
     const change = el("button", { type: "button", class: "choose", title: "Choose a picture", "aria-label": `Choose a picture for ${name}` },
       picture({ name, icon, covers }));
-    change.onclick = () => choose("image/*", (file) => this.#send("PUT", file));
+    change.onclick = () => choose("image/*", async (file) => this.#send("PUT", await pictureFile(file)));
     const text = "Remove this picture and show the covers";
     const remove = icon ? el("button", { type: "button", class: "remove", title: text, "aria-label": text }, "×") : null;
     if (remove) remove.onclick = () => this.#send("DELETE");

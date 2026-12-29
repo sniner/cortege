@@ -22,7 +22,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   Shift-click selects a range, Cmd-click or Ctrl-click single tracks. Branches go along with their
   factors if all of them are selected
 - **Playlists**: every playlist can have a picture of its own, on air or not. Open it and click the
-  picture beside its name, the × at the corner removes it. A duplicate starts without it
+  picture beside its name, the × at the corner removes it. A duplicate starts without it. Every
+  format that the browser can show is possible, also SVG
 - **API**: tracks have their `position` on the album, and the tracks of a channel say whether their
   file is `missing`. `/api/transition` returns the transition from one track to another as WAV
 - **Moving a track to another playlist**: drag it from the open playlist onto another one on the
