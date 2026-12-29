@@ -89,7 +89,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.169.1" },
     { name = "mutagen", specifier = ">=1.48.1" },
     { name = "pillow", specifier = ">=13.0.0" },
-    { name = "threnody", git = "https://github.com/sniner/threnody?rev=a3786ec64d4068fcfb46b88f6232976b05e5ea67" },
+    { name = "threnody", specifier = ">=0.2.0" },
     { name = "tomlkit", specifier = ">=0.15" },
     { name = "uvicorn", specifier = ">=0.58.0" },
 ]
@@ -506,10 +506,14 @@ wheels = [
 
 [[package]]
 name = "threnody"
-version = "0.1.0"
-source = { git = "https://github.com/sniner/threnody?rev=a3786ec64d4068fcfb46b88f6232976b05e5ea67#a3786ec64d4068fcfb46b88f6232976b05e5ea67" }
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mutagen" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/3c/cc/6602d0e11d1578e2cba94d847b727bafef4a39d890859b1ea20ca349b166/threnody-0.2.0.tar.gz", hash = "sha256:cacf089ae35ff191d7d30d6cbdaee587906dc6139ed34840d6a816e03580e8bb", size = 32395, upload-time = "2026-12-29T19:21:24.265Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e6/d4/b78980c14fe11e767f0806851e3e5bc55ebbce0dbabdb0d14d0651f6aee5/threnody-0.2.0-py3-none-any.whl", hash = "sha256:05f3fd388b00796f1eff81fdf028d1420461bf9a3f8e53122ad1613fbee4d034", size = 36245, upload-time = "2026-12-29T19:21:22.99Z" },
 ]
 
 [[package]]

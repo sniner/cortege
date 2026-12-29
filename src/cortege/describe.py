@@ -11,13 +11,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypeVar
 
-from threnody.library import (
+from threnody import (
     FolderTags,
+    Reader,
+    TagError,
+    Tags,
     find_audio_folders,
     group_albums,
     parse_path,
+    read_audio,
 )
-from threnody.tags import Reader, TagError, Tags, read_audio
 
 from .albumfile import NAME, Album, AlbumFile, AlbumFileError, Track
 

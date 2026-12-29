@@ -15,7 +15,7 @@ from datetime import datetime, time
 from pathlib import Path
 
 import uvicorn
-from threnody.scan import Refusal, resolve_only
+from threnody import LibraryError, resolve_only
 
 from . import accounts, catalog, stations
 from .albumfile import NAME
@@ -527,9 +527,9 @@ def run_serve(args: argparse.Namespace) -> int:
 def run_describe(args: argparse.Namespace) -> int:
     library: Path = args.library
     try:
-        only = resolve_only(library, frozenset(args.only), frozenset())
-    except Refusal as e:
-        log.error("%s", e)
+        only = resolve_only(library, args.only)
+    except LibraryError as e:
+        log.error("--only %s", e)
         return 2
     changes = describe(library, only=only, jobs=max(1, args.jobs))
     failed = 0

@@ -38,6 +38,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   `PUT /api/channels/{channel}/icon` is gone. Playlists have an `icon`, channels have `covers`
 - **Database**: it is converted at the first start, after which older versions of cortege can no
   longer open it. Make a copy of `cortege.db` before the update if you may want to go back
+- **`cortege describe`**: the artist of an album is also taken from the tag `ALBUM ARTIST`, and the
+  year of FLAC, Ogg and Opus files from `YEAR` if there is no `DATE`. `--only` finds a folder in
+  upper or lower case and with accents in any Unicode form, and refuses one outside the library
 - **Listening to a track**: its ▶ button becomes ■ while it is playing. A track whose file is
   missing has none
 - **Open playlist**: narrow tracks no longer show their length, which leaves more room for the title.
@@ -49,6 +52,10 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Fixed
 
+- **`cortege describe`**: titles of tracks and albums were cut off at a semicolon, "Moderato; Allegro"
+  became "Moderato". Existing `album.toml` files are not changed, correct `title` there
+- **Damaged audio files**: some kinds of damage stopped `cortege scan` and `cortege describe`. Such a
+  file is reported like any other that cannot be read
 - **Library**: the search and the filters were lost on the way to another page and back. "Library" in
   the menu leads back to them now, and a second click shows all albums
 - **Library**: a search typed on the page of an album had no visible effect. It shows the results now

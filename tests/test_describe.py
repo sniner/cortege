@@ -2,7 +2,7 @@ import unicodedata
 from pathlib import Path
 
 import pytest
-from threnody.tags import AudioFile, Stream, TagError, Tags
+from threnody import AudioFile, Stream, TagError, Tags
 
 from cortege.albumfile import NAME, AlbumFile
 from cortege.cli import main
@@ -286,6 +286,15 @@ def test_a_copied_album_folder_is_reported(library: Library):
 def test_only_limits_the_run(library: Library):
     library.add("Other/Album/01.flac", "X", number=1)
     assert list(library.describe("Other")) == ["Other/Album"]
+
+
+def test_only_with_a_wrong_folder(library: Library, caplog: pytest.LogCaptureFixture):
+    root = str(library.root)
+    for folder in ("None", "..", "."):
+        assert main(["--library", root, "describe", "--only", folder]) == 2
+    assert all(r.getMessage().startswith("--only ") for r in caplog.records)
+    assert len(caplog.records) == 3
+    assert not list(library.root.rglob(NAME))
 
 
 def test_dry_run_and_output(

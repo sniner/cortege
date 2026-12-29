@@ -6,10 +6,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-import mutagen
 from mutagen.id3 import ID3
 from mutagen.mp4 import MP4Tags
-from threnody.tags import Stream, TagError, stream_of
+from threnody import Stream, open_audio, stream_of
 
 NUMBER_RE = re.compile(r"[-+]?\d+(?:\.\d+)?")
 
@@ -34,13 +33,8 @@ Reader = Callable[[Path], Audio]
 
 
 def read(path: Path) -> Audio:
-    """Raises TagError if the file cannot be read as audio, and OSError."""
-    try:
-        file = mutagen.File(path)
-    except mutagen.MutagenError as e:
-        raise TagError(str(e) or type(e).__name__) from e
-    if file is None:
-        raise TagError("not an audio file mutagen can read")
+    """Raises TagError if the file cannot be read as audio."""
+    file = open_audio(path)
     return Audio(stream_of(file), gain_of(texts(file.tags)))
 
 

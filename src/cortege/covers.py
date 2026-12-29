@@ -9,11 +9,12 @@ import re
 import tempfile
 from pathlib import Path
 
-import mutagen
 import mutagen.flac
 import mutagen.id3
 import mutagen.mp4
+from mutagen._vorbis import VCommentDict
 from PIL import Image, ImageOps, UnidentifiedImageError
+from threnody import TagError, open_audio
 
 SIZES = (96, 320, 800)
 ICON = 512
@@ -30,19 +31,25 @@ class CoverError(Exception):
 def pictures(path: Path) -> list[tuple[int, bytes]]:
     """Return type and content of the pictures in an audio file."""
     try:
-        audio = mutagen.File(path)
-    except mutagen.MutagenError as e:
-        raise CoverError(str(e) or type(e).__name__) from e
+        audio = open_audio(path)
+    except TagError as e:
+        raise CoverError(str(e)) from e
     if isinstance(audio, mutagen.flac.FLAC):
         return [(p.type, p.data) for p in audio.pictures]
-    tags = audio.tags if audio is not None else None
+    return tagged(audio.tags)
+
+
+def tagged(tags: object) -> list[tuple[int, bytes]]:
+    """The same for the tags of a file, whatever the format."""
     if isinstance(tags, mutagen.mp4.MP4Tags):
         return [(FRONT, bytes(data)) for data in tags.get("covr") or []]
     if isinstance(tags, mutagen.id3.ID3):
         # The frame classes are made at run time, a type checker does not know them.
         return [(int(f.type), f.data) for f in tags.getall("APIC")]  # pyright: ignore
+    if not isinstance(tags, VCommentDict):
+        return []
     found = []
-    for text in (tags.get("metadata_block_picture") or []) if tags else []:
+    for text in tags.get("metadata_block_picture") or []:
         try:
             picture = mutagen.flac.Picture(base64.b64decode(text))
         except (binascii.Error, mutagen.flac.error):

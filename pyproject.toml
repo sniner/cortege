@@ -11,8 +11,7 @@ dependencies = [
     "fastapi>=0.169.1",
     "mutagen>=1.48.1",
     "pillow>=13.0.0",
-    # Not on PyPI, so the package has to name the place or it could not be installed.
-    "threnody @ git+https://github.com/sniner/threnody@a3786ec64d4068fcfb46b88f6232976b05e5ea67",
+    "threnody>=0.2.0",
     "tomlkit>=0.15",
     "uvicorn>=0.58.0",
 ]

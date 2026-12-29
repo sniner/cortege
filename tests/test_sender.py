@@ -11,6 +11,7 @@ import pytest
 from conftest import Library, sign_in
 from fastapi.testclient import TestClient
 from httpx2 import Response
+from threnody import open_audio
 
 from cortege import audio, stations
 from cortege.accounts import Role
@@ -74,8 +75,7 @@ def test_gain_is_read_from_other_formats(tmp_path: Path, suffix: str) -> None:
     options = ["-movflags", "use_metadata_tags"] if suffix == "m4a" else []
     tone(path, 1, "REPLAYGAIN_TRACK_GAIN=-3.50 dB")
     if options:
-        file = audio.mutagen.File(path)
-        assert file is not None
+        file = open_audio(path)
         file["----:com.apple.iTunes:replaygain_track_gain"] = b"-3.50 dB"
         file.save()
     assert audio.read(path).gain.track == -3.5

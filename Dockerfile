@@ -2,9 +2,6 @@
 
 FROM ghcr.io/astral-sh/uv:python3.14-alpine AS builder
 
-# threnody comes from its git repository
-RUN apk add --no-cache git
-
 WORKDIR /src
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
     UV_PROJECT_ENVIRONMENT=/app

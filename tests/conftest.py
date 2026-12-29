@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from threnody.tags import Stream, TagError
+from threnody import Stream, TagError
 
 from cortege import accounts, catalog
 from cortege.accounts import Role

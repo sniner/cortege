@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import mutagen
-from threnody.tags import TagError
+from threnody import TagError
 
 from . import audio
 

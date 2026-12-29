@@ -11,8 +11,7 @@ from datetime import UTC, datetime
 from itertools import batched
 from pathlib import Path
 
-from threnody.library import is_audio, is_skipped
-from threnody.tags import TagError
+from threnody import TagError, is_audio, is_skipped
 
 from . import audio, catalog
 from .albumfile import NAME, Album, AlbumFileError, Track, read_album
