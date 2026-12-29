@@ -150,6 +150,7 @@ class TrackItem(BaseModel):
     sample_rate: int | None
     bit_depth: int | None
     track_gain: float | None
+    album_gain: float | None
     missing: bool
     plays: int
     played: float | None  # when last, as Unix time
@@ -175,6 +176,7 @@ class FoundTrack(BaseModel):
     artist: list[str]
     duration: float | None
     track_gain: float | None  # dB
+    album_gain: float | None
     album: AlbumItem
 
 
@@ -939,6 +941,7 @@ def found_clip(play: Play) -> FoundTrack:
         artist=[],
         duration=play.duration,
         track_gain=play.gain,
+        album_gain=None,
         album=AlbumItem(id="", title="", artist=[], year=None, cover=None),
     )
 
@@ -1028,5 +1031,6 @@ def found_track(row: sqlite3.Row) -> FoundTrack:
         artist=catalog.names(row["artist"]) or album.artist,
         duration=row["duration"],
         track_gain=row["track_gain"],
+        album_gain=row["album_gain"],
         album=album,
     )

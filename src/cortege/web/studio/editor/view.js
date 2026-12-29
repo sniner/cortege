@@ -3,7 +3,7 @@
 
 import { count, el } from "../common.js";
 import { length } from "../items.js";
-import { listenButton } from "../listen-button.js";
+import { listenButton, transitionButton } from "../listen-button.js";
 import { svg, symbol } from "../svg.js";
 import { END, START } from "./graph.js";
 
@@ -140,19 +140,22 @@ export class GraphView {
     const item = this.#draft.item(id);
     const reasons = [...(notes.get(id) ?? [])];
     const part = shares.get(id);
-    row.title = [item?.hint, part ? `${part.artist}: ${part.tracks} of ${count(part.of, "track")}` : null, ...reasons]
+    row.title = [item?.hint, length(item), part ? `${part.artist}: ${part.tracks} of ${count(part.of, "track")}` : null, ...reasons]
       .filter(Boolean).join("\n");
     row.classList.toggle("noted", reasons.length > 0);
     row.classList.toggle("missing", item?.missing ?? true);
     row.classList.toggle("opens", item?.opens ?? false);
+    // Where branches begin, each has a button of its own beside its share.
+    const ways = this.#draft.graph.after(id);
     const removable = id === selected || item?.opens;
     row.append(...[
       el("div", { class: "text" }, item?.title ?? "Unknown track", " ", el("span", { class: "dim" }, item?.subtitle ?? "")),
       reasons.length ? noteMark() : null,
       item?.missing ? el("span", { class: "num" }, "missing") : null,
       share,
-      el("span", { class: "num" }, length(item)),
+      el("span", { class: "num length" }, length(item)),
       listenButton(item),
+      ways.length === 1 ? transitionButton(item, this.#draft.item(ways[0].t)) : null,
       removable ? el("button", { type: "button", class: "small", "data-remove": id,
         title: "Remove from this playlist", "aria-label": `Remove ${item?.title} from this playlist` }, "×") : null,
       part ? styled(el("span", { class: "part" }), { width: `${part.fill * 100}%` }) : null,
@@ -181,7 +184,7 @@ export class GraphView {
         element.classList.toggle("off", view.off(e));
         view.rowPlaces.push({ kind: "edge", edge: e, element });
       }
-      shares.append(text);
+      shares.append(...[text, transitionButton(this.#draft.item(e.s), this.#draft.item(e.t))].filter(Boolean));
       view.elements.push(pie);
     }
     view.elements.push(shares);

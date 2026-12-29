@@ -99,6 +99,8 @@ td.buttons { width: 4.8rem; padding-top: .3rem; }
 .dim { color: var(--dim); }
 button.main { border-color: var(--accent); color: var(--accent); }
 #seek { width: min(26vw, 20rem); padding: 0; accent-color: var(--accent); }
+.listen svg { display: block; width: 1rem; height: 1rem; margin: auto; fill: currentColor; }
+.listen.on { color: var(--accent); }
 .preview { border-top-color: var(--accent) !important; }
 
 .adding { display: flex; gap: .5rem; margin-bottom: 1rem; }
@@ -192,7 +194,15 @@ button.main { border-color: var(--accent); color: var(--accent); }
 .row.missing .text { text-decoration: line-through; opacity: .6; }
 .row .text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .num { color: var(--dim); font-variant-numeric: tabular-nums; }
-.row .small { width: 1.7rem; height: 1.7rem; border-color: transparent; }
+.row .small, .shares .small { width: 1.7rem; height: 1.7rem; flex: none; border-color: transparent; }
+.row .listen + .transition { margin-left: -.5rem; }
+.shares .transition { width: 1.2rem; }
+.shares .transition svg { width: .9rem; height: .9rem; }
+/* In a narrow row the title needs the room. The length is still shown when pointing at it. */
+.row { container-type: inline-size; }
+@container (max-width: 17rem) {
+  .row .length { display: none; }
+}
 .playing { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / .6); color: #fff; }
 .playing svg { width: 1.4rem; height: 1.4rem; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 #rows .cover { position: absolute; width: 38px; height: 38px; margin: -19px; border: 2px solid var(--c);
@@ -207,8 +217,8 @@ button.main { border-color: var(--accent); color: var(--accent); }
 .pie { position: absolute; width: 28px; height: 28px; margin: -14px; padding: 2px; border-radius: 50%;
   border: 2px solid var(--c); background: conic-gradient(var(--c) var(--p), var(--bg) 0) content-box, var(--bg); }
 .pie:hover, .pie.open { outline: 2px solid var(--accent); outline-offset: 1px; }
-.shares { position: absolute; height: 34px; display: flex; align-items: center; gap: .3rem; }
-.share { border: 0; background: none; padding: .1rem .5rem; color: var(--dim); font-size: .88em;
+.shares { position: absolute; height: 34px; display: flex; align-items: center; gap: .2rem; }
+.share { border: 0; background: none; padding: .1rem .15rem .1rem .4rem; color: var(--dim); font-size: .88em;
   font-variant-numeric: tabular-nums; border-left: 4px solid var(--c); border-radius: 0; }
 #factor { position: absolute; z-index: 1; width: 330px; display: flex; flex-wrap: wrap; gap: .5rem .7rem;
   align-items: center; background: var(--card); border: 1px solid var(--c); border-radius: 8px;

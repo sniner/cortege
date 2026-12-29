@@ -16,7 +16,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   that is in the playlist more than once, a missing file. "3 to check" goes from one to the next
 - **Open playlist**: a gray line at the bottom of a track shows how much of the playlist is by its
   artist, from three tracks on
-- **API**: tracks have their `position` on the album
+- **Open playlist**: the ▶▶ button of a track plays the transition to the next one, the last 15
+  seconds of the one and the first 15 of the other. Where branches begin, each has its own
+- **API**: tracks have their `position` on the album and their `album_gain`
 - **Moving a track to another playlist**: drag it from the open playlist onto another one on the
   page Playlists. It is put at the end there
 - **Library**: the + button of a track that is in the open playlist already is a tick. A click adds
@@ -24,6 +26,10 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Changed
 
+- **Listening to a track**: its ▶ button becomes ■ while it is playing. A track whose file is
+  missing has none
+- **Open playlist**: narrow tracks no longer show their length, which leaves more room for the title.
+  Point at the track to see it
 - **Playlists**: a playlist that is part of another one no longer has a card of its own. It is in
   the card of the other one, which shows its parts in the order they are played after a click on
   their number. A part that is opened there has the way back above its name

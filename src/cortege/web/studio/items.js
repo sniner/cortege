@@ -72,7 +72,13 @@ export class Track extends Item {
     return cover(this.data.album, 96);
   }
   get audible() {
-    return true;
+    return !this.missing;
+  }
+  /** The change in volume in dB, as in a channel: beside a track of the same album that of
+   * the album, or the volume would jump where one runs into the other. */
+  gain(neighbor = null) {
+    const { album, album_gain: whole, track_gain: own } = this.data;
+    return neighbor?.data.album?.id === album.id ? whole ?? own : own;
   }
 }
 
@@ -135,6 +141,7 @@ export function tracksOf(album) {
     artist: t.artist.length ? t.artist : artist,
     duration: t.duration,
     track_gain: t.track_gain,
+    album_gain: t.album_gain,
     album: { id, title, artist, year, cover },
   }));
 }
