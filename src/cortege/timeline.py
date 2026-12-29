@@ -12,11 +12,12 @@ import sqlite3
 import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
-from itertools import groupby
+from itertools import groupby, pairwise
 
 from . import catalog, clips
 from .clips import Clip, is_clip
 from .playlist import Nested, Step
+from .segue import Piece, choose
 from .stations import Channel, load_nested, split, track_rows
 
 log = logging.getLogger(__name__)
@@ -34,9 +35,10 @@ class Play:
     node: str  # as in playlist.Step; the same as track for a clip
     track: str
     label: str  # for players that show one line of text
-    duration: float  # seconds, as the catalog has it until the end was reached
+    piece: Piece
     gain: float  # dB
     start: float = 0.0  # Unix time
+    duration: float = 0.0  # seconds that are played, set by Plays
     measured: bool = False
     failed: bool = False
     row: int | None = None  # in the table play, once it has begun
@@ -45,6 +47,12 @@ class Play:
     @property
     def end(self) -> float:
         return self.start + self.duration
+
+    def set(self, start: float, duration: float) -> None:
+        if (start, duration) != (self.start, self.duration):
+            self.start = start
+            self.duration = duration
+            self.stored = False
 
 
 class Plays:
@@ -61,26 +69,46 @@ class Plays:
         """Those of the tracks that can be played, from the moment 0 on."""
         plays = cls(name)
         plays._tracks = track_rows(con, tracks)
-        plays._append([Step(track, track) for track in tracks], 0.0)
+        plays._append([Step(track, track) for track in tracks])
         return plays
 
     def all(self) -> list[Play]:
         with self._lock:
             return list(self._plays)
 
-    def _append(self, steps: list[Step], start: float) -> float:
-        """Add plays for the tracks that can be played; return when the last one ends."""
+    def _append(self, steps: list[Step], start: float | None = None) -> None:
+        """Add plays for the tracks that can be played, as _add() does."""
         tracks = [(s.node, s.track) for s in steps if playable(self._tracks.get(s.track))]
         before = split(self._plays[-1].track)[0] if self._plays else None
+        plays = []
         for i, (id, track) in enumerate(tracks):
             row = self._tracks[track]
             after = split(tracks[i + 1][1])[0] if i + 1 < len(tracks) else None
             whole = row["album"] in (before, after)
             before = row["album"]
-            play = Play(id, track, label(row), row["duration"], gain(row, whole), start)
-            self._plays.append(play)
-            start = play.end
-        return start
+            plays.append(Play(id, track, label(row), piece(row), gain(row, whole)))
+        self._add(plays, start)
+
+    def _add(self, plays: list[Play], start: float | None = None) -> None:
+        """Put plays at the end. With start, the first one begins then and has nothing to
+        do with those before it."""
+        if not plays:
+            return
+        first = len(self._plays)
+        self._plays += plays
+        if start is not None or not first:
+            plays[0].start = start or 0.0
+            plays[0].duration = plays[0].piece.length
+            first += 1
+        self._connect(first)
+
+    def _connect(self, first: int) -> None:
+        """Join each play from the number first on with the one before it. This is what
+        gives a play its start and its length, so it has to follow every change."""
+        for one, two in pairwise(self._plays[max(first - 1, 0) :]):
+            joint = choose(one.piece, two.piece).join(one.piece, two.piece)
+            one.set(one.start, joint.end)
+            two.set(one.end, two.piece.length - joint.begin)
 
     def at(self, moment: float) -> Play | None:
         """The play at a moment, or the first one after it."""
@@ -97,20 +125,15 @@ class Plays:
     def finished(self, play: Play, duration: float, *, failed: bool = False) -> None:
         """Correct the length of a play, and with it the start of all later ones."""
         with self._lock:
-            difference = duration - play.duration
-            if not failed and play.measured and abs(difference) < EXACT:
+            if not failed and play.measured and abs(duration - play.duration) < EXACT:
                 return
-            play.duration = duration
+            play.piece = Piece(duration)
             play.measured = True
             play.failed = failed
+            play.set(play.start, duration)
             play.stored = False
             if play in self._plays:
-                self._shift(self._plays.index(play) + 1, difference)
-
-    def _shift(self, first: int, seconds: float) -> None:
-        for play in self._plays[first:]:
-            play.start += seconds
-            play.stored = False
+                self._connect(self._plays.index(play) + 1)
 
 
 class Timeline(Plays):
@@ -147,10 +170,9 @@ class Timeline(Plays):
         for once, group in groupby(nodes, is_clip):
             if once:
                 found = [clip for n in group if (clip := clips.find(con, n))]
-                self._append_clips([clip_play(clip) for clip in found])
+                self._add([clip_play(clip) for clip in found])
             else:
-                steps = [s for n in group if (s := self._playlist.step(n))]
-                self._append(steps, self._plays[-1].end)
+                self._append([s for n in group if (s := self._playlist.step(n))])
 
     def _read_playlist(self, con: sqlite3.Connection) -> None:
         self._playlist = load_nested(con, self.channel.playlist)
@@ -180,7 +202,7 @@ class Timeline(Plays):
             waiting = [p for p in self._plays[begun:] if is_clip(p.track)]
             del self._plays[begun:]
             if self._plays:
-                self._append_clips(waiting)
+                self._add(waiting)
                 last = next(
                     (p for p in reversed(self._plays) if not is_clip(p.track)), None
                 )
@@ -190,7 +212,7 @@ class Timeline(Plays):
                     else None
                 )
                 if steps:
-                    self._append(steps, self._plays[-1].end)
+                    self._append(steps)
             self.fill(now)
 
     def _begun(self, now: float) -> int:
@@ -206,9 +228,9 @@ class Timeline(Plays):
                 return None
             while i < len(self._plays) and is_clip(self._plays[i].track):
                 i += 1
-            play = clip_play(clip, self._plays[i - 1].end)
-            self._shift(i, play.duration)
+            play = clip_play(clip)
             self._plays.insert(i, play)
+            self._connect(i)
             return play
 
     def withdraw(self, track: str, now: float) -> bool:
@@ -216,30 +238,24 @@ class Timeline(Plays):
         with self._lock:
             for i in range(self._begun(now), len(self._plays)):
                 if self._plays[i].track == track:
-                    play = self._plays.pop(i)
-                    self._shift(i, -play.duration)
+                    del self._plays[i]
+                    self._connect(i)
                     return True
             return False
-
-    def _append_clips(self, plays: list[Play]) -> None:
-        for play in plays:
-            play.start = self._plays[-1].end
-            self._plays.append(play)
 
     def fill(self, now: float) -> None:
         """Plan ahead. If the channel has no playable track, there are no plays."""
         with self._lock:
             if self._playlist is None:
                 return
-            if not self._plays or self._plays[-1].end < now - LEAD:
-                end = now - LEAD
-            else:
-                end = self._plays[-1].end
+            end = self._plays[-1].end if self._plays else -math.inf
+            start = now - LEAD if end < now - LEAD else None
+            end = start or end
             while end < now + AHEAD:
-                then = self._append(self._playlist.walk(self._rng), end)
-                if then - end < 1:
+                self._append(self._playlist.walk(self._rng), start)
+                if not self._plays or self._plays[-1].end - end < 1:
                     break
-                end = then
+                start, end = None, self._plays[-1].end
             past = sum(p.end < now - LEAD for p in self._plays)
             # Plays that are not in the database yet have to stay.
             drop = 0
@@ -313,8 +329,8 @@ class Timeline(Plays):
         play.stored = True
 
 
-def clip_play(clip: Clip, start: float = 0.0) -> Play:
-    return Play(clip.track, clip.track, clip.name, clip.duration, clip.gain, start)
+def clip_play(clip: Clip) -> Play:
+    return Play(clip.track, clip.track, clip.name, Piece(clip.duration), clip.gain)
 
 
 def stored_play(con: sqlite3.Connection, row: sqlite3.Row) -> Play:
@@ -329,9 +345,10 @@ def stored_play(con: sqlite3.Connection, row: sqlite3.Row) -> Play:
         row["node"],
         track,
         name,
-        row["duration"],
+        Piece(row["duration"]),
         row["gain"],
         row["start"],
+        row["duration"],
         failed=bool(row["failed"]),
         row=row["id"],
     )
@@ -339,6 +356,10 @@ def stored_play(con: sqlite3.Connection, row: sqlite3.Row) -> Play:
 
 def playable(row: sqlite3.Row | None) -> bool:
     return bool(row and row["duration"] and not row["missing"] and not row["gone"])
+
+
+def piece(row: sqlite3.Row) -> Piece:
+    return Piece(row["duration"])
 
 
 def label(row: sqlite3.Row) -> str:
