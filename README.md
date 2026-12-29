@@ -12,6 +12,11 @@ successors, each with a weight, and chance decides which one follows. A branch
 can hold several tracks before it joins the others again, so tracks that belong
 together stay together. The same playlist sounds different on every round.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-playlist-dark.webp">
+  <img src="docs/assets/studio-playlist-light.webp" alt="The studio: albums of the library on the left, on the right a playlist with branches and how often each of them is chosen">
+</picture>
+
 ## Installing
 
 cortege needs Python 3.12 or later, [ffmpeg](https://ffmpeg.org/) and git. With
@@ -142,10 +147,20 @@ Before you can use them you need an account, see [Accounts](#accounts).
 - http://127.0.0.1:8480/studio/ is for you: the channels, the media library, and the
   playlists.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/player-dark.webp">
+  <img src="docs/assets/player-light.webp" alt="The web player with the cover, title and artist of the current track">
+</picture>
+
 The page On air of the studio shows since when `cortege serve` has been running, and a
 card for every channel: what it plays, how many people listened during the last day, and
 under "Timeline" what it is going to play and has played. Click a card to see its
 playlist.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-on-air-dark.webp">
+  <img src="docs/assets/studio-on-air-light.webp" alt="The page On air with four channels, their current tracks and a chart of the listeners of the last day">
+</picture>
 
 A playlist and its channel are shown with the covers of four albums in it. To use a picture
 of your own instead, open the playlist and click the picture beside its name. The × at its
@@ -401,3 +416,6 @@ uv run ruff check . && uv run ruff format --check .
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE).
+
+The music in the screenshots, with its covers, was released by the artists under
+[CC0](https://creativecommons.org/publicdomain/zero/1.0/).
