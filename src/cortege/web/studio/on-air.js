@@ -7,6 +7,7 @@ import { audience } from "./audience.js";
 import { $, count, cover, duration, el, get, icon, request, send, toast, user } from "./common.js";
 import { desk } from "./editor/desk.js";
 import { Track, remember } from "./items.js";
+import { listenButton } from "./listen-button.js";
 import { facts, unreachable } from "./status.js";
 
 const POLL = 5_000;
@@ -75,7 +76,7 @@ function card(c, chart) {
     now ? current(now, c.time) : el("p", { class: "dim" }, "Nothing to play. The playlist is empty, or its files are missing."),
     ...waiting.map((p) => next(c, p)),
     chart,
-    el("div", { class: "foot" }, el("div", { class: "folds" }, showTimeline, showSharing), now ? insertButton(c) : null, listenButton(c)),
+    el("div", { class: "foot" }, el("div", { class: "folds" }, showTimeline, showSharing), now ? insertButton(c) : null, channelButton(c)),
     program,
     access);
   node.addEventListener("click", (e) => {
@@ -144,7 +145,7 @@ function openMark() {
   return mark;
 }
 
-function listenButton(c) {
+function channelButton(c) {
   const on = active(c.id);
   const node = el("button", { type: "button", class: on ? "main" : null }, on ? "■ Stop" : "▶\ufe0e Listen");
   node.addEventListener("click", () => player.toggle(c));
@@ -253,5 +254,5 @@ function planned(play, time) {
   const track = new Track(play);
   const ref = remember(track);
   return el("li", { class: missing, "data-ref": ref }, el("a", { href: `#/album/${play.album.id}` }, ...cells),
-    el("span", { class: "tools" }, ...track.buttons()));
+    el("span", { class: "tools" }, listenButton(track)));
 }

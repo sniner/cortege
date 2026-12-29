@@ -2,7 +2,6 @@
 
 import * as player from "../player.js";
 import { $, duration, toast } from "./common.js";
-import { find } from "./items.js";
 
 const audio = $("#preview");
 let track = null;
@@ -26,7 +25,8 @@ function draw() {
   $("#toggle").setAttribute("aria-label", "Stop");
 }
 
-function preview(chosen) {
+/** Play a track, or stop if it is the one that is playing. */
+export function listen(chosen) {
   if (track === chosen) return stop();
   track = chosen;
   player.silence(true);
@@ -62,8 +62,4 @@ $("#toggle").addEventListener("click", (e) => {
   if (!track) return;
   e.stopImmediatePropagation(); // or the channel would be stopped as well
   stop();
-});
-document.addEventListener("click", (e) => {
-  const ref = e.target.closest("[data-preview]")?.dataset.preview;
-  if (ref) preview(find(ref).data);
 });

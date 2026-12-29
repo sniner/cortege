@@ -4,9 +4,10 @@
 import { el } from "./common.js";
 import { desk } from "./editor/desk.js";
 import { find } from "./items.js";
+import { listenButton } from "./listen-button.js";
 
 /** The buttons of an item outside of the playlist. */
-export const tools = (item) => el("span", { class: "tools" }, ...item.buttons(), addButton(item));
+export const tools = (item) => el("span", { class: "tools" }, listenButton(item), addButton(item));
 
 function addButton(item) {
   const button = el("button", { type: "button", "data-add": item.ref });

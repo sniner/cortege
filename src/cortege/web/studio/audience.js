@@ -1,16 +1,12 @@
 // How many people listen to a channel now and did during the last day, as a small chart.
 
 import { count, el, get } from "./common.js";
+import { svg } from "./svg.js";
 
 const HOURS = 24;
 const HEIGHT = 40;
 const WIDTH = 1000; // stretched to the width of the page
 
-const svg = (tag, attributes) => {
-  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
-  return node;
-};
 const clock = (time) => new Date(time * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 /** The chart; its line is flat if nobody listened. listeners is the number now. */

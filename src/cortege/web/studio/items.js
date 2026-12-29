@@ -25,6 +25,10 @@ class Item {
   continues() {
     return false;
   }
+  /** Whether it can be listened to on its own. */
+  get audible() {
+    return false;
+  }
   /** Whether a click opens it instead of selecting it. */
   get opens() {
     return false;
@@ -67,8 +71,8 @@ export class Track extends Item {
   picture() {
     return cover(this.data.album, 96);
   }
-  buttons() {
-    return [listenButton(this)];
+  get audible() {
+    return true;
   }
 }
 
@@ -110,9 +114,6 @@ export class Playlist extends Item {
     const pictures = covers.length ? four.map((i) => el("img", { src: `${covers[i % covers.length]}?size=96`, alt: "" })) : [];
     return el("span", { class: "cover mosaic" }, ...(pictures.length ? pictures : ["♪"]));
   }
-  buttons() {
-    return [];
-  }
 }
 
 const known = new Map();
@@ -137,8 +138,5 @@ export function tracksOf(album) {
     album: { id, title, artist, year, cover },
   }));
 }
-
-const listenButton = (item) => el("button", { type: "button", class: "small", "data-preview": item.ref,
-  title: "Listen", "aria-label": `Listen to ${item.title}` }, "▶\ufe0e");
 
 export const length = (item) => duration(item?.length.average);

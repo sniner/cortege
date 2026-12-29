@@ -6,6 +6,7 @@ import { desk } from "./editor/desk.js";
 import { Draft } from "./editor/draft.js";
 import { Playlist, find, remember } from "./items.js";
 import { OnAirSwitch, air } from "./on-air-switch.js";
+import { symbol } from "./svg.js";
 
 const UNFOLDED = "unfolded"; // in the storage of the browser
 
@@ -68,15 +69,9 @@ function adding(label, add) {
 const COPY = "M5.5 5.5h8v8h-8zM3 10.5h-.5v-8h8V3";
 const BIN = "M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.6 9h6.8l.6-9M6.7 7v4M9.3 7v4";
 
-function symbol(path) {
-  const box = el("template");
-  box.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${path}"/></svg>`;
-  return box.content.firstChild;
-}
-
 /** The copy is opened, as it is made to be changed. */
 function duplicating({ id, name }) {
-  const button = el("button", { type: "button", class: "symbol", title: "Duplicate", "aria-label": `Duplicate ${name}` }, symbol(COPY));
+  const button = el("button", { type: "button", class: "symbol", title: "Duplicate", "aria-label": `Duplicate ${name}` }, symbol(COPY, 16));
   button.addEventListener("click", async () => {
     let copy;
     button.disabled = true;
@@ -149,7 +144,7 @@ function playlist(p, all) {
       deleting(p.name, () => attempt(async () => {
         await send("DELETE", `/api/playlists/${p.id}`);
         desk.forget(p.id);
-      }), symbol(BIN)),
+      }), symbol(BIN, 16)),
       onAir.element)),
     rows), p.id);
 }

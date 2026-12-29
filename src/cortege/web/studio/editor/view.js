@@ -3,6 +3,8 @@
 
 import { count, el } from "../common.js";
 import { length } from "../items.js";
+import { listenButton } from "../listen-button.js";
+import { svg, symbol } from "../svg.js";
 import { END, START } from "./graph.js";
 
 const COLORS = ["#4a7fb5", "#c0713a", "#5b9a5b", "#a35c9e", "#b59a2e", "#3f9c97", "#b84f5c", "#7b74c4"];
@@ -21,18 +23,6 @@ const isMark = (id) => id === START || id === END;
 const same = (a, b) => Boolean(a && b) && a.s === b.s && a.t === b.t;
 
 export const percent = (p) => (p > 0 && p < 0.01 ? "<1%" : `${Math.round(p * 100)}%`);
-
-function svg(tag, attributes) {
-  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
-  return node;
-}
-
-function symbol(d) {
-  const node = svg("svg", { viewBox: "0 0 14 14" });
-  node.append(svg("path", { d }));
-  return node;
-}
 
 /** Three bars. They are on the cover, where they take no room from the title. */
 function playingMark() {
@@ -162,7 +152,7 @@ export class GraphView {
       item?.missing ? el("span", { class: "num" }, "missing") : null,
       share,
       el("span", { class: "num" }, length(item)),
-      ...(item?.buttons() ?? []),
+      listenButton(item),
       removable ? el("button", { type: "button", class: "small", "data-remove": id,
         title: "Remove from this playlist", "aria-label": `Remove ${item?.title} from this playlist` }, "×") : null,
       part ? styled(el("span", { class: "part" }), { width: `${part.fill * 100}%` }) : null,
