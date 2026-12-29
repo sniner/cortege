@@ -1,9 +1,6 @@
 // The search in the open playlist. It goes to the first match while the text is typed.
 
-import { $, count } from "../common.js";
-
-/** Without case and accents, as the search of the library compares. */
-const plain = (text) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+import { $, count, plain } from "../common.js";
 
 export class Search {
   #desk;
@@ -16,7 +13,7 @@ export class Search {
     this.#field.onfocus = () => (this.#from = desk.selected);
     this.#field.oninput = () => {
       desk.draw();
-      if (this.#matches.size) desk.goTo(this.#nearest(Math.max(this.#order.indexOf(this.#from), 0), 1));
+      if (this.#matches.size) desk.goTo(desk.draft.graph.nearest(this.#matches, this.#from));
     };
     this.#field.onkeydown = (event) => {
       const step = { Enter: event.shiftKey ? -1 : 1, ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -31,9 +28,6 @@ export class Search {
 
   get active() {
     return document.activeElement === this.#field;
-  }
-  get #order() {
-    return this.#desk.draft.graph.layout().order;
   }
 
   start() {
@@ -54,15 +48,8 @@ export class Search {
 
   #step(by) {
     if (!this.#matches.size) return;
-    this.#from = this.#nearest(this.#order.indexOf(this.#desk.selected) + by, by);
+    this.#from = this.#desk.draft.graph.next(this.#matches, this.#desk.selected, by);
     this.#desk.goTo(this.#from);
-  }
-
-  /** The first match from a position on, down or up; after the last one comes the first. */
-  #nearest(start, by) {
-    const order = this.#order;
-    const at = (i) => order[(start + i * by + 2 * order.length) % order.length];
-    return order.map((_, i) => at(i)).find((id) => this.#matches.has(id));
   }
 
   /** Return the ids of the nodes that have every word of the text. */
@@ -81,7 +68,8 @@ export class Search {
   }
 
   #position() {
-    const matches = this.#order.filter((id) => this.#matches.has(id));
+    const { order } = this.#desk.draft.graph.layout();
+    const matches = order.filter((id) => this.#matches.has(id));
     const place = matches.indexOf(this.#desk.selected) + 1;
     if (!matches.length) return "No match";
     return place ? `${place} of ${matches.length}` : count(matches.length, "match", "matches");

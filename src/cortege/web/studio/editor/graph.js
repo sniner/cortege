@@ -175,6 +175,18 @@ export class Graph {
     return (this.#layout ??= this.#arrange());
   }
 
+  /** The first of some nodes from a row on, down or up; after the last row comes the first. */
+  #search(wanted, start, by) {
+    const { order } = this.layout();
+    const at = (i) => order[(start + i * by + 2 * order.length) % order.length];
+    return order.map((_, i) => at(i)).find((id) => wanted.has(id));
+  }
+
+  /** The first of the wanted nodes (a set) in the rows from that of id on. */
+  nearest = (wanted, id) => this.#search(wanted, Math.max(this.layout().order.indexOf(id), 0), 1);
+  /** The same, but after id, or before it if by is -1. */
+  next = (wanted, id, by = 1) => this.#search(wanted, this.layout().order.indexOf(id) + by, by);
+
   #arrange() {
     const missing = new Map([...this.#ins].map(([id, list]) => [id, list.length]));
     const stack = [START];
