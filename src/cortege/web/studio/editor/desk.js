@@ -16,7 +16,7 @@ import { OnAir } from "./on-air.js";
 import { PictureField } from "./picture-field.js";
 import { Search } from "./search.js";
 import { Selection } from "./selection.js";
-import { round, summary } from "./summary.js";
+import { range, round, summary } from "./summary.js";
 import { GraphView } from "./view.js";
 
 const PLACE = "desk"; // in the storage of the browser
@@ -340,6 +340,7 @@ class Desk extends EventTarget {
     });
     this.#factor.draw(this.#view);
     $("#stats").textContent = this.#path ? round(draft, this.#path) : summary(draft, this.#trail.at(-1)?.name);
+    $("#stats").title = this.#path ? "" : range(draft);
     $("#undo").disabled = !draft.canUndo;
     $("#redo").disabled = !draft.canRedo;
     // Without a branch every round is the same.

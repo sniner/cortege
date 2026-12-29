@@ -19,6 +19,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Changed
 
+- **Open playlist**: the line above the tracks is shorter. The shortest and the longest duration are
+  shown when you point at it
 - **Channels**: the next track begins when the one before has faded away, up to 8 seconds before its
   end, and silence between two tracks is left out. This works as soon as the files have been
   measured. Tracks that follow each other on their album are played as they are there, and inserted
