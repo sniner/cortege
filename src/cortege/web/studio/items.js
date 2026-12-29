@@ -122,6 +122,13 @@ export class Playlist extends Item {
   }
 }
 
+/** How many tracks and playlists there are among some items, as a list of texts. */
+export function amounts(items) {
+  const lists = items.filter((item) => item instanceof Playlist).length;
+  const tracks = items.length - lists;
+  return [tracks ? count(tracks, "track") : null, lists ? count(lists, "playlist") : null].filter(Boolean);
+}
+
 const known = new Map();
 
 export const find = (ref) => known.get(ref);

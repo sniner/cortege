@@ -2,7 +2,7 @@
 // because a channel that plays the playlist takes over the saved version at once.
 
 import { get, send } from "../common.js";
-import { Playlist, Track, find, remember } from "../items.js";
+import { Playlist, Track, amounts, find, remember } from "../items.js";
 import { Graph } from "./graph.js";
 
 const UNDO = 100;
@@ -58,6 +58,12 @@ export class Draft {
   }
 
   item = (id) => find(this.graph.nodes[id]);
+
+  /** What some nodes (a set of ids) are called in a message: the title, or how many. */
+  title(ids) {
+    const items = [...ids].map(this.item);
+    return items.length === 1 ? items[0]?.title ?? "Unknown track" : amounts(items).join(" and ");
+  }
 
   /** Go on with another graph. before is the one that undo() returns to. */
   change(graph, before = this.graph) {

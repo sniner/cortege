@@ -8,10 +8,11 @@ import { Draft } from "./draft.js";
 import { Adding, DragControl, Ending, Linking, Moving, Refused, Tapping } from "./drag.js";
 import { FactorPanel } from "./factor.js";
 import { END, Graph, START } from "./graph.js";
-import { fits, moveTo } from "./move.js";
+import { moveTo } from "./move.js";
 import { NameField } from "./name-field.js";
 import { OnAir } from "./on-air.js";
 import { Search } from "./search.js";
+import { Selection } from "./selection.js";
 import { round, summary } from "./summary.js";
 import { GraphView } from "./view.js";
 
@@ -30,7 +31,7 @@ class Desk extends EventTarget {
   #search = new Search(this);
   #checks = new Checks(this);
   #name = new NameField(this);
-  #selected = null; // id
+  #selection = new Selection();
   #path = null; // a round chosen by chance
   #linking = null; // the node after which a new branch is to start
   #ending = null; // the edge of the branch whose end is being moved
@@ -53,9 +54,9 @@ class Desk extends EventTarget {
   get root() {
     return this.#trail[0]?.id ?? this.draft?.id ?? null;
   }
-  /** The id of the selected node, or null. */
+  /** The id of the node that was selected last, or null. */
   get selected() {
-    return this.#selected;
+    return this.#selection.last;
   }
   get busy() {
     return this.#drag.active || this.#factor.edge !== null;
@@ -68,7 +69,7 @@ class Desk extends EventTarget {
     const draft = await Draft.open(id);
     this.draft = draft;
     this.#trail = trail;
-    this.#selected = null;
+    this.#selection.set([]);
     this.#search.clear();
     this.#settle();
     localStorage.setItem(PLACE, JSON.stringify({ id, trail }));
@@ -105,7 +106,7 @@ class Desk extends EventTarget {
       const { graph } = this.draft;
       const places = graph.layout().order.filter((node) => graph.nodes[node] === ref);
       if (!places.length) return toast("The track is not in the unsaved version of this playlist.");
-      const node = places[(places.indexOf(this.#selected) + 1) % places.length];
+      const node = places[(places.indexOf(this.selected) + 1) % places.length];
       this.goTo(node);
     });
   }
@@ -198,10 +199,10 @@ class Desk extends EventTarget {
     if (!refs.length) return toast("There is no track that can be added.");
     const refused = refs.map(find).find((item) => this.#refusal(item));
     if (refused) return toast(`${refused.title} ${this.#refusal(refused)}.`);
-    this.#selected = this.draft.insert(place, Graph.chain(refs)).at(-1);
+    this.#selection.set(this.draft.insert(place, Graph.chain(refs)).slice(-1));
     this.#settle();
     this.draw();
-    this.#view.reveal(this.#selected);
+    this.#view.reveal(this.selected);
   }
 
   /** Why an item cannot be part of this playlist, or null if it can. */
@@ -210,33 +211,33 @@ class Desk extends EventTarget {
     return item.data.id === this.draft.id ? "cannot be part of itself" : `contains ${this.draft.name}, so it cannot be part of it`;
   }
 
-  /** Move a node to the end of another playlist. */
-  async moveTo(list, node) {
+  /** Move nodes (a set of ids) to the end of another playlist. */
+  async moveTo(list, ids) {
     const { draft } = this;
-    const title = this.label(node);
+    const title = draft.title(ids);
     let target;
     try {
-      target = await moveTo(draft, node, list);
+      target = await moveTo(draft, ids, list);
     } catch (e) {
       return toast(`Not moved: ${e.message}.`);
     }
     if (this.draft === draft) {
-      this.#selected = null;
       this.#settle();
       this.draw();
     } else {
       draft.keep();
     }
     if (target.saved) this.dispatchEvent(new Event("saved"));
-    toast(target.saved ? `${title} is at the end of ${target.name} now. Save ${draft.name} too, or it stays in both.`
-      : `${title} is at the end of ${target.name} now. That one has other unsaved changes, so save both.`);
+    const [are, stay] = ids.size > 1 ? ["are", "they stay"] : ["is", "it stays"];
+    toast(`${title} ${are} at the end of ${target.name} now. ${target.saved ? `Save ${draft.name} too, or ${stay} in both.`
+      : "That one has other unsaved changes, so save both."}`);
   }
 
   /** Add items after the selected one, or into the branch that is being made. */
   #add(refs) {
     if (!this.draft) return toast("Open a playlist first, under Playlists.");
     if (this.#linking) return this.insert({ how: "branch", id: this.#linking }, refs);
-    const after = this.draft.graph.has(this.#selected) ? this.#selected : null;
+    const after = this.selected;
     const where = after ? `after ${this.label(after)}` : "at the end";
     const size = this.draft.graph.size;
     this.insert(after ? { how: "after", id: after } : { how: "before", id: END }, refs);
@@ -244,32 +245,32 @@ class Desk extends EventTarget {
     if (refs.length > 1) return toast(`${count(refs.length, "track")} added ${where}.`);
     const times = Object.values(this.draft.graph.nodes).filter((ref) => ref === refs[0]).length;
     const again = times > 1 ? ` It is in this playlist ${times === 2 ? "twice" : `${times} times`} now.` : "";
-    toast(`${this.label(this.#selected)} added ${where}.${again}`);
+    toast(`${this.label(this.selected)} added ${where}.${again}`);
   }
 
-  #remove(id) {
-    const name = this.label(id);
-    const { size } = this.draft.graph;
-    this.#selected = null;
-    this.attempt((graph) => graph.remove(id));
-    if (this.draft.graph.size < size) toast(`${name} removed from this playlist. Undo brings it back.`);
+  #remove(ids) {
+    const title = this.draft.title(ids);
+    this.attempt((graph) => graph.without(ids));
+    toast(`${title} removed from this playlist. Undo brings ${ids.size > 1 ? "them" : "it"} back.`);
   }
 
-  select(id) {
-    this.#selected = id;
+  select(ids) {
+    this.#selection.set(ids);
     this.draw();
   }
 
   /** Select a node and scroll to it. */
   goTo(id) {
-    this.select(id);
+    this.select([id]);
     this.#view.center(id);
   }
 
-  /** A click on a node. */
-  activate(id) {
-    if (this.draft.item(id)?.opens) this.#open(() => this.#enter(id));
-    else this.select(id);
+  /** A click on a node; how is that of Selection.choose(). */
+  #activate(id, how) {
+    if (how === "only" && this.draft.item(id)?.opens) return this.#open(() => this.#enter(id));
+    const { graph } = this.draft;
+    this.#selection.choose(id, how, graph.layout().order.filter(graph.has));
+    this.draw();
   }
 
   async #open(action) {
@@ -305,8 +306,9 @@ class Desk extends EventTarget {
       this.dispatchEvent(new Event("edited"));
     }
     if (!draft) return;
+    this.#selection.prune(draft.graph);
     this.#view.draw(draft, {
-      selected: this.#selected,
+      selected: this.#selection.ids,
       found: this.#search.find(draft),
       ...this.#checks.find(draft),
       playing: this.#onAir.node,
@@ -358,11 +360,13 @@ class Desk extends EventTarget {
     }
     const fork = event.target.closest("[data-fork]")?.dataset.fork;
     if (fork) return new Linking(`After ${this.label(fork)}`, fork);
-    if (id && id !== START && id !== END) {
-      if (touch && !event.target.closest(".cover")) return new Tapping(id);
-      return new Moving(this.label(id), id, this.draft.graph, (list) => fits(this.draft, id, list));
+    const how = event.shiftKey ? "range" : event.metaKey || event.ctrlKey ? "toggle" : "only";
+    if (this.draft.graph.has(id)) {
+      const click = () => this.#activate(id, how);
+      if (touch && !event.target.closest(".cover")) return new Tapping(click);
+      return new Moving(this.draft, this.#selection.has(id) ? this.#selection.ids : new Set([id]), click);
     }
-    if (this.#selected) this.select(null);
+    if (this.#selection.size && how === "only") this.select([]);
     return null;
   }
 
@@ -443,7 +447,7 @@ class Desk extends EventTarget {
     }
     const { dataset } = event.target.closest("[data-add], [data-add-album], [data-remove]") ?? {};
     if (!dataset) return;
-    if (dataset.remove) this.#remove(dataset.remove);
+    if (dataset.remove) this.#remove(new Set([dataset.remove]));
     else this.#add(dataset.add ? [dataset.add] : await this.#albumRefs(dataset.addAlbum));
   }
 
@@ -463,8 +467,10 @@ class Desk extends EventTarget {
       return;
     } else if (command && key === "z") {
       this.#step(event.shiftKey ? "redo" : "undo");
-    } else if (["Delete", "Backspace"].includes(event.key) && this.draft.graph.has(this.#selected)) {
-      this.#remove(this.#selected);
+    } else if (["Delete", "Backspace"].includes(event.key) && this.#selection.size) {
+      this.#remove(this.#selection.ids);
+    } else if (event.key === "Escape" && this.#selection.size) {
+      this.select([]);
     } else {
       return;
     }

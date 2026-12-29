@@ -2,7 +2,8 @@
 
 import { $, el } from "../common.js";
 import { Playlist, find } from "../items.js";
-import { END, Graph, START } from "./graph.js";
+import { END, START } from "./graph.js";
+import { fits } from "./move.js";
 
 /** Something that is dragged. The on... methods return how it would be dropped there, or null. */
 class Drag {
@@ -46,42 +47,44 @@ export class Adding extends Drag {
   }
 }
 
-/** A node of the playlist that gets another place, there or in another playlist. */
+/** Nodes of the playlist (a set of ids) that get another place, there or in another
+ * playlist. click is what to do if they are not moved. */
 export class Moving extends Adding {
-  constructor(text, id, graph, fits) {
-    super(text, null);
-    this.id = id;
-    this.onList = (list) => (fits(list) ? "list" : null);
-    this.onFork = (fork) => (fork === id ? null : "branch");
+  constructor(draft, ids, click) {
+    super(`${draft.title(ids)}${fateOf(draft.graph.fate(ids))}`, null);
+    this.ids = ids;
+    this.click = click;
+    this.onList = (list) => (fits(draft, ids, list) ? "list" : null);
+    this.onFork = (fork) => (ids.has(fork) ? null : "branch");
     this.onEdge = ({ s, t }) => {
-      if (t === id && graph.before(id).length > 1) return "absorb";
-      return s === id || t === id ? null : "edge";
+      if (ids.size === 1 && ids.has(t) && draft.graph.before(t).length > 1) return "absorb";
+      return ids.has(s) || ids.has(t) ? null : "edge";
     };
     const { onRow } = this;
-    this.onRow = (row, where) => (row === id ? null : onRow(row, where));
-  }
-  click(desk) {
-    desk.activate(this.id);
+    this.onRow = (row, where) => (ids.has(row) ? null : onRow(row, where));
   }
   drop(desk, target) {
-    const { id } = this;
-    if (target.how === "list") return desk.moveTo(target.id, id);
+    const { ids } = this;
+    if (target.how === "list") return desk.moveTo(target.id, ids);
     desk.attempt((graph) => (target.how === "absorb"
-      ? graph.absorb(target.edge.s, id)
-      : graph.remove(id).insert(target, Graph.chain([graph.nodes[id]]).renamed(() => id))));
-    desk.select(id);
+      ? graph.absorb(target.edge.s, target.edge.t)
+      : graph.without(ids).insert(target, graph.part(ids))));
+    desk.select(ids);
   }
+}
+
+/** What becomes of the branches among the nodes that are moved, see Graph.fate(). */
+function fateOf({ branches, lined }) {
+  if (branches) return lined ? ", some with their branches" : " with their branches";
+  return lined ? ", one after the other" : "";
 }
 
 /** A finger on a row scrolls; it only moves the cover. */
 export class Tapping extends Drag {
   static movable = false;
-  constructor(id) {
+  constructor(click) {
     super("");
-    this.id = id;
-  }
-  click(desk) {
-    desk.activate(this.id);
+    this.click = click;
   }
 }
 

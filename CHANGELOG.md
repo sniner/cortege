@@ -18,6 +18,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   artist, from three tracks on
 - **Open playlist**: the ▶▶ button of a track plays the transition to the next one, the last 15
   seconds of the one and the first 15 of the other. Where branches begin, each has its own
+- **Open playlist**: several tracks can be moved or removed at once, also to another playlist.
+  Shift-click selects a range, Cmd-click or Ctrl-click single tracks. Branches go along with their
+  factors if all of them are selected
 - **API**: tracks have their `position` on the album and their `album_gain`
 - **Moving a track to another playlist**: drag it from the open playlist onto another one on the
   page Playlists. It is put at the end there
@@ -42,6 +45,7 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 - **Library**: a search typed on the page of an album had no visible effect. It shows the results now
 - **Library**: after going back in the browser, the search field could be empty although the list was
   that of a search
+- **Open playlist**: removing the track before some branches changed their factors
 - **Open playlist**: in a narrow window "on air" covered the title of the track that is playing. It is
   a symbol on the cover now
 

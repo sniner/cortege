@@ -1,7 +1,7 @@
 // The line above the tracks: what is in the open playlist and how long it takes.
 
-import { count, duration } from "../common.js";
-import { Playlist } from "../items.js";
+import { duration } from "../common.js";
+import { amounts } from "../items.js";
 
 const NONE = { length: { shortest: 0, average: 0, longest: 0 } };
 
@@ -17,12 +17,9 @@ export function round(draft, path) {
 export function summary(draft, from) {
   const { graph, partOf } = draft;
   if (!graph.size) return "Empty. Drag tracks or albums from the library here, or use their + button.";
-  const items = Object.keys(graph.nodes).map((id) => draft.item(id));
-  const lists = items.filter((item) => item instanceof Playlist).length;
-  const number = [items.length - lists ? count(items.length - lists, "track") : null, lists ? count(lists, "playlist") : null];
   const { shortest, average, longest } = graph.length(lengthOf(draft));
   const [least, most] = [duration(shortest), duration(longest)];
   const time = least === most ? `duration ${least}` : `average duration ${duration(average)} (${least} to ${most})`;
   const others = partOf.filter((name) => name !== from);
-  return [...number, time, others.length ? `also part of ${others.join(", ")}` : null].filter(Boolean).join(" · ");
+  return [...amounts(Object.keys(graph.nodes).map(draft.item)), time, others.length ? `also part of ${others.join(", ")}` : null].filter(Boolean).join(" · ");
 }

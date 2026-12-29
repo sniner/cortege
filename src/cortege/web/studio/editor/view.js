@@ -62,8 +62,8 @@ export class GraphView {
     this.#rows = area.querySelector("#rows");
   }
 
-  /** state: selected and playing are ids, found the ids the search has found, notes and
-   * shares are from the checks, path is a round to show, from the node for which a target is
+  /** state: selected are the ids that are, playing is the id of one, found the ids the search
+   * has found, notes and shares are from the checks, path is a round to show, from the node for which a target is
    * being chosen, linking whether that is for a new branch, ending the edge whose end is
    * being moved, factoring the edge whose factor is being set. */
   draw(draft, state) {
@@ -130,7 +130,7 @@ export class GraphView {
   #row(id, chance) {
     const { selected, found, notes, shares } = this.#state;
     const row = el("div", { class: isMark(id) ? "row mark" : "row", "data-id": id });
-    row.classList.toggle("selected", id === selected);
+    row.classList.toggle("selected", selected.has(id));
     row.classList.toggle("found", found.has(id));
     const share = chance < 0.9995 ? el("span", { class: "num" }, percent(chance)) : null;
     if (isMark(id)) {
@@ -147,7 +147,7 @@ export class GraphView {
     row.classList.toggle("opens", item?.opens ?? false);
     // Where branches begin, each has a button of its own beside its share.
     const ways = this.#draft.graph.after(id);
-    const removable = id === selected || item?.opens;
+    const removable = (selected.size === 1 && selected.has(id)) || item?.opens;
     row.append(...[
       el("div", { class: "text" }, item?.title ?? "Unknown track", " ", el("span", { class: "dim" }, item?.subtitle ?? "")),
       reasons.length ? noteMark() : null,

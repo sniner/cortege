@@ -328,6 +328,13 @@ on the page Playlists, or onto its row if it is a part. The track is put at the 
 and that playlist is saved at once. Save the open one as well, otherwise the track stays in
 both. If the other playlist has changes you have not saved yet, it is not saved either.
 
+To move or remove several tracks at once, select them: Shift-click selects everything from
+the track you clicked before, Cmd-click (Ctrl-click on Windows and Linux) adds one track or
+takes it out. Then drag one of them, or press Delete. Branches that belong together stay
+branches with their factors, if you selected all of them. Otherwise their tracks are put
+one after the other. The text at the pointer tells you which it will be, for example "5
+tracks with their branches".
+
 To rename the open playlist, click its name. Changes are kept in the browser until you
 save them. A channel that plays the playlist goes on with the saved version after the
 current track.

@@ -122,16 +122,82 @@ export class Graph {
     return new Graph({ ...nodes, ...part.nodes }, [...edges.values()]);
   }
 
+  /** Some of the nodes (a set of ids) as a graph of their own. A branching goes along with
+   * its weights if all of its branches are among them. The rest is one after the other, in
+   * the order of the rows. */
+  part(ids) {
+    return this.#pieces(ids).reduce((whole, piece) => whole.insert({ how: "before", id: END }, piece), EMPTY);
+  }
+
+  /** What part() makes of the nodes: whether it has branches, and whether nodes of
+   * different branches come one after the other in it. */
+  fate(ids) {
+    const pieces = this.#pieces(ids);
+    const any = (piece) => Object.keys(piece.nodes)[0];
+    return {
+      branches: pieces.some((piece) => piece.branches),
+      lined: pieces.slice(1).some((piece, i) => !this.reaches(any(pieces[i]), any(piece))),
+    };
+  }
+
+  /** Whether there is a place with more than one way to go on. */
+  get branches() {
+    return [...this.#outs.values()].some((ways) => ways.length > 1);
+  }
+
+  /** The graphs that part() puts together: whole branchings and single nodes. */
+  #pieces(ids) {
+    const { order } = this.layout();
+    const chosen = order.filter((id) => ids.has(id));
+    const pieces = new Map();
+    // The largest ones first, as they have the others in them.
+    const branchings = (chosen.length > 1 ? order : []).filter((id) => this.after(id).length > 1)
+      .map((id) => this.#branching(id)).filter((b) => b.isWithin(ids))
+      .sort((a, b) => b.inner.size - a.inner.size);
+    for (const { inner, graph } of branchings) {
+      if (![...inner].some((id) => pieces.has(id))) for (const id of inner) pieces.set(id, graph);
+    }
+    return [...new Set(chosen.map((id) => pieces.get(id) ?? Graph.chain([this.nodes[id]]).renamed(() => id)))];
+  }
+
+  /** What is between a node with several ways and the one where they meet again. */
+  #branching(from) {
+    const to = this.#rejoin(from);
+    const inner = new Set();
+    const todo = this.after(from).map((e) => e.t);
+    while (todo.length) {
+      const id = todo.pop();
+      if (id === to || inner.has(id)) continue;
+      inner.add(id);
+      todo.push(...this.after(id).map((e) => e.t));
+    }
+    const edges = this.edges.filter((e) => e.s === from || inner.has(e.s))
+      .map((e) => ({ s: e.s === from ? START : e.s, t: e.t === to ? END : e.t, w: e.w }));
+    const graph = new Graph(Object.fromEntries([...inner].map((id) => [id, this.nodes[id]])), edges);
+    const isWithin = (ids) => {
+      if (![...inner].every((id) => ids.has(id))) return false;
+      // A single branch beside a direct way is a branching only together with both ends.
+      const branches = this.after(from).filter((e) => e.t !== to).length;
+      return branches > 1 || [from, to].every((id) => !this.has(id) || ids.has(id));
+    };
+    return { inner, graph, isWithin };
+  }
+
+  /** The graph without some of its nodes (a set of ids). */
+  without(ids) {
+    return this.layout().order.filter((id) => ids.has(id)).reduce((graph, id) => graph.remove(id), this);
+  }
+
   /** The first node after s that every way from s passes. */
   #rejoin(s) {
-    const share = new Map([[s, 1]]);
+    const chance = new Map([[s, 1]]);
     for (const id of this.layout().order) {
-      const p = share.get(id);
+      const p = chance.get(id);
       if (!p) continue;
       if (id !== s && p > 1 - 1e-9) return id;
       const ways = this.after(id);
       const total = ways.reduce((sum, e) => sum + e.w, 0);
-      for (const e of ways) share.set(e.t, (share.get(e.t) ?? 0) + (p * e.w) / total);
+      for (const e of ways) chance.set(e.t, (chance.get(e.t) ?? 0) + (p * e.w) / total);
     }
     return END;
   }
@@ -140,15 +206,15 @@ export class Graph {
    * disappears: no direct edge replaces it. */
   remove(id) {
     const outs = this.after(id);
-    const total = outs.reduce((sum, e) => sum + e.w, 0);
     const edges = this.edges.filter((e) => e.s !== id && e.t !== id);
     const healed = [];
     for (const i of this.before(id)) {
       const otherWays = edges.some((e) => e.s === i.s);
-      for (const o of outs) {
+      // Without another way the weight of this one has no meaning any more.
+      for (const o of share(otherWays ? i.w : 1, !otherWays, outs)) {
         const otherOrigins = edges.some((e) => e.t === o.t);
         if (otherWays && otherOrigins) continue;
-        healed.push({ s: i.s, t: o.t, w: round((i.w * o.w) / total) });
+        healed.push({ s: i.s, t: o.t, w: o.w });
       }
     }
     const { [id]: _, ...nodes } = this.nodes;
@@ -294,3 +360,5 @@ export class Graph {
     return path;
   }
 }
+
+const EMPTY = Graph.chain([]);
