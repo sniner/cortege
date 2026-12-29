@@ -36,7 +36,8 @@ from .playlist import START, Edge, Node, Playlist, PlaylistError
 from .radio import Radio, Station, find_file
 from .scan import Progress, Result, ScanRefused, scan
 from .sender import ICY_EVERY, with_token
-from .timeline import Play
+from .timeline import Play, gain
+from .transition import Side, TransitionError, transition
 
 log = logging.getLogger(__name__)
 
@@ -836,6 +837,39 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
             media_type=AUDIO_TYPES.get(path.suffix.lower()),
             content_disposition_type="inline",
         )
+
+    @app.get("/api/transition")
+    def change(
+        con: Database,
+        one: str,
+        two: str,
+        seconds: Annotated[float, Query(ge=1, le=60)] = 15,
+    ) -> FileResponse:
+        """The change from one track to another as in a channel: the last seconds of the
+        one and the first of the other. A track is named as in a playlist."""
+        whole = one.partition("/")[0] == two.partition("/")[0]
+        first = side(con, settings.library, one, whole)
+        second = side(con, settings.library, two, whole)
+        try:
+            path = transition(first, second, seconds, settings.cache)
+        except (TransitionError, OSError) as e:
+            log.warning("%s, %s: no transition: %s", one, two, e)
+            raise HTTPException(422, "one of the tracks cannot be played") from e
+        return FileResponse(path, media_type="audio/mp4")
+
+
+def side(con: sqlite3.Connection, library: Path, ref: str, whole: bool) -> Side:
+    """A track of a transition; whole: the other one is from the same album."""
+    album, _, track = ref.partition("/")
+    path = find_file(con, library, album, track)
+    row = con.execute(
+        "SELECT duration, track_gain, track_peak, album_gain, album_peak FROM track "
+        "WHERE album = ? AND id = ? AND duration IS NOT NULL",
+        [album, track],
+    ).fetchone()
+    if path is None or row is None:
+        raise HTTPException(404, f"{ref} is not there")
+    return Side(path, row["duration"], gain(row, whole))
 
 
 def natural(name: str) -> list[tuple[int, str]]:

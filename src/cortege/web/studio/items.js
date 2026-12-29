@@ -74,11 +74,9 @@ export class Track extends Item {
   get audible() {
     return !this.missing;
   }
-  /** The change in volume in dB, as in a channel: beside a track of the same album that of
-   * the album, or the volume would jump where one runs into the other. */
-  gain(neighbor = null) {
-    const { album, album_gain: whole, track_gain: own } = this.data;
-    return neighbor?.data.album?.id === album.id ? whole ?? own : own;
+  /** The change in volume in dB. */
+  gain() {
+    return this.data.track_gain;
   }
 }
 

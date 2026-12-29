@@ -127,6 +127,50 @@ def test_hls(client: TestClient) -> None:
     assert times[0] in client.get(channel["hls"]).text
 
 
+def test_transition(client: TestClient, tmp_path: Path) -> None:
+    def get(one: str, two: str, seconds: float = 5) -> Response:
+        params = {"one": one, "two": two, "seconds": seconds}
+        return client.get("/api/transition", params=params)
+
+    response = get("a/1", "a/2")
+    assert response.headers["content-type"] == "audio/mp4"
+    (tmp_path / "x.m4a").write_bytes(response.content)
+    command = ["ffmpeg", "-v", "error", "-i", tmp_path / "x.m4a", "-f", "s16le", "pipe:1"]
+    sound = subprocess.run(command, check=True, capture_output=True).stdout
+    assert len(sound) / SECOND == pytest.approx(10, abs=0.05)
+    assert bytes(400) not in sound[SECOND // 2 : -SECOND // 2]  # the tone never stops
+    # -3.5 dB for the first track, -6 for the one without a value.
+    samples = memoryview(sound).cast("h")
+    half = len(samples) // 2
+    loud, quiet = max(samples[half // 2 : half - 4000]), max(samples[half + 4000 : -4000])
+    assert loud / quiet == pytest.approx(10 ** (2.5 / 20), rel=0.03)
+
+    part = client.get(response.url, headers={"Range": "bytes=0-1"})
+    assert (part.status_code, part.content) == (206, response.content[:2])
+    [kept] = (tmp_path / "cache/transitions").iterdir()
+    assert kept.read_bytes() == response.content
+    # A track that is shorter than that is heard from its start.
+    assert get("a/2", "a/3", 8).status_code == 200
+    assert get("a/1", "a/9").status_code == 404
+    assert get("a/1", "a/2", 0).status_code == 422
+
+
+def test_only_some_transitions_are_kept(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("cortege.transition.KEPT", 2)
+    for seconds in (1, 2, 3):
+        params = {"one": "a/1", "two": "a/2", "seconds": seconds}
+        assert client.get("/api/transition", params=params).status_code == 200
+    assert len(list((tmp_path / "cache/transitions").iterdir())) == 2
+
+
+def test_transition_with_a_broken_file(client: TestClient, radio: Library) -> None:
+    (radio.root / "Band/One/02 B.flac").write_bytes(b"no sound")
+    response = client.get("/api/transition", params={"one": "a/1", "two": "a/2"})
+    assert response.status_code == 422
+
+
 def test_hls_with_a_token(client: TestClient) -> None:
     token = client.post("/api/account/tokens", json={"name": "VLC"}).json()["secret"]
     client.post("/api/logout")

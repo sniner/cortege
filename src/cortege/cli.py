@@ -148,7 +148,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         type=Path,
         default=os.environ.get("CORTEGE_CACHE") or home("XDG_CACHE_HOME", ".cache"),
         metavar="DIR",
-        help="folder for scaled covers, can be deleted at any time (default: %(default)s)",
+        help="folder for scaled covers and transitions, can be deleted at any time (default: %(default)s)",
     )
     p.add_argument(
         "--host",
