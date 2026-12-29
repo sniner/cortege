@@ -417,5 +417,6 @@ uv run ruff check . && uv run ruff format --check .
 
 Apache License 2.0, see [LICENSE](LICENSE).
 
-The music in the screenshots, with its covers, was released by the artists under
-[CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+The music in the screenshots, with its covers, comes from [archive.org](https://archive.org),
+where the artists released it under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+The [list of the albums](docs/assets/README.md) has a link to each of them.
