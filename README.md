@@ -303,6 +303,11 @@ To find a track in the open playlist, type a part of its title, artist or album 
 field above the tracks. The first match is selected while you type, and Enter goes on to
 the next one. The tracks of a playlist inside the open one are not searched.
 
+To move a track from the open playlist to another one, drag it onto the card of that one
+on the page Playlists, or onto its row if it is a part. The track is put at the end there,
+and that playlist is saved at once. Save the open one as well, otherwise the track stays in
+both. If the other playlist has changes you have not saved yet, it is not saved either.
+
 To rename the open playlist, click its name. Changes are kept in the browser until you
 save them. A channel that plays the playlist goes on with the saved version after the
 current track.

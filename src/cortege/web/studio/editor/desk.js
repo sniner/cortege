@@ -201,6 +201,42 @@ class Desk extends EventTarget {
     return item.data.id === this.draft.id ? "cannot be part of itself" : `contains ${this.draft.name}, so it cannot be part of it`;
   }
 
+  /** Whether a node can be moved to another playlist. */
+  #fits(node, list) {
+    const item = this.draft.item(node);
+    return list !== this.draft.id && !(item instanceof Playlist && item.contains(list));
+  }
+
+  /** Move a node to the end of another playlist. That one is saved at once, unless it has
+   * other changes that are not saved. The node is removed here last, so it cannot get lost. */
+  async moveTo(list, node) {
+    const { draft } = this;
+    const title = this.label(node);
+    let other = null;
+    let clean = false;
+    try {
+      other = await Draft.open(list);
+      clean = !other.dirty;
+      other.insert({ how: "before", id: END }, [draft.graph.nodes[node]]);
+      if (clean) await other.save();
+      else other.keep();
+    } catch (e) {
+      if (clean) other.abandon();
+      return toast(`Not moved: ${e.message}.`);
+    }
+    if (draft.graph.has(node)) draft.change(draft.graph.remove(node));
+    if (this.draft === draft) {
+      this.#selected = null;
+      this.#settle();
+      this.draw();
+    } else {
+      draft.keep();
+    }
+    if (clean) this.dispatchEvent(new Event("saved"));
+    toast(clean ? `${title} is at the end of ${other.name} now. Save ${draft.name} too, or it stays in both.`
+      : `${title} is at the end of ${other.name} now. That one has other unsaved changes, so save both.`);
+  }
+
   /** Add items after the selected one, or into the branch that is being made. */
   #add(refs) {
     if (!this.draft) return toast("Open a playlist first, under Playlists.");
@@ -341,7 +377,7 @@ class Desk extends EventTarget {
     if (fork) return new Linking(`After ${this.label(fork)}`, fork);
     if (id && id !== START && id !== END) {
       if (touch && !event.target.closest(".cover")) return new Tapping(id);
-      return new Moving(this.label(id), id, this.draft.graph);
+      return new Moving(this.label(id), id, this.draft.graph, (list) => this.#fits(id, list));
     }
     if (this.#selected) this.select(null);
     return null;

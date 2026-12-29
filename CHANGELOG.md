@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ## [Unreleased]
 
+### Added
+
+- **Moving a track to another playlist**: drag it from the open playlist onto another one on the
+  page Playlists. It is put at the end there
+
 ### Changed
 
 - **Playlists**: a playlist that is part of another one no longer has a card of its own. It is in

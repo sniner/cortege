@@ -206,7 +206,7 @@ button.main { border-color: var(--accent); color: var(--accent); }
 .drop-before { box-shadow: 0 -4px 0 -1px var(--accent); }
 .drop-after { box-shadow: 0 4px 0 -1px var(--accent); }
 .drop-beside { box-shadow: inset -90px 0 0 -10px color-mix(in srgb, var(--accent) 45%, transparent); }
-.drop-edge, .drop-absorb, .drop-connect, .drop-redirect { outline: 2px dashed var(--accent); outline-offset: 1px; }
+.drop-edge, .drop-absorb, .drop-connect, .drop-redirect, .drop-list { outline: 2px dashed var(--accent); outline-offset: 1px; }
 #ghost { position: fixed; top: 0; left: 0; z-index: 9; pointer-events: none; background: var(--accent);
   color: var(--bg); border-radius: 6px; padding: .3rem .7rem; max-width: 280px; }
 #ghost b { display: block; font-size: .85em; font-weight: 500; }

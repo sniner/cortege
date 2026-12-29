@@ -1,6 +1,7 @@
 // Dragging, with pointer events so that it works with a finger as well.
 
 import { $, el } from "../common.js";
+import { Playlist, find } from "../items.js";
 import { END, START } from "./graph.js";
 
 /** Something that is dragged. The on... methods return how it would be dropped there, or null. */
@@ -15,6 +16,7 @@ class Drag {
   onRow = () => null;
   onEdge = () => null;
   onRest = () => null; // below the last row
+  onList = () => null; // another playlist, on the page Playlists
   /** It was not moved. */
   click() {}
   drop() {}
@@ -44,11 +46,12 @@ export class Adding extends Drag {
   }
 }
 
-/** A node of the playlist that gets another place. */
+/** A node of the playlist that gets another place, there or in another playlist. */
 export class Moving extends Adding {
-  constructor(text, id, graph) {
+  constructor(text, id, graph, fits) {
     super(text, null);
     this.id = id;
+    this.onList = (list) => (fits(list) ? "list" : null);
     this.onFork = (fork) => (fork === id ? null : "branch");
     this.onEdge = ({ s, t }) => {
       if (t === id && graph.before(id).length > 1) return "absorb";
@@ -62,6 +65,7 @@ export class Moving extends Adding {
   }
   drop(desk, target) {
     const { id } = this;
+    if (target.how === "list") return desk.moveTo(target.id, id);
     desk.attempt((graph) => (target.how === "absorb"
       ? graph.absorb(target.edge.s, id)
       : graph.remove(id).insert(target, id, graph.nodes[id])));
@@ -120,7 +124,31 @@ const HINTS = {
   branch: (label, { id }) => `new branch after ${label(id)}`,
   redirect: (label, { id }) => `ends at ${label(id)}`,
   connect: (label, { id }) => `new branch to ${label(id)}`,
+  list: (_, { id }) => `to the end of ${find(Playlist.ref(id)).title}`,
 };
+
+/** The playlist at a point of the page Playlists as a place to drop something, or null.
+ * Between the parts in a card there is none: it would be easy to hit the card by mistake. */
+function listAt(drag, x, y) {
+  const element = document.elementFromPoint(x, y)?.closest(".manage li, .parts");
+  if (!element?.matches("li")) return null;
+  const id = Number(element.dataset.playlist);
+  const how = drag.onList(id);
+  return how && { how, id, element };
+}
+
+/** Scroll the page Playlists while something for it is held near its upper or lower edge;
+ * return whether it did. */
+function scrollLists(drag, x, y) {
+  const page = $("#playlists");
+  if (page.hidden || !(drag instanceof Moving)) return false;
+  const { left, right } = page.getBoundingClientRect();
+  if (x < left || x > right) return false;
+  const [top, bottom] = [$("header").offsetHeight, innerHeight - $("#player").offsetHeight];
+  const before = scrollY;
+  scrollBy(0, y < top + 50 ? -14 : y > bottom - 50 ? 14 : 0);
+  return scrollY !== before;
+}
 
 /** Follows the pointer. begin(event) returns the Drag that starts there, or null. */
 export class DragControl {
@@ -149,7 +177,10 @@ export class DragControl {
       e.preventDefault();
       e.stopPropagation();
     }, true);
-    setInterval(() => this.#at && this.#view.scrollAt(...this.#at) && this.#aim(), 16);
+    setInterval(() => {
+      if (!this.#at) return;
+      if (this.#view.scrollAt(...this.#at) || scrollLists(this.#drag, ...this.#at)) this.#aim();
+    }, 16);
   }
 
   get active() {
@@ -175,7 +206,7 @@ export class DragControl {
   }
 
   #aim() {
-    this.#mark(this.#view.target(this.#drag, ...this.#at));
+    this.#mark(this.#view.target(this.#drag, ...this.#at) ?? listAt(this.#drag, ...this.#at));
     const hint = this.#target ? HINTS[this.#target.how](this.#desk.label, this.#target) : this.#drag.nowhere;
     $("#ghost").replaceChildren(this.#drag.text, el("b", {}, hint));
   }
