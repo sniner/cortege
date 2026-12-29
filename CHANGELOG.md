@@ -2,6 +2,18 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
+## [0.3.1] - 2026-12-29
+
+### Added
+
+- **PyPI**: cortege can be installed with `uv tool install cortege`. git is no longer needed. If you
+  installed it from GitHub before, run `uv tool install --upgrade cortege` once to switch over
+
+### Changed
+
+- **`cortege serve`**: tries out at the start whether ffmpeg can do everything that cortege needs. If
+  not, it says what is missing and ends. Before, it started, and the channels stayed silent
+
 ## [0.3.0] - 2026-12-29
 
 ### Added

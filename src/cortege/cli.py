@@ -17,7 +17,7 @@ from pathlib import Path
 import uvicorn
 from threnody import LibraryError, resolve_only
 
-from . import accounts, catalog, stations
+from . import accounts, catalog, ffmpeg, stations
 from .albumfile import NAME
 from .describe import Change, describe, files
 from .playlist import PlaylistError
@@ -494,8 +494,17 @@ def run_serve(args: argparse.Namespace) -> int:
         scan_at=args.scan_at,
         jobs=max(1, args.jobs),
     )
-    if shutil.which("ffmpeg") is None:
+    if (program := shutil.which("ffmpeg")) is None:
         log.error("ffmpeg is not installed; cortege needs it to play the channels")
+        return 2
+    if problems := ffmpeg.problems():
+        for problem in problems:
+            log.error("%s", problem)
+        log.error(
+            "%s is too old, or was built without parts that cortege needs; install "
+            "another one, or put it before this one in the PATH",
+            program,
+        )
         return 2
     args.data.mkdir(parents=True, exist_ok=True)
     with contextlib.closing(catalog.connect(settings.database)) as con:

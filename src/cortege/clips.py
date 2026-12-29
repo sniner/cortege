@@ -100,15 +100,19 @@ def asf_title(tags: ASFTags) -> str:
     return next((str(value) for value in tags.get("Title") or []), "")
 
 
-def convert(source: Path, target: Path) -> float:
-    """Write the sound as FLAC and return the gain that makes it as loud as the music."""
+def conversion(source: Path, target: Path) -> list[str]:
+    """Write the sound as FLAC and its loudness to stderr."""
     command = ["ffmpeg", "-hide_banner", "-nostdin", "-nostats", "-y"]
     command += ["-format_whitelist", FORMATS, "-i", f"file:{source}", "-map", "0:a:0"]
     command += ["-af", "ebur128=peak=sample:framelog=verbose", "-map_metadata", "-1"]
-    command += ["-ar", "44100", "-ac", "2", "-f", "flac", f"file:{target}"]
+    return [*command, "-ar", "44100", "-ac", "2", "-f", "flac", f"file:{target}"]
+
+
+def convert(source: Path, target: Path) -> float:
+    """Write the sound as FLAC and return the gain that makes it as loud as the music."""
     try:
         done = subprocess.run(
-            command,
+            conversion(source, target),
             capture_output=True,
             text=True,
             errors="replace",

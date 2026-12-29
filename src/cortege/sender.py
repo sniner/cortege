@@ -53,6 +53,33 @@ TIME_RE = re.compile(r"^#EXT-X-PROGRAM-DATE-TIME:(.+)$", re.M)
 Locate = Callable[[Play], Path | None]
 
 
+# The commands are functions of their own, because ffmpeg.py tries them out at the start.
+
+
+def decoding(path: Path, gain: float, offset: float = 0.0) -> list[str]:
+    seek = ["-ss", f"{offset:.6f}"] if offset else []
+    sound = f"volume={gain:.2f}dB,aresample={RATE}"
+    command = [*FFMPEG, *seek, "-i", f"file:{path}", "-map", "0:a:0", "-af", sound]
+    return [*command, "-f", "s16le", "-ac", "2", "pipe:1"]
+
+
+def hls_encoding(folder: Path, first: int) -> list[str]:
+    """PCM from stdin to files in the folder; first is the number of the first one."""
+    command = [*FFMPEG, *PCM, "-c:a", "aac", "-b:a", "256k", "-f", "hls"]
+    command += ["-hls_time", str(SEGMENT), "-hls_list_size", str(SEGMENTS)]
+    command += ["-start_number", str(first), "-hls_segment_type", "fmp4"]
+    command += ["-hls_fmp4_init_filename", f"init-{first}.mp4", "-hls_flags"]
+    command += ["delete_segments+program_date_time+omit_endlist+temp_file"]
+    command += ["-hls_segment_filename", str(folder / "%d.m4s")]
+    return [*command, str(folder / "index.m3u8")]
+
+
+def mp3_encoding() -> list[str]:
+    command = [*FFMPEG, *PCM, "-c:a", "libmp3lame", "-b:a", "192k"]
+    command += ["-write_xing", "0", "-id3v2_version", "0", "-flush_packets", "1"]
+    return [*command, "-f", "mp3", "pipe:1"]
+
+
 class Source:
     """The sound of some plays as PCM, from a moment on."""
 
@@ -86,10 +113,7 @@ class Source:
         if (path := self.locate(play)) is None:
             self.missing()
             return
-        seek = ["-ss", f"{offset:.6f}"] if offset else []
-        sound = f"volume={play.gain:.2f}dB,aresample={RATE}"
-        command = [*FFMPEG, *seek, "-i", f"file:{path}", "-map", "0:a:0", "-af", sound]
-        command += ["-f", "s16le", "-ac", "2", "pipe:1"]
+        command = decoding(path, play.gain, offset)
         process = subprocess.Popen(command, stdout=subprocess.PIPE, bufsize=0)
         assert process.stdout
         try:
@@ -210,13 +234,7 @@ class Hls(Stream):
         self._shift = None
         # Numbers taken from the time go on after a break, as players demand.
         self._first = int(self.start // SEGMENT)
-        command = [*FFMPEG, *PCM, "-c:a", "aac", "-b:a", "256k", "-f", "hls"]
-        command += ["-hls_time", str(SEGMENT), "-hls_list_size", str(SEGMENTS)]
-        command += ["-start_number", str(self._first), "-hls_segment_type", "fmp4"]
-        command += ["-hls_fmp4_init_filename", f"init-{self._first}.mp4", "-hls_flags"]
-        command += ["delete_segments+program_date_time+omit_endlist+temp_file"]
-        command += ["-hls_segment_filename", str(self.folder / "%d.m4s")]
-        command += [str(self.folder / "index.m3u8")]
+        command = hls_encoding(self.folder, self._first)
         return subprocess.Popen(command, stdin=subprocess.PIPE)
 
     def ended(self) -> None:
@@ -314,10 +332,9 @@ class Mp3(Stream):
         return bool(self.listeners) or time.time() - self._left < MP3_IDLE
 
     def encoder(self) -> subprocess.Popen[bytes]:
-        command = [*FFMPEG, *PCM, "-c:a", "libmp3lame", "-b:a", "192k"]
-        command += ["-write_xing", "0", "-id3v2_version", "0", "-flush_packets", "1"]
-        command += ["-f", "mp3", "pipe:1"]
-        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        process = subprocess.Popen(
+            mp3_encoding(), stdin=subprocess.PIPE, stdout=subprocess.PIPE
+        )
         assert process.stdout
         threading.Thread(
             target=self._spread, args=(process.stdout, self.start), daemon=True

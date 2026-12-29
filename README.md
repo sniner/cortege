@@ -1,4 +1,4 @@
-# <img src="src/cortege/web/icon.svg" alt="" width="40" height="40"> cortege
+# <img src="https://raw.githubusercontent.com/sniner/cortege/main/src/cortege/web/icon.svg" alt="" width="40" height="40"> cortege
 
 > [!NOTE]
 > Work in progress. Channels play, playlists can be edited, and there is a login.
@@ -13,18 +13,21 @@ can hold several tracks before it joins the others again, so tracks that belong
 together stay together. The same playlist sounds different on every round.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-playlist-dark.webp">
-  <img src="docs/assets/studio-playlist-light.webp" alt="The studio: albums of the library on the left, on the right a playlist with branches and how often each of them is chosen">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sniner/cortege/main/docs/assets/studio-playlist-dark.webp">
+  <img src="https://raw.githubusercontent.com/sniner/cortege/main/docs/assets/studio-playlist-light.webp" alt="The studio: albums of the library on the left, on the right a playlist with branches and how often each of them is chosen">
 </picture>
 
 ## Installing
 
-cortege needs Python 3.12 or later, [ffmpeg](https://ffmpeg.org/) and git. With
+cortege needs Python 3.12 or later and [ffmpeg](https://ffmpeg.org/). With
 [uv](https://docs.astral.sh/uv/):
 
 ```
-uv tool install git+https://github.com/sniner/cortege
+uv tool install cortege
 ```
+
+`uv tool upgrade cortege` installs a new version. Install ffmpeg with the package manager of
+your system.
 
 ### Using the Docker image
 
@@ -83,8 +86,9 @@ cortege --library /mnt/music describe
 ```
 
 The library needs a folder per artist and in it a folder per album.
-[How to lay out the music library](docs/library.md) describes this in detail, and what
-cortege reads from the folder names. Audio files are never changed.
+[How to lay out the music library](https://github.com/sniner/cortege/blob/main/docs/library.md)
+describes this in detail, and what cortege reads from the folder names. Audio files are
+never changed.
 
 ```toml
 format = 1
@@ -120,7 +124,9 @@ existing entries alone. If you rename an audio file, its entry keeps its id as l
 the disc and track number in the tags are the same.
 
 `date` is the date the music was first released, `edition_date` that of a later edition,
-such as a remaster. See [The year](docs/library.md#the-year) for where they come from.
+such as a remaster. See
+[The year](https://github.com/sniner/cortege/blob/main/docs/library.md#the-year) for where
+they come from.
 
 - `-n`, `--dry-run`: show what would be written, write nothing
 - `-o DIR`, `--output DIR`: write the files below DIR instead of into the library
@@ -132,7 +138,8 @@ warnings), 2 that the command did not start.
 ## Channels
 
 A channel plays a playlist over and over, whether anybody listens or not. `cortege serve`
-runs the channels and has two web pages. It needs [ffmpeg](https://ffmpeg.org/).
+runs the channels and has two web pages. When it starts, it tries out whether ffmpeg can do
+everything that cortege needs. If not, it says what is missing and ends.
 
 ```
 cortege --library /mnt/music serve
@@ -148,8 +155,8 @@ Before you can use them you need an account, see [Accounts](#accounts).
   playlists.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/player-dark.webp">
-  <img src="docs/assets/player-light.webp" alt="The web player with the cover, title and artist of the current track">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sniner/cortege/main/docs/assets/player-dark.webp">
+  <img src="https://raw.githubusercontent.com/sniner/cortege/main/docs/assets/player-light.webp" alt="The web player with the cover, title and artist of the current track">
 </picture>
 
 The page On air of the studio shows since when `cortege serve` has been running, and a
@@ -158,8 +165,8 @@ under "Timeline" what it is going to play and has played. Click a card to see it
 playlist.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-on-air-dark.webp">
-  <img src="docs/assets/studio-on-air-light.webp" alt="The page On air with four channels, their current tracks and a chart of the listeners of the last day">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sniner/cortege/main/docs/assets/studio-on-air-dark.webp">
+  <img src="https://raw.githubusercontent.com/sniner/cortege/main/docs/assets/studio-on-air-light.webp" alt="The page On air with four channels, their current tracks and a chart of the listeners of the last day">
 </picture>
 
 A playlist and its channel are shown with the covers of four albums in it. To use a picture
@@ -415,8 +422,9 @@ uv run ruff check . && uv run ruff format --check .
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE).
+Apache License 2.0, see [LICENSE](https://github.com/sniner/cortege/blob/main/LICENSE).
 
 The music in the screenshots, with its covers, comes from [archive.org](https://archive.org),
 where the artists released it under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
-The [list of the albums](docs/assets/README.md) has a link to each of them.
+The [list of the albums](https://github.com/sniner/cortege/blob/main/docs/assets/README.md)
+has a link to each of them.
