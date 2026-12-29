@@ -93,7 +93,7 @@ function draw() {
 function stage(channel, on) {
   const track = current(channel);
   document.title = on && track ? `${track.title} · cortege` : "cortege";
-  part("channel", [channel.id, channel.name, channel.icon], () => $("#playing-channel").replaceChildren(icon(channel), channel.name));
+  part("channel", [channel.id, channel.name, channel.icon], () => $("#playing-channel").replaceChildren(icon(channel), el("span", { class: "name" }, channel.name)));
   part("track", [channel.id, track], () => {
     $("#playing-cover").replaceChildren(track ? shaped(cover(track.album, 800)) : icon(channel));
     $("#backdrop").replaceChildren(...(track ? [cover(track.album, 96)] : []));

@@ -69,12 +69,14 @@ html:has(.large) { scrollbar-gutter: auto; }
 #playing-cover { flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; }
 #playing-cover > * { width: min(100cqw, 100cqh * var(--shape, 1)); height: auto; aspect-ratio: var(--shape, 1); margin: 0; border: 0;
   border-radius: 14px; font-size: 5rem; box-shadow: 0 1rem 2.6rem rgb(0 0 0 / .35); }
-#stage .info { flex: none; display: grid; gap: inherit; }
+#stage .info { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: inherit; }
 #stage p { margin: 0; }
 #stage h1 { margin: .5rem 0 .1rem; font-size: 1.75rem; line-height: 1.2; }
-#stage .text > * { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; }
+#stage .text > :not(#playing-channel) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; }
 #stage .text > h1 { -webkit-line-clamp: 2; }
-#stage #playing-channel { font-weight: 600; }
+#stage #playing-channel { display: flex; align-items: center; font-weight: 600; }
+#playing-channel .icon { flex: none; }
+#playing-channel .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #stage #playing-artist { font-size: 1.2rem; }
 #stage .sub { color: var(--dim); font-variant-numeric: tabular-nums; }
 #progress { appearance: none; display: block; width: 100%; height: 5px; border: 0; border-radius: 3px; overflow: hidden; background: var(--groove); }

@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 - **Web player as an app**: on an iPhone the background now reaches to the top of the screen. The app
   has to be removed from the Home Screen and added again for this
+- **Web player**: Safari added dots to the letter in the icon of the channel
 
 ## [0.2.4] - 2026-12-29
 
