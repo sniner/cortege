@@ -217,6 +217,8 @@ CREATE TABLE level (
 ALTER TABLE play ADD COLUMN skip REAL NOT NULL DEFAULT 0;  -- seconds left out at the start
 """
 
+BLEND_SCHEMA = "ALTER TABLE playlist ADD COLUMN blend TEXT NOT NULL DEFAULT 'normal';"
+
 # Entry n brings a database from version n to n + 1.
 MIGRATIONS = (
     SCHEMA,
@@ -230,6 +232,7 @@ MIGRATIONS = (
     TOKEN_ROLE_SCHEMA,
     PLAYLIST_ICON_SCHEMA,
     LEVEL_SCHEMA,
+    BLEND_SCHEMA,
 )
 VERSION = len(MIGRATIONS)
 

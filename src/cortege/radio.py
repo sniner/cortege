@@ -159,8 +159,7 @@ class Radio:
         ):
             station.timeline.replace(con, channel, now)
         else:
-            # Another name or icon does not change what comes next.
-            station.timeline.channel = channel
+            station.timeline.update(channel, now)
 
     def _remove(self, id: str) -> None:
         station = self.stations[id]

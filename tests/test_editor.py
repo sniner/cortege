@@ -142,6 +142,20 @@ def test_picture_of_a_playlist(client: TestClient) -> None:
     assert client.get(icon).status_code == 404
 
 
+def test_blending_of_a_playlist(client: TestClient) -> None:
+    new = client.post("/api/playlists", json={"name": "Night"}).json()
+    playlist = f"/api/playlists/{new['id']}"
+    assert new["blend"] == "normal"
+    assert client.put(f"{playlist}/blend", json={"blend": "tight"}).status_code == 204
+    assert client.put(f"{playlist}/blend", json={"blend": "hard"}).status_code == 422
+    missing = client.put("/api/playlists/99/blend", json={"blend": "off"})
+    assert missing.status_code == 404
+    assert client.post(f"{playlist}/copy").json()["blend"] == "tight"
+    # Saving an older version still works, this is not a part of it.
+    saved = client.put(playlist, json=branched(new["changed"])).json()
+    assert saved["blend"] == "tight"
+
+
 def test_covers_of_a_playlist(library: Library, client: TestClient) -> None:
     for n in range(5):
         folder = library.add(f"Band/{n}", f"c{n}", ["Song"], cover="cover.png")

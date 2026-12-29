@@ -3,6 +3,7 @@
 
 import { $, count, el, get, toast } from "../common.js";
 import { Playlist, find, remember, tracksOf } from "../items.js";
+import { BlendField } from "./blend-field.js";
 import { Checks } from "./checks.js";
 import { Draft } from "./draft.js";
 import { Adding, DragControl, Ending, Linking, Moving, Refused, Tapping } from "./drag.js";
@@ -34,6 +35,7 @@ class Desk extends EventTarget {
   #checks = new Checks(this);
   #name = new NameField(this);
   #picture = new PictureField(this);
+  #blend = new BlendField(this);
   #selection = new Selection();
   #path = null; // a round chosen by chance
   #linking = null; // the node after which a new branch is to start
@@ -347,6 +349,7 @@ class Desk extends EventTarget {
     $("#save").disabled = !draft.dirty;
     this.#name.draw();
     this.#picture.draw();
+    this.#blend.draw();
     this.#drawTrail();
   }
 

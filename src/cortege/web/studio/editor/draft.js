@@ -36,6 +36,7 @@ export class Draft {
     this.name = detail.name;
     this.icon = detail.icon;
     this.covers = detail.covers; // of the stored version
+    this.blend = detail.blend;
     this.changed = detail.changed; // names the stored version this one was made from
     this.graph = graph;
     this.#saved = this.#content();

@@ -13,6 +13,7 @@ from pathlib import Path
 from . import catalog
 from .describe import nfc
 from .playlist import END, START, Edge, Nested, Node, Playlist
+from .segue import Blending
 
 SLUG_RE = re.compile(r"[^a-z0-9]+")
 COPY_RE = re.compile(r" copy( [0-9]+)?$")
@@ -40,6 +41,7 @@ class Channel:
     icon: str | None = None  # stamp of the icon of its playlist
     parts: frozenset[int] = frozenset()  # its playlist and all playlists in that
     open: bool = False  # also for people without an account
+    blend: Blending = Blending.NORMAL  # that of its playlist, not of those in it
 
 
 @dataclass(frozen=True)
@@ -134,7 +136,13 @@ def copy_playlist(con: sqlite3.Connection, id: int) -> int:
     while (name := original[: MAX_NAME - len(ending)] + ending) in taken:
         number += 1
         ending = f" copy {number}"
-    return save_playlist(con, name, playlist)
+    copy = save_playlist(con, name, playlist)
+    con.execute(
+        "UPDATE playlist SET blend = (SELECT blend FROM playlist WHERE id = ?) "
+        "WHERE id = ?",
+        [id, copy],
+    )
+    return copy
 
 
 def _store_parts(con: sqlite3.Connection, id: int, playlist: Playlist) -> None:
@@ -323,6 +331,14 @@ def set_icon(con: sqlite3.Connection, playlist: int, png: bytes | None) -> None:
         raise NotFound("there is no such playlist")
 
 
+def set_blend(con: sqlite3.Connection, playlist: int, blend: Blending) -> None:
+    """Choose how the tracks of the playlist go over into each other."""
+    if not con.execute(
+        "UPDATE playlist SET blend = ? WHERE id = ?", [blend, playlist]
+    ).rowcount:
+        raise NotFound("there is no such playlist")
+
+
 def icon(con: sqlite3.Connection, playlist: int, stamp: str) -> bytes | None:
     row = con.execute(
         "SELECT icon FROM playlist WHERE id = ? AND icon_stamp = ?", [playlist, stamp]
@@ -352,7 +368,7 @@ def channels(con: sqlite3.Connection, *, all: bool = False) -> list[Channel]:
     """The channels that are on air, or all of them."""
     found = []
     for row in con.execute(
-        "SELECT c.id, c.name, c.playlist, p.icon_stamp, c.open FROM channel c "
+        "SELECT c.id, c.name, c.playlist, p.icon_stamp, c.open, p.blend FROM channel c "
         "JOIN playlist p ON p.id = c.playlist WHERE c.on_air OR ? "
         "ORDER BY c.position, c.name",
         [all],
@@ -372,6 +388,7 @@ def channels(con: sqlite3.Connection, *, all: bool = False) -> list[Channel]:
                 row["icon_stamp"],
                 contained,
                 bool(row["open"]),
+                Blending(row["blend"]),
             )
         )
     return found

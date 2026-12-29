@@ -21,12 +21,13 @@ export function listenButton(item) {
   });
 }
 
-/** The button for the transition between two items, or null if there is nothing to hear. */
-export function transitionButton(one, two) {
+/** The button for the transition between two items, or null if there is nothing to hear.
+ * blend is that of the playlist. */
+export function transitionButton(one, two, blend) {
   if (!one?.audible || !two?.audible) return null;
   const text = `Listen to the transition to ${two.title}`;
   const made = button(`${one.ref}>${two.ref}`, TRANSITION, text, `${text} from ${one.title}`, {
-    address: `/api/transition?${new URLSearchParams({ one: one.ref, two: two.ref, seconds: EDGE })}`,
+    address: `/api/transition?${new URLSearchParams({ one: one.ref, two: two.ref, seconds: EDGE, blend })}`,
     parts: [{ track: one.data, to: Math.min(EDGE, one.length.average) }, { track: two.data }],
   });
   made.classList.add("transition");

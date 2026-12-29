@@ -191,6 +191,23 @@ def test_tracks_are_mixed(fading: Library) -> None:
     assert len(plays_of(s).sounding(first.start + 8)) == 2
 
 
+def test_transition_with_the_blending_of_the_playlist(
+    fading: Library, client: TestClient
+) -> None:
+    def heard(**blend: str) -> bytes:
+        params = {"one": "a/1", "two": "a/3", "seconds": 5, **blend}
+        return client.get("/api/transition", params=params).content[44:]
+
+    # The change is in the middle, where the second track begins. Its first sound is
+    # there, and the first track is only heard after it if they overlap.
+    part = slice(5 * SECOND, 5 * SECOND + SECOND // 10)
+    assert strength(heard()[part], 441) == pytest.approx(0.025, abs=0.01)
+    assert strength(heard(blend="off")[part], 441) == pytest.approx(0, abs=0.01)
+    assert heard() == heard(blend="normal")
+    refused = {"one": "a/1", "two": "a/3", "blend": "hard"}
+    assert client.get("/api/transition", params=refused).status_code == 422
+
+
 def test_beginning_while_two_tracks_are_heard(fading: Library) -> None:
     s = source(fading, [])
     first = plays_of(s).around(0, 0, 0)[0]

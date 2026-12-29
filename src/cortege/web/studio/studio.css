@@ -166,6 +166,7 @@ button.main { border-color: var(--accent); color: var(--accent); }
 #to-check { margin-left: auto; padding: .1rem .6rem; border-color: var(--note); color: var(--note); font-size: .9em;
   font-variant-numeric: tabular-nums; }
 #stats { flex: 1; margin: 0; font-size: .9em; font-variant-numeric: tabular-nums; }
+#transitions { font-size: .9em; white-space: nowrap; }
 #desk #search { flex-wrap: nowrap; }
 #search input { flex: 1; min-width: 0; }
 #search .dim { white-space: nowrap; font-size: .9em; font-variant-numeric: tabular-nums; }
@@ -300,6 +301,8 @@ header nav { margin-right: auto; }
 @media (max-width: 900px) {
   /* One below the other. The playlist stays in view while the page above it is scrolled. */
   #work { flex-direction: column; align-items: stretch; }
+  #stats { flex-basis: auto; }
+  #desk .bar:has(#stats) { justify-content: end; }
   #desk { width: 100%; top: auto; bottom: var(--below, 0); z-index: 1; height: 52dvh; background: var(--bg);
     border-left: 0; border-top: 1px solid var(--accent); }
 }

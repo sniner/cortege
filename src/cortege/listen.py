@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .pcm import FRAME, RATE
 from .radio import find_file
+from .segue import Blending
 from .sender import CHUNK, Source
 from .stations import split
 from .timeline import Plays
@@ -74,11 +75,12 @@ def excerpt(
     library: Path,
     tracks: Sequence[str],
     edge: float | None = None,
+    blending: Blending = Blending.NORMAL,
 ) -> Excerpt:
     """The tracks one after the other, or only edge seconds on both sides of the change
     from the first to the second. Raises NotPlayable."""
     paths = {track: find_file(con, library, *split(track)) for track in tracks}
-    plays = Plays.of(con, "listening", tracks)
+    plays = Plays.of(con, "listening", tracks, blending)
     planned = plays.all()
     if len(planned) < len(tracks) or None in paths.values():
         raise NotPlayable("the file is not there")

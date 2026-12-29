@@ -2,11 +2,23 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Protocol
 
 from .levels import SILENT, STEPS, Levels
 
-QUIET = 15.0  # dB below the loudness of a track, where it has faded away for a listener
+
+class Blending(StrEnum):
+    """How early the next track begins, chosen for each playlist."""
+
+    TIGHT = "tight"
+    NORMAL = "normal"
+    LOOSE = "loose"
+    OFF = "off"  # not before the end of the file
+
+
+# dB below the loudness of a track, where it has faded away for a listener
+QUIET = {Blending.TIGHT: 10.0, Blending.NORMAL: 15.0, Blending.LOOSE: 20.0}
 LONGEST = 8.0  # seconds in which two tracks are heard
 
 
@@ -51,7 +63,7 @@ class Blend:
     the one has become quiet for good. Neither is made quieter than it is in its file. A
     file that was not measured is played as it is."""
 
-    quiet: float = QUIET
+    quiet: float = QUIET[Blending.NORMAL]
     longest: float = LONGEST
 
     def join(self, one: Piece, two: Piece) -> Joint:
@@ -62,13 +74,13 @@ class Blend:
         return Joint(end, begin, max(overlap, 0.0))
 
 
-def choose(one: Piece, two: Piece) -> Segue:
+def choose(one: Piece, two: Piece, blending: Blending = Blending.NORMAL) -> Segue:
     """The one place that decides how two neighbours are joined."""
-    if two.follows(one):
+    if blending is Blending.OFF or two.follows(one):
         return Append()
     if not (one.album and two.album):
         return Blend(longest=0.0)  # nobody would understand an announcement over music
-    return Blend()
+    return Blend(QUIET[blending])
 
 
 def heard_from(piece: Piece) -> float:

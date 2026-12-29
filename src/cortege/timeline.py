@@ -18,7 +18,7 @@ from . import catalog, clips
 from .clips import Clip, is_clip
 from .levels import stored
 from .playlist import Nested, Step
-from .segue import Joint, Piece, choose
+from .segue import Blending, Joint, Piece, choose
 from .stations import Channel, load_nested, split, track_rows
 
 log = logging.getLogger(__name__)
@@ -73,16 +73,23 @@ class Play:
 class Plays:
     """Tracks one after the other. All methods can be called from any thread."""
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, blending: Blending = Blending.NORMAL) -> None:
         self.name = name
+        self._blending = blending
         self._lock = threading.RLock()
         self._plays: list[Play] = []
         self._tracks: dict[str, sqlite3.Row] = {}
 
     @classmethod
-    def of(cls, con: sqlite3.Connection, name: str, tracks: Sequence[str]) -> "Plays":
+    def of(
+        cls,
+        con: sqlite3.Connection,
+        name: str,
+        tracks: Sequence[str],
+        blending: Blending,
+    ) -> "Plays":
         """Those of the tracks that can be played, from the moment 0 on."""
-        plays = cls(name)
+        plays = cls(name, blending)
         plays._tracks = track_rows(con, tracks)
         plays._append([Step(track, track) for track in tracks])
         return plays
@@ -120,7 +127,8 @@ class Plays:
         """Join each play from the number first on with the one before it. This is what
         gives a play its start and its length, so it has to follow every change."""
         for one, two in pairwise(self._plays[max(first - 1, 0) :]):
-            joint = choose(one.piece, two.piece).join(one.piece, two.piece)
+            segue = choose(one.piece, two.piece, self._blending)
+            joint = segue.join(one.piece, two.piece)
             if one.start + joint.end - one.skip < one.read:
                 joint = Joint(one.skip + one.duration, joint.begin)
             one.set(one.start, one.skip, joint.end)
@@ -180,7 +188,7 @@ class Timeline(Plays):
     """The plays of one channel, planned ahead."""
 
     def __init__(self, channel: Channel, rng: random.Random | None = None) -> None:
-        super().__init__(channel.id)
+        super().__init__(channel.id, channel.blend)
         self.channel = channel
         self._rng = rng or random.Random()
         self._playlist: Nested | None = None
@@ -236,6 +244,7 @@ class Timeline(Plays):
         with self._lock:
             same = channel.playlist == self.channel.playlist
             self.channel = channel
+            self._blending = channel.blend
             self._read_playlist(con)
             assert self._playlist is not None
             begun = self._begun(now)
@@ -254,6 +263,14 @@ class Timeline(Plays):
                 if steps:
                     self._append(steps)
             self.fill(now)
+
+    def update(self, channel: Channel, now: float) -> None:
+        """Take over a change that leaves the tracks to come as they are."""
+        with self._lock:
+            self.channel = channel
+            if channel.blend is not self._blending:
+                self._blending = channel.blend
+                self._connect(self._begun(now))
 
     def _begun(self, now: float) -> int:
         """The number of plays that can no longer be changed. The last of them can still

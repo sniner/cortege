@@ -155,7 +155,7 @@ export class GraphView {
       share,
       el("span", { class: "num length" }, length(item)),
       listenButton(item),
-      ways.length === 1 ? transitionButton(item, this.#draft.item(ways[0].t)) : null,
+      ways.length === 1 ? this.#transition(id, ways[0].t) : null,
       removable ? el("button", { type: "button", class: "small", "data-remove": id,
         title: "Remove from this playlist", "aria-label": `Remove ${item?.title} from this playlist` }, "×") : null,
       part ? styled(el("span", { class: "part" }), { width: `${part.fill * 100}%` }) : null,
@@ -184,11 +184,15 @@ export class GraphView {
         element.classList.toggle("off", view.off(e));
         view.rowPlaces.push({ kind: "edge", edge: e, element });
       }
-      shares.append(...[text, transitionButton(this.#draft.item(e.s), this.#draft.item(e.t))].filter(Boolean));
+      shares.append(...[text, this.#transition(e.s, e.t)].filter(Boolean));
       view.elements.push(pie);
     }
     view.elements.push(shares);
     this.#top += FORK;
+  }
+
+  #transition(from, to) {
+    return transitionButton(this.#draft.item(from), this.#draft.item(to), this.#draft.blend);
   }
 
   #label(id) {

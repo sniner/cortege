@@ -39,6 +39,7 @@ from .meter import Meter, MeterState
 from .playlist import START, Edge, Node, Playlist, PlaylistError
 from .radio import Radio, Station
 from .scanner import Scanner, ScanState
+from .segue import Blending
 from .sender import ICY_EVERY, with_token
 from .timeline import Play
 
@@ -279,6 +280,7 @@ class PlaylistDetail(BaseModel):
     changed: str  # names this version when it is saved again
     icon: str | None  # like the covers as in PlaylistItem
     covers: list[str]
+    blend: Blending  # how early the next track begins
     nodes: list[NodeItem]
     edges: list[EdgeItem]
     tracks: dict[str, UsedTrack]  # by album id, slash, track id
@@ -299,6 +301,10 @@ class ChangedPlaylist(BaseModel):
 
 class Switch(BaseModel):
     on: bool
+
+
+class BlendChoice(BaseModel):
+    blend: Blending
 
 
 def database(request: Request) -> Iterator[sqlite3.Connection]:
@@ -719,6 +725,14 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
         stations.set_icon(con, id, None)
         radio.update_now()
 
+    @app.put("/api/playlists/{id}/blend", status_code=204)
+    def set_blend(con: Database, id: int, new: BlendChoice) -> None:
+        """Choose how early the next track begins: while the current one is still fairly
+        loud (tight), when it has faded away (normal, loose), or after the end of its file
+        (off). For playlists inside another one, that of the outer one counts."""
+        stations.set_blend(con, id, new.blend)
+        radio.update_now()
+
     @app.post("/api/channels/{channel}/clips", status_code=201)
     def add_clip(con: Database, station: OnAir, file: Upload, name: Name) -> PlayItem:
         """Play a file once after the current track. The body is the file."""
@@ -752,10 +766,13 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
         one: str,
         two: str,
         seconds: Annotated[float, Query(ge=1, le=60)] = 15,
+        blend: Blending = Blending.NORMAL,
     ) -> Response:
         """The change from one track to another as in a channel: the last seconds of the
-        one and the first of the other, as WAV. A track is named as in a playlist."""
-        return wav(request, excerpt(con, settings.library, [one, two], seconds))
+        one and the first of the other, as WAV. A track is named as in a playlist, and
+        blend is that of the playlist."""
+        sound = excerpt(con, settings.library, [one, two], seconds, blend)
+        return wav(request, sound)
 
 
 def wav(request: Request, sound: Excerpt) -> Response:
@@ -826,7 +843,7 @@ def playlist_item(
 
 def playlist_detail(con: sqlite3.Connection, id: int) -> PlaylistDetail:
     row = con.execute(
-        "SELECT name, changed, graph FROM playlist WHERE id = ?", [id]
+        "SELECT name, changed, graph, blend FROM playlist WHERE id = ?", [id]
     ).fetchone()
     if row is None:
         raise stations.NotFound("there is no such playlist")
@@ -842,6 +859,7 @@ def playlist_detail(con: sqlite3.Connection, id: int) -> PlaylistDetail:
         changed=row["changed"],
         icon=whole.icon,
         covers=whole.covers,
+        blend=row["blend"],
         nodes=[NodeItem(id=n.id, track=n.track, playlist=n.playlist) for n in nodes],
         edges=[
             EdgeItem(source=e.source, target=e.target, weight=e.weight)

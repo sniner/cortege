@@ -11,6 +11,10 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   far it is. A large library takes hours, and the database grows by about 700 bytes per track
 - **Open playlist**: a track with 5 seconds or more of silence in the middle of it is yellow, with
   the length and the place. The page of its album says it too
+- **Open playlist**: "Transitions" sets how early the next track begins: `tight`, `normal`, `loose`, or
+  `off` to play every file to its end as before. A copy of the playlist has the same setting
+- **API**: `PUT /api/playlists/{id}/blend` changes that setting, and `/api/transition` takes it as
+  `blend`
 - **API**: a track has `silence`, the longest one between two sounds
 
 ### Changed

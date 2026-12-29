@@ -196,7 +196,8 @@ A track goes over into the next one: that begins when the first has faded away, 
 seconds before its end. A track that ends abruptly is followed by the next one at once.
 Silence between them is left out. Nothing is faded in or out that is not so in the file.
 For this the service has to measure the files first (see "The media library"); until
-then they are played one after the other.
+then they are played one after the other. How early the next track begins is a setting
+of each playlist (see "Playlists").
 
 Tracks that follow each other on their album are played as they are there, pauses
 included. An inserted file, such as an announcement, does not overlap with the music.
@@ -318,6 +319,12 @@ The ▶▶ button of a track in the playlist plays the transition to the next on
 seconds of the track and the first 15 of the one that follows. Where branches begin, it is
 beside the share of each branch instead. There is none before or after a playlist inside
 the open one. Volume and transition are those of the channel.
+
+"Transitions" above the tracks sets how early the next track begins while one fades
+away: early with "tight", late with "loose". With "off", every file is played to its end
+and nothing overlaps. The setting is stored at once, without "Save", and a channel goes
+on with the same tracks. In a playlist inside another one, that of the outer one counts.
+Try it with the ▶▶ button.
 
 Every track has its cover on a line. Between two tracks there is a symbol for a new
 branch: drop a track on it, or click it and choose one. The circle at the beginning of a

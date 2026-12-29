@@ -3,7 +3,7 @@ from dataclasses import replace
 import pytest
 
 from cortege.levels import EDGE, Levels, evaluate
-from cortege.segue import Append, Blend, Joint, Piece, choose
+from cortege.segue import Append, Blend, Blending, Joint, Piece, choose
 
 LOUD = -12.0
 
@@ -74,6 +74,20 @@ def test_next_track_begins_when_this_one_has_faded_away() -> None:
     assert joint.overlap == pytest.approx(3.0)
     assert Blend(quiet=20).join(fading(6), SONG).overlap == pytest.approx(2.5)
     assert Blend(quiet=10).join(fading(6), SONG).overlap == pytest.approx(3.5)
+
+
+def test_blending_of_a_playlist() -> None:
+    song = replace(fading(6), album="a", position=1)
+    other = replace(SONG, album="b", position=2)
+    overlaps = {b: choose(song, other, b).join(song, other).overlap for b in Blending}
+    assert overlaps == pytest.approx({"tight": 3.5, "normal": 3, "loose": 2.5, "off": 0})
+    whole = choose(song, other, Blending.OFF).join(song, other)
+    assert whole == Joint(song.length, 0)
+    # An album is played as it is, whatever was chosen.
+    following = replace(other, album="a")
+    assert all(isinstance(choose(song, following, b), Append) for b in Blending)
+    clip = Piece(10.0)
+    assert choose(song, clip, Blending.TIGHT).join(song, clip).overlap == 0
 
 
 def test_overlap_has_limits() -> None:

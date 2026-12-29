@@ -87,6 +87,8 @@
   <div class="bar">
     <p id="stats" class="dim"></p>
     <button id="to-check" type="button" title="Go to the next place that is worth a look" hidden></button>
+    <label id="transitions" class="dim" title="How early the next track begins while one fades away">Transitions
+      <select id="blend"><option>tight</option><option>normal</option><option>loose</option><option>off</option></select></label>
   </div>
   <p id="conflict" hidden>This playlist has been changed elsewhere in the meantime.
     <button id="keep" type="button">Save mine over it</button>
@@ -122,6 +124,8 @@
         remove the branch.</li>
       <li>▶ plays a track on its own, ▶▶ the transition to the next one: the end of the track and
         the beginning of the one that follows. Where branches begin, it is beside their shares.</li>
+      <li>Transitions, above the tracks: how early the next track begins while one fades away. Tight is
+        early, loose is late. With off, every file is played to its end. It is stored at once.</li>
       <li>A yellow track is worth a look: the artist is the same as before or after it, the song is
         in the playlist more than once, or the file is missing. Point at the track to see which.
         "To check" above goes from one to the next.</li>

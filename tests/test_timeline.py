@@ -9,6 +9,7 @@ from cortege import catalog, stations
 from cortege.clips import Clip
 from cortege.levels import Levels, store
 from cortege.playlist import END, START, Edge, Node, Playlist
+from cortege.segue import Blending
 from cortege.stations import Channel
 from cortege.timeline import AHEAD, LEAD, Timeline
 
@@ -256,6 +257,45 @@ def test_plays_overlap(fading: Library) -> None:
     again = tune(fading.con, during)
     assert [p.track for p in again.sounding(during)] == ["a/1", "b/1"]
     assert times(again, during) == times(timeline, during)
+
+
+def test_other_blending_while_on_air(fading: Library) -> None:
+    timeline = on_air(fading, "a/1", "b/1", "a/3", "b/2")
+    timeline.fill(NOW)
+    first, second, third = timeline.around(NOW, 0, 2)
+    planned = [p.track for p in timeline.all()]
+    channel = stations.channels(fading.con)[0]
+
+    def change(blending: Blending, now: float) -> None:
+        stations.set_blend(fading.con, channel.playlist, blending)
+        timeline.update(stations.channels(fading.con)[0], now)
+
+    # During an overlap: what is heard already stays, the next change is another one.
+    before = (first.start, first.end, second.start)
+    change(Blending.OFF, second.start + 1)
+    assert (first.start, first.end, second.start) == before
+    assert third.start == second.start + 100
+    assert [p.track for p in timeline.all()] == planned
+    change(Blending.NORMAL, second.start + 1)
+    assert third.start == second.start + 94
+    # Too late for the third, which a stream may have already.
+    change(Blending.OFF, third.start - 1)
+    assert third.start == second.start + 94
+    assert tune(fading.con, NOW)._blending is Blending.OFF
+
+
+def test_blending_of_the_outer_playlist_counts(fading: Library) -> None:
+    con = fading.con
+    inner = stations.save_playlist(con, "inner", stations.in_order(["b/1", "a/3"]))
+    stations.set_blend(con, inner, Blending.OFF)
+    graph = Playlist(
+        [Node("1", "a/1"), Node("2", playlist=inner)],
+        [Edge(START, "1"), Edge("1", "2"), Edge("2", END)],
+    )
+    stations.add_channel(con, "C", stations.save_playlist(con, "p", graph))
+    plays = tune(con).around(NOW, 0, 2)
+    assert [p.track for p in plays] == ["a/1", "b/1", "a/3"]
+    assert [p.start - plays[0].start for p in plays] == [0, 94, 188]
 
 
 def test_a_play_that_is_heard_does_not_move(fading: Library) -> None:
