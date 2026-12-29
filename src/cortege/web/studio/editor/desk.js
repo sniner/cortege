@@ -16,7 +16,7 @@ const NONE = { length: { shortest: 0, average: 0, longest: 0 } };
 
 class Desk extends EventTarget {
   draft = null;
-  #trail = []; // the playlists this one was opened from: { id, name, node }
+  #trail = []; // the playlists this one was opened from: { id, name, node }, node only if known
   #view = new GraphView($("#graph"));
   #factor = new FactorPanel(this);
   #drag = new DragControl(this, this.#view, (event) => this.#begin(event));
@@ -82,8 +82,11 @@ class Desk extends EventTarget {
   /** Go back to a playlist of the trail. */
   async #leave(depth) {
     const { id, node } = this.#trail[depth];
+    const left = Playlist.ref(this.#trail[depth + 1]?.id ?? this.draft.id);
     await this.open(id, this.#trail.slice(0, depth));
-    if (this.draft.graph.has(node)) this.select(node);
+    const { graph } = this.draft;
+    const place = graph.has(node) ? node : Object.keys(graph.nodes).find((n) => graph.nodes[n] === left);
+    if (place) this.goTo(place);
   }
 
   /** Open a playlist and select a track in it. If the track is in it more than once,

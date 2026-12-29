@@ -2,6 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
+## [Unreleased]
+
+### Changed
+
+- **Playlists**: a playlist that is part of another one no longer has a card of its own. It is in
+  the card of the other one, which shows its parts in the order they are played after a click on
+  their number. A part that is opened there has the way back above its name
+- **Playlists**: the buttons to duplicate and delete a playlist are symbols now
+
 ## [0.2.5] - 2026-12-29
 
 ### Fixed

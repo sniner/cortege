@@ -1,6 +1,7 @@
 import io
 import time
 from collections.abc import Iterator
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -197,6 +198,30 @@ def test_playlist_in_a_playlist(client: TestClient) -> None:
     response = client.delete(f"/api/playlists/{part['id']}")
     assert response.status_code == 409
     assert response.json()["detail"] == "the playlist is part of Outer"
+
+
+def test_parts_are_listed_in_the_order_they_are_played(client: TestClient) -> None:
+    def filled(name: str, *nodes: dict[str, object]) -> int:
+        new = client.post("/api/playlists", json={"name": name}).json()
+        ids = ["start", *(str(n["id"]) for n in nodes), "end"]
+        edges = [{"source": s, "target": t} for s, t in pairwise(ids)]
+        # The order in which the nodes are stored must not matter.
+        body = {**new, "nodes": nodes[::-1], "edges": edges}
+        assert client.put(f"/api/playlists/{new['id']}", json=body).status_code == 200
+        return new["id"]
+
+    deep = filled("Deep", {"id": "x", "track": "a/1"})
+    first = filled("First", {"id": "x", "playlist": deep})
+    second = filled("Second", {"id": "x", "track": "a/2"})
+    outer = filled(
+        "Outer",
+        {"id": "a", "playlist": second},
+        {"id": "b", "track": "a/1"},
+        {"id": "c", "playlist": first},
+        {"id": "d", "playlist": second},
+    )
+    contains = {p["id"]: p["contains"] for p in client.get("/api/playlists").json()}
+    assert contains == {deep: [], first: [deep], second: [], outer: [second, first]}
 
 
 def test_copy_of_a_playlist(client: TestClient) -> None:

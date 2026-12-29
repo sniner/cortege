@@ -99,6 +99,11 @@ class Playlist:
     def before(self, id: str) -> tuple[Edge, ...]:
         return tuple(self._in.get(id, ()))
 
+    def contained(self) -> list[int]:
+        """The playlists in this one, each of them once, in the order they are played."""
+        nodes = (self.nodes[id] for id in self.order if id in self.nodes)
+        return list(dict.fromkeys(n.playlist for n in nodes if n.playlist is not None))
+
     def walk(self, rng: random.Random, after: str = START) -> list[Node]:
         """Choose the nodes that follow the node after, up to the end."""
         path: list[Node] = []

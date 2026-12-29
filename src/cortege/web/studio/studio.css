@@ -35,7 +35,7 @@ nav a[aria-current] { color: var(--text); border-color: var(--accent); }
 .tracks a, .tracks .track { grid-template-columns: 3rem 40px 1fr auto; }
 .tracks .missing { opacity: .5; }
 
-#status, .station, .manage li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .9rem 1rem; }
+#status, .station, .manage > li { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .9rem 1rem; }
 #status { display: flex; flex-wrap: wrap; gap: .7rem 2.2rem; margin: 0 0 1rem; }
 #status dt { color: var(--dim); font-size: .85rem; }
 #status dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -44,10 +44,10 @@ nav a[aria-current] { color: var(--text); border-color: var(--accent); }
 #stations, .manage { display: grid; gap: 1rem; align-items: start;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr)); }
 .lost #stations { opacity: .5; }
-.station, .manage li { min-width: 0; display: grid; gap: .8rem; cursor: pointer; }
+.station, .manage > li { min-width: 0; display: grid; gap: .8rem; cursor: pointer; }
 .station > * { min-width: 0; margin: 0; }
-.station:hover, .manage li:hover { border-color: var(--dim); }
-.station.selected, .manage .selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.station:hover, .manage > li:hover { border-color: var(--dim); }
+.station.selected, .manage > .selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .station .head { display: flex; align-items: center; gap: .6rem; }
 .station .name, .manage .name { border: 0; background: none; padding: 0; font-size: 1.05rem; font-weight: 600; text-align: left; }
 .open-mark { color: var(--accent); }
@@ -96,11 +96,32 @@ button.main { border-color: var(--accent); color: var(--accent); }
 
 .adding { display: flex; gap: .5rem; margin-bottom: 1rem; }
 .manage { list-style: none; margin: 0; padding: 0; }
-.manage li { grid-template-columns: 72px minmax(0, 1fr); gap: .4rem 1rem; }
-.manage .cover { grid-row: 1 / 3; align-self: center; border-radius: 4px; }
+.manage > li { grid-template-columns: 72px minmax(0, 1fr); gap: .4rem 1rem; }
+.manage > li > .cover { grid-row: 1 / 3; align-self: center; border-radius: 4px; }
 .manage .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .8rem; }
 .manage .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; }
 .manage .switch { margin-left: .4rem; }
+.manage .foot .fold { margin-right: auto; }
+.actions { display: flex; align-items: center; gap: .5rem; }
+.live { color: var(--accent); }
+/* With its parts a card gets the full width, and the cards after it fill the gap before it. */
+.manage { grid-auto-flow: dense; }
+.manage > li:has(> .parts:not([hidden])) { grid-column: 1 / -1; }
+.parts { grid-column: 1 / -1; list-style: none; margin: .4rem 0 0; padding: 0; min-width: 0; cursor: default;
+  columns: 18rem; column-gap: 1.5rem; }
+.parts li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 0 .8rem; align-items: center;
+  break-inside: avoid; padding: .35rem .5rem; border-top: 1px solid var(--line); cursor: pointer; }
+.parts li:hover { background: var(--bg); }
+.parts .selected { box-shadow: inset 3px 0 0 var(--accent); }
+.parts .cover { border-radius: 3px; }
+.parts .text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .8rem; min-width: 0; }
+.parts .name { font-size: 1rem; }
+.parts .parts { margin-top: .35rem; }
+.symbol { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; padding: 0; color: var(--dim); }
+.symbol:hover { color: var(--accent); border-color: var(--accent); }
+.symbol svg { width: 1.05rem; height: 1.05rem; fill: none; stroke: currentColor; stroke-width: 1.3;
+  stroke-linecap: round; stroke-linejoin: round; }
+.parts .symbol { border-color: transparent; background: none; }
 .mosaic { grid-template-columns: 1fr 1fr; overflow: hidden; }
 .mosaic img { object-fit: cover; }
 

@@ -263,6 +263,7 @@ class PlaylistItem(BaseModel):
     longest: float
     covers: list[str]  # addresses of up to four
     parts: list[int]  # itself and all playlists in it
+    contains: list[int]  # those directly in it, in the order they are played
     on_air: bool  # by itself, not as a part of another one
 
 
@@ -825,6 +826,7 @@ def playlist_item(
         longest=length.longest,
         covers=list(pictures)[:4],
         parts=sorted(nested.playlists),
+        contains=nested.playlists[id].contained(),
         on_air=any(c.playlist == id for c in channels),
     )
 

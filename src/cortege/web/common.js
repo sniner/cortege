@@ -53,18 +53,22 @@ export const reason = ({ detail }) => (typeof detail === "string" ? detail : det
 
 export const count = (n, one, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
 
-/** A button for deleting: the first click asks, the second one calls remove(). */
-export function deleting(name, remove) {
-  const button = el("button", { type: "button", "aria-label": `Delete ${name}` }, "Delete");
+/** A button for deleting: the first click asks, the second one calls remove(). With a symbol
+ * it shows that instead of the word. */
+export function deleting(name, remove, symbol = null) {
+  const button = el("button", { type: "button", "aria-label": `Delete ${name}`, title: symbol && "Delete",
+    class: symbol && "symbol" }, symbol ?? "Delete");
   let sure = false;
   button.addEventListener("click", () => {
     if (sure) return remove();
     sure = true;
     button.textContent = "Really delete?";
+    button.classList.remove("symbol");
     button.classList.add("main");
     setTimeout(() => {
       sure = false;
-      button.textContent = "Delete";
+      button.replaceChildren(symbol ?? "Delete");
+      button.classList.toggle("symbol", symbol !== null);
       button.classList.remove("main");
     }, 4000);
   });
