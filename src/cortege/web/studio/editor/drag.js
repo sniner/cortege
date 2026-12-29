@@ -2,7 +2,7 @@
 
 import { $, el } from "../common.js";
 import { Playlist, find } from "../items.js";
-import { END, START } from "./graph.js";
+import { END, Graph, START } from "./graph.js";
 
 /** Something that is dragged. The on... methods return how it would be dropped there, or null. */
 class Drag {
@@ -68,7 +68,7 @@ export class Moving extends Adding {
     if (target.how === "list") return desk.moveTo(target.id, id);
     desk.attempt((graph) => (target.how === "absorb"
       ? graph.absorb(target.edge.s, id)
-      : graph.remove(id).insert(target, id, graph.nodes[id])));
+      : graph.remove(id).insert(target, Graph.chain([graph.nodes[id]]).renamed(() => id))));
     desk.select(id);
   }
 }

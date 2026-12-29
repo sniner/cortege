@@ -72,17 +72,12 @@ export class Draft {
     this.#keepSoon();
   }
 
-  /** Add items one after the other; return the id of the last one. */
-  insert(place, refs) {
-    let { graph } = this;
-    let last = null;
-    for (const ref of refs) {
-      const id = newId();
-      graph = last ? graph.insertAfter(last, id, ref) : graph.insert(place, id, ref);
-      last = id;
-    }
-    this.change(graph);
-    return last;
+  /** Put another graph to a place. Its nodes get new ids, which are returned in the order
+   * of the rows. */
+  insert(place, part) {
+    const added = part.renamed(newId);
+    this.change(this.graph.insert(place, added));
+    return added.layout().order.filter(added.has);
   }
 
   undo = () => this.#step(this.#undo, this.#redo);

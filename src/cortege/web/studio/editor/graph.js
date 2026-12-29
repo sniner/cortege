@@ -4,7 +4,18 @@
 export const START = "start";
 export const END = "end";
 
+const PLACE = "/"; // of the graph that is being inserted; no id of a node has a slash
+
 const round = (w) => Math.round(w * 1000) / 1000;
+
+/** Let an edge with the weight w go on as several ways. If it was the only one from where
+ * it comes (alone), they keep their weights, otherwise they share its own. */
+function share(w, alone, ways) {
+  // One edge after another: neither weight has an effect yet, but it may when a branch is added.
+  if (alone && ways.length === 1) return [{ ...ways[0], w: round(w * ways[0].w) }];
+  const total = ways.reduce((sum, e) => sum + e.w, 0);
+  return alone ? ways : ways.map((e) => ({ ...e, w: Math.max(round((w * e.w) / total), 0.001) }));
+}
 
 export class Graph {
   #outs = new Map([[START, []], [END, []]]);
@@ -48,46 +59,67 @@ export class Graph {
     return false;
   }
 
-  #with(id, ref, edges) {
-    return new Graph({ ...this.nodes, [id]: ref }, edges);
+  /** A graph of some references, one after the other. */
+  static chain(refs) {
+    const way = [START, ...refs.keys(), END].map(String);
+    return new Graph(Object.fromEntries(refs.entries()), way.slice(1).map((t, i) => ({ s: way[i], t, w: 1 })));
   }
 
-  insertAfter(place, id, ref) {
-    const edges = this.edges.map((e) => (e.s === place ? { ...e, s: id } : e));
-    return this.#with(id, ref, [...edges, { s: place, t: id, w: 1 }]);
+  /** The same graph with other ids: rename(id) returns the new one. */
+  renamed(rename) {
+    const names = new Map([[START, START], [END, END]]);
+    for (const id of Object.keys(this.nodes)) names.set(id, rename(id));
+    return new Graph(
+      Object.fromEntries(Object.entries(this.nodes).map(([id, ref]) => [names.get(id), ref])),
+      this.edges.map(({ s, t, w }) => ({ s: names.get(s), t: names.get(t), w })));
   }
 
-  insertBefore(place, id, ref) {
-    const edges = this.edges.map((e) => (e.t === place ? { ...e, t: id } : e));
-    return this.#with(id, ref, [...edges, { s: id, t: place, w: 1 }]);
+  /** Put another graph to a place: { how, id } or, for "edge", { how, edge }. "beside" makes
+   * a branch next to a node, "branch" one that starts after it and ends where all ways
+   * from there meet again. */
+  insert(place, part) {
+    const { how, id, edge } = place;
+    const into = (s, w = 1) => ({ s, t: PLACE, w });
+    const outOf = (t, w = 1) => ({ s: PLACE, t, w });
+    const { edges } = this;
+    const ways = {
+      before: () => [...edges.map((e) => (e.t === id ? into(e.s, e.w) : e)), outOf(id)],
+      after: () => [...edges.map((e) => (e.s === id ? outOf(e.t, e.w) : e)), into(id)],
+      beside: () => [...edges, ...this.before(id).map((e) => into(e.s)), ...this.after(id).map((e) => outOf(e.t, e.w))],
+      branch: () => [...edges, into(id), outOf(this.#rejoin(id))],
+      edge: () => [...edges.map((e) => (e.s === edge.s && e.t === edge.t ? into(e.s, e.w) : e)), outOf(edge.t)],
+    }[how]();
+    return new Graph({ ...this.nodes, [PLACE]: null }, ways).#fill(part);
   }
 
-  /** A new branch next to place, with the same predecessors and successors. */
-  insertBeside(place, id, ref) {
-    return this.#with(id, ref, [
-      ...this.edges,
-      ...this.before(place).map((e) => ({ s: e.s, t: id, w: 1 })),
-      ...this.after(place).map((e) => ({ s: id, t: e.t, w: e.w })),
-    ]);
-  }
-
-  /** A new branch that starts after s and ends where all ways from s meet again. */
-  insertBranch(s, id, ref) {
-    return this.#with(id, ref, [...this.edges, { s, t: id, w: 1 }, { s: id, t: this.#rejoin(s), w: 1 }]);
-  }
-
-  insertOnEdge({ s, t }, id, ref) {
-    const edges = this.edges.map((e) => (e.s === s && e.t === t ? { ...e, t: id } : e));
-    return this.#with(id, ref, [...edges, { s: id, t, w: 1 }]);
-  }
-
-  /** Put something to a place: { how, id } or, for "edge", { how, edge }. */
-  insert(place, id, ref) {
-    if (place.how === "before") return this.insertBefore(place.id, id, ref);
-    if (place.how === "after") return this.insertAfter(place.id, id, ref);
-    if (place.how === "branch") return this.insertBranch(place.id, id, ref);
-    if (place.how === "beside") return this.insertBeside(place.id, id, ref);
-    return this.insertOnEdge(place.edge, id, ref);
+  /** Replace the node PLACE by another graph. What led there leads to its first nodes, and
+   * its last ones lead to what came after. */
+  #fill(part) {
+    const edges = new Map();
+    const add = (s, t, w) => {
+      const same = edges.get(`${s}>${t}`);
+      edges.set(`${s}>${t}`, { s, t, w: same ? Math.min(round(same.w + w), 1) : w });
+    };
+    const [first, next] = [part.after(START), this.after(PLACE)];
+    const leave = (s, w, alone) => share(w, alone, next).forEach((e) => add(s, e.t, e.w));
+    for (const { s, t, w } of this.edges) {
+      if (s === PLACE) continue;
+      if (t !== PLACE) {
+        add(s, t, w);
+        continue;
+      }
+      for (const e of share(w, this.after(s).length === 1, first)) {
+        if (e.t === END) leave(s, e.w, false);
+        else add(s, e.t, e.w);
+      }
+    }
+    for (const { s, t, w } of part.edges) {
+      if (s === START) continue;
+      if (t === END) leave(s, w, part.after(s).length === 1);
+      else add(s, t, w);
+    }
+    const { [PLACE]: _, ...nodes } = this.nodes;
+    return new Graph({ ...nodes, ...part.nodes }, [...edges.values()]);
   }
 
   /** The first node after s that every way from s passes. */

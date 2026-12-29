@@ -1,19 +1,21 @@
 // The desk: the playlist being edited, beside the library. It connects the draft, its
 // drawing, dragging and the buttons.
 
-import { $, count, duration, el, get, toast } from "../common.js";
+import { $, count, el, get, toast } from "../common.js";
 import { Playlist, find, remember, tracksOf } from "../items.js";
 import { Checks } from "./checks.js";
 import { Draft } from "./draft.js";
 import { Adding, DragControl, Ending, Linking, Moving, Refused, Tapping } from "./drag.js";
 import { FactorPanel } from "./factor.js";
-import { END, START } from "./graph.js";
+import { END, Graph, START } from "./graph.js";
+import { fits, moveTo } from "./move.js";
+import { NameField } from "./name-field.js";
 import { OnAir } from "./on-air.js";
 import { Search } from "./search.js";
+import { round, summary } from "./summary.js";
 import { GraphView } from "./view.js";
 
 const PLACE = "desk"; // in the storage of the browser
-const NONE = { length: { shortest: 0, average: 0, longest: 0 } };
 
 /** Tells "changed" when another playlist is opened or none, "edited" when the open one has
  * other content, and "saved". */
@@ -27,6 +29,7 @@ class Desk extends EventTarget {
   #onAir = new OnAir(this);
   #search = new Search(this);
   #checks = new Checks(this);
+  #name = new NameField(this);
   #selected = null; // id
   #path = null; // a round chosen by chance
   #linking = null; // the node after which a new branch is to start
@@ -69,7 +72,7 @@ class Desk extends EventTarget {
     this.#search.clear();
     this.#settle();
     localStorage.setItem(PLACE, JSON.stringify({ id, trail }));
-    this.#naming(false);
+    this.#name.edit(false);
     $("#conflict").hidden = !(draft.dirty && await draft.isOutdated());
     this.#show();
     this.draw();
@@ -195,7 +198,7 @@ class Desk extends EventTarget {
     if (!refs.length) return toast("There is no track that can be added.");
     const refused = refs.map(find).find((item) => this.#refusal(item));
     if (refused) return toast(`${refused.title} ${this.#refusal(refused)}.`);
-    this.#selected = this.draft.insert(place, refs);
+    this.#selected = this.draft.insert(place, Graph.chain(refs)).at(-1);
     this.#settle();
     this.draw();
     this.#view.reveal(this.#selected);
@@ -207,30 +210,16 @@ class Desk extends EventTarget {
     return item.data.id === this.draft.id ? "cannot be part of itself" : `contains ${this.draft.name}, so it cannot be part of it`;
   }
 
-  /** Whether a node can be moved to another playlist. */
-  #fits(node, list) {
-    const item = this.draft.item(node);
-    return list !== this.draft.id && !(item instanceof Playlist && item.contains(list));
-  }
-
-  /** Move a node to the end of another playlist. That one is saved at once, unless it has
-   * other changes that are not saved. The node is removed here last, so it cannot get lost. */
+  /** Move a node to the end of another playlist. */
   async moveTo(list, node) {
     const { draft } = this;
     const title = this.label(node);
-    let other = null;
-    let clean = false;
+    let target;
     try {
-      other = await Draft.open(list);
-      clean = !other.dirty;
-      other.insert({ how: "before", id: END }, [draft.graph.nodes[node]]);
-      if (clean) await other.save();
-      else other.keep();
+      target = await moveTo(draft, node, list);
     } catch (e) {
-      if (clean) other.abandon();
       return toast(`Not moved: ${e.message}.`);
     }
-    if (draft.graph.has(node)) draft.change(draft.graph.remove(node));
     if (this.draft === draft) {
       this.#selected = null;
       this.#settle();
@@ -238,9 +227,9 @@ class Desk extends EventTarget {
     } else {
       draft.keep();
     }
-    if (clean) this.dispatchEvent(new Event("saved"));
-    toast(clean ? `${title} is at the end of ${other.name} now. Save ${draft.name} too, or it stays in both.`
-      : `${title} is at the end of ${other.name} now. That one has other unsaved changes, so save both.`);
+    if (target.saved) this.dispatchEvent(new Event("saved"));
+    toast(target.saved ? `${title} is at the end of ${target.name} now. Save ${draft.name} too, or it stays in both.`
+      : `${title} is at the end of ${target.name} now. That one has other unsaved changes, so save both.`);
   }
 
   /** Add items after the selected one, or into the branch that is being made. */
@@ -328,7 +317,7 @@ class Desk extends EventTarget {
       factoring: this.#factor.edge,
     });
     this.#factor.draw(this.#view);
-    $("#stats").textContent = this.#path ? this.#round() : this.#summary();
+    $("#stats").textContent = this.#path ? round(draft, this.#path) : summary(draft, this.#trail.at(-1)?.name);
     $("#undo").disabled = !draft.canUndo;
     $("#redo").disabled = !draft.canRedo;
     // Without a branch every round is the same.
@@ -336,7 +325,7 @@ class Desk extends EventTarget {
     $("#roll").hidden = new Set(edges.map((e) => e.s)).size === edges.length;
     $("#unroll").hidden = !this.#path;
     $("#save").disabled = !draft.dirty;
-    $("#rename").textContent = draft.name;
+    this.#name.draw();
     this.#drawTrail();
   }
 
@@ -348,26 +337,6 @@ class Desk extends EventTarget {
       back.onclick = () => this.#open(() => this.#leave(depth));
       return [back, " › "];
     }));
-  }
-
-  #lengthOf = (id) => (this.draft.item(id) ?? NONE).length;
-
-  #round() {
-    const seconds = this.#path.reduce((sum, id) => sum + this.#lengthOf(id).average, 0);
-    return `Simulated round: ${this.#path.length - 2} of ${this.draft.graph.size} · duration ${duration(seconds)}`;
-  }
-
-  #summary() {
-    const { graph, partOf } = this.draft;
-    if (!graph.size) return "Empty. Drag tracks or albums from the library here, or use their + button.";
-    const items = Object.keys(graph.nodes).map((id) => this.draft.item(id));
-    const lists = items.filter((item) => item instanceof Playlist).length;
-    const number = [items.length - lists ? count(items.length - lists, "track") : null, lists ? count(lists, "playlist") : null];
-    const { shortest, average, longest } = graph.length(this.#lengthOf);
-    const [from, to] = [duration(shortest), duration(longest)];
-    const time = from === to ? `duration ${from}` : `average duration ${duration(average)} (${from} to ${to})`;
-    const others = partOf.filter((name) => name !== this.#trail.at(-1)?.name);
-    return [...number, time, others.length ? `also part of ${others.join(", ")}` : null].filter(Boolean).join(" · ");
   }
 
   // Pointer, buttons and keys
@@ -391,7 +360,7 @@ class Desk extends EventTarget {
     if (fork) return new Linking(`After ${this.label(fork)}`, fork);
     if (id && id !== START && id !== END) {
       if (touch && !event.target.closest(".cover")) return new Tapping(id);
-      return new Moving(this.label(id), id, this.draft.graph, (list) => this.#fits(id, list));
+      return new Moving(this.label(id), id, this.draft.graph, (list) => fits(this.draft, id, list));
     }
     if (this.#selected) this.select(null);
     return null;
@@ -449,25 +418,6 @@ class Desk extends EventTarget {
       this.#close();
       if (dirty) toast("The unsaved changes are kept in this browser.");
     };
-    const field = $("#desk-name");
-    let before = "";
-    const rename = (name) => {
-      this.draft.rename(name);
-      this.draw();
-    };
-    $("#rename").onclick = () => {
-      before = this.draft.name;
-      this.#naming(true);
-    };
-    field.oninput = () => rename(field.value);
-    field.onkeydown = (event) => {
-      if (event.key === "Escape") rename(before);
-      if (event.key === "Escape" || event.key === "Enter") this.#naming(false);
-    };
-    field.onblur = () => {
-      if (this.draft && !this.draft.name.trim()) rename(before);
-      this.#naming(false);
-    };
     $("#roll").onclick = () => {
       this.#settle();
       this.#path = this.draft.graph.walk();
@@ -477,15 +427,6 @@ class Desk extends EventTarget {
       this.#path = null;
       this.draw();
     };
-  }
-
-  /** Show the field for the name instead of the name. */
-  #naming(on) {
-    $("#desk-title").hidden = on;
-    $("#desk-name").hidden = !on;
-    if (!on) return;
-    $("#desk-name").value = this.draft.name;
-    $("#desk-name").select();
   }
 
   #step(way) {
