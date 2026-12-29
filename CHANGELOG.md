@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
-## [Unreleased]
+## [0.2.5] - 2026-12-29
 
 ### Fixed
 
