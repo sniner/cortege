@@ -71,6 +71,7 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 - **Open playlist**: "only in this branch" could make other branches more likely
 - **Timeline of a channel**: tracks whose file is missing are marked there as well, and no longer
   lose their mark in the open playlist
+- **Player of the studio**: on a phone, the cover was on top of the text
 - **"Insert file…"**: some damaged Ogg and Opus files caused an error. AIFF files keep their title
 - **Open playlist**: in a narrow window "on air" covered the title of the track that is playing. It is
   a symbol on the cover now
