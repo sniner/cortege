@@ -6,6 +6,8 @@
   --dim: light-dark(#6d6a63, #98958e);
   --line: light-dark(#dedbd3, #36393f);
   --accent: light-dark(#8a3b12, #e59a63);
+  --note: light-dark(#8f7400, #e6cf3f);
+  --noted: light-dark(#fff2b3, #423f27);
   --groove: light-dark(rgb(0 0 0 / .1), rgb(255 255 255 / .12));
 }
 * { box-sizing: border-box; }

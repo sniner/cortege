@@ -82,7 +82,10 @@
     <button id="unroll" type="button" hidden>Show all</button>
     <button id="save" type="button" class="main" title="⌘S">Save</button>
   </div>
-  <p id="stats" class="dim"></p>
+  <div class="bar">
+    <p id="stats" class="dim"></p>
+    <button id="to-check" type="button" title="Go to the next place that is worth a look" hidden></button>
+  </div>
   <p id="conflict" hidden>This playlist has been changed elsewhere in the meantime.
     <button id="keep" type="button">Save mine over it</button>
     <button id="discard" type="button">Drop mine</button></p>
@@ -115,6 +118,11 @@
         branch. Drop the track where the branches meet, and it belongs to this one only.</li>
       <li>The circle shows how often a branch is chosen. Click it to set the factor or to
         remove the branch.</li>
+      <li>A yellow track is worth a look: the artist is the same as before or after it, the song is
+        in the playlist more than once, or the file is missing. Point at the track to see which.
+        "To check" above goes from one to the next.</li>
+      <li>The line at the bottom of a track shows how much of the playlist is by this artist. It
+        is full at 15%.</li>
       <li>Click a track and press Delete to remove it.</li>
       <li>To move a track to another playlist, drag it onto that one on the page Playlists. It
         is put at the end there.</li>

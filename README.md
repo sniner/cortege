@@ -303,6 +303,20 @@ To find a track in the open playlist, type a part of its title, artist or album 
 field above the tracks. The first match is selected while you type, and Enter goes on to
 the next one. The tracks of a playlist inside the open one are not searched.
 
+A yellow track in the open playlist is worth a look. The reason is shown when you point at
+it:
+
+- The track before or after it is by the same artist. Tracks that follow each other on
+  their album are left out.
+- The song is in the playlist more than once, on this or another album. The same song on
+  two branches of which only one is played does not count.
+- The file is missing.
+
+"3 to check" above the tracks is the number of such places, and a click goes to the next
+one. The tracks of a playlist inside the open one are not checked. The gray line at the
+bottom of a track shows how much of the playlist is by its artist. It begins at three
+tracks and is full at 15% of the playlist.
+
 To move a track from the open playlist to another one, drag it onto the card of that one
 on the page Playlists, or onto its row if it is a part. The track is put at the end there,
 and that playlist is saved at once. Save the open one as well, otherwise the track stays in

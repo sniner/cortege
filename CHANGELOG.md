@@ -12,6 +12,11 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   remembers which of the two was used last
 - **`GET /api/tracks`**: takes `genre`, `artist`, `from`, `to`, `sort` and `offset` like
   `/api/albums`, and `q` can be left out. Each track has its `year`
+- **Open playlist**: tracks that are worth a look are yellow: the same artist twice in a row, a song
+  that is in the playlist more than once, a missing file. "3 to check" goes from one to the next
+- **Open playlist**: a gray line at the bottom of a track shows how much of the playlist is by its
+  artist, from three tracks on
+- **API**: tracks have their `position` on the album
 - **Moving a track to another playlist**: drag it from the open playlist onto another one on the
   page Playlists. It is put at the end there
 - **Library**: the + button of a track that is in the open playlist already is a tick. A click adds

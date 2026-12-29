@@ -1,7 +1,9 @@
 // What a playlist can hold: tracks, and other playlists. Everything that is on the page is
 // known here by its reference. An element with data-ref can be dragged into the playlist.
 
-import { count, cover, duration, el } from "../common.js";
+import { count, cover, duration, el, plain } from "./common.js";
+
+const NOBODY = /^various( artists)?$/i; // the artist of a compilation
 
 class Item {
   constructor(ref, data) {
@@ -9,6 +11,18 @@ class Item {
     this.data = data;
   }
   get missing() {
+    return false;
+  }
+  /** Names of the artists, as far as they are known. */
+  get artists() {
+    return [];
+  }
+  /** The same for every recording of a song by the same artists, null if it is not a track. */
+  get song() {
+    return null;
+  }
+  /** Whether it comes right after another one on their album. */
+  continues() {
     return false;
   }
   /** Whether a click opens it instead of selecting it. */
@@ -29,6 +43,15 @@ export class Track extends Item {
   }
   get hint() {
     return `${this.title}\n${this.subtitle}\n${this.data.album.title}`;
+  }
+  get artists() {
+    return this.data.artist.filter((name) => !NOBODY.test(name));
+  }
+  get song() {
+    return this.artists.length ? plain([this.title, ...this.artists].join("\n")) : this.ref;
+  }
+  continues(other) {
+    return this.data.album.id === other.data.album?.id && this.data.position === other.data.position + 1;
   }
   get missing() {
     return Boolean(this.data.missing);
@@ -107,6 +130,7 @@ export function tracksOf(album) {
   return album.tracks.filter((t) => !t.missing).map((t) => new Track({
     id: t.id,
     title: t.title,
+    position: t.position,
     artist: t.artist.length ? t.artist : artist,
     duration: t.duration,
     track_gain: t.track_gain,

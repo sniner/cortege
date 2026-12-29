@@ -137,6 +137,7 @@ class UseItem(BaseModel):
 class TrackItem(BaseModel):
     id: str
     title: str
+    position: int
     disc: int | None
     artist: list[str]
     composer: list[str]
@@ -170,6 +171,7 @@ class AlbumDetail(AlbumItem):
 class FoundTrack(BaseModel):
     id: str
     title: str
+    position: int  # on the album, from 1; 0 for a clip
     artist: list[str]
     duration: float | None
     track_gain: float | None  # dB
@@ -933,6 +935,7 @@ def found_clip(play: Play) -> FoundTrack:
     return FoundTrack(
         id=play.track[1:],
         title=play.label,
+        position=0,
         artist=[],
         duration=play.duration,
         track_gain=play.gain,
@@ -1021,6 +1024,7 @@ def found_track(row: sqlite3.Row) -> FoundTrack:
     return FoundTrack(
         id=row["id"],
         title=row["title"],
+        position=row["position"],
         artist=catalog.names(row["artist"]) or album.artist,
         duration=row["duration"],
         track_gain=row["track_gain"],

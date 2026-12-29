@@ -3,6 +3,7 @@
 
 import { $, count, duration, el, get, toast } from "../common.js";
 import { Playlist, find, remember, tracksOf } from "../items.js";
+import { Checks } from "./checks.js";
 import { Draft } from "./draft.js";
 import { Adding, DragControl, Ending, Linking, Moving, Refused, Tapping } from "./drag.js";
 import { FactorPanel } from "./factor.js";
@@ -25,6 +26,7 @@ class Desk extends EventTarget {
   #drag = new DragControl(this, this.#view, (event) => this.#begin(event));
   #onAir = new OnAir(this);
   #search = new Search(this);
+  #checks = new Checks(this);
   #selected = null; // id
   #path = null; // a round chosen by chance
   #linking = null; // the node after which a new branch is to start
@@ -317,6 +319,7 @@ class Desk extends EventTarget {
     this.#view.draw(draft, {
       selected: this.#selected,
       found: this.#search.find(draft),
+      ...this.#checks.find(draft),
       playing: this.#onAir.node,
       path: this.#path,
       from: this.#linking ?? this.#ending?.s,

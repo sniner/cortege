@@ -158,7 +158,9 @@ button.main { border-color: var(--accent); color: var(--accent); }
 .switch input:checked::before { translate: 1rem; }
 .switch.on { color: var(--accent); }
 #air { align-self: center; }
-#stats { font-size: .9em; font-variant-numeric: tabular-nums; }
+#to-check { margin-left: auto; padding: .1rem .6rem; border-color: var(--note); color: var(--note); font-size: .9em;
+  font-variant-numeric: tabular-nums; }
+#stats { flex: 1; margin: 0; font-size: .9em; font-variant-numeric: tabular-nums; }
 #desk #search { flex-wrap: nowrap; }
 #search input { flex: 1; min-width: 0; }
 #search .dim { white-space: nowrap; font-size: .9em; font-variant-numeric: tabular-nums; }
@@ -179,6 +181,12 @@ button.main { border-color: var(--accent); color: var(--accent); }
 .row.mark { cursor: default; background: none; border-color: transparent; color: var(--dim); }
 .row.opens { cursor: pointer; border-style: double; border-width: 3px 3px 3px 4px; font-weight: 550; }
 .row.opens .dim { font-weight: 400; }
+.row.noted { background: var(--noted); border-color: var(--note);
+  border-left-color: var(--c); }
+.note { position: absolute; top: -.6rem; right: .6rem; padding: 0 .15rem; border-radius: 4px; background: var(--bg); color: var(--note); }
+.note svg { display: block; width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.4;
+  stroke-linecap: round; stroke-linejoin: round; }
+.part { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--dim); opacity: .6; pointer-events: none; }
 .row.found { background: color-mix(in srgb, var(--accent) 22%, var(--card)); }
 .row.selected { outline: 2px solid var(--accent); }
 .row.missing .text { text-decoration: line-through; opacity: .6; }

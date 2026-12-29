@@ -34,7 +34,8 @@ export class Graph {
     return Object.keys(this.nodes).length;
   }
 
-  #reaches(from, to) {
+  /** Whether some way leads from one node to another. */
+  reaches(from, to) {
     const todo = [from];
     const seen = new Set();
     while (todo.length) {
@@ -124,13 +125,13 @@ export class Graph {
 
   /** The nodes that connect() accepts as t. */
   targets(s) {
-    return [...Object.keys(this.nodes), END].filter((t) => !this.edge(s, t) && !this.#reaches(t, s));
+    return [...Object.keys(this.nodes), END].filter((t) => !this.edge(s, t) && !this.reaches(t, s));
   }
 
   connect(s, t) {
     if (s === END || t === START) throw new Error("Nothing can come before the start or after the end.");
     if (this.edge(s, t)) throw new Error("There is such a branch already.");
-    if (this.#reaches(t, s)) throw new Error("That would make a circle.");
+    if (this.reaches(t, s)) throw new Error("That would make a circle.");
     return new Graph(this.nodes, [...this.edges, { s, t, w: 1 }]);
   }
 

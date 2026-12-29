@@ -1,7 +1,7 @@
 // Draws the graph of a playlist: tracks as covers on lines, and a circle at the beginning of
 // each branch that shows how often it is chosen. It also knows what is under the pointer.
 
-import { el } from "../common.js";
+import { count, el } from "../common.js";
 import { length } from "../items.js";
 import { END, START } from "./graph.js";
 
@@ -41,6 +41,14 @@ function playingMark() {
   return mark;
 }
 
+/** On the edge of the row, where it takes no room from the title. With it, a note does not
+ * depend on the color alone. */
+function noteMark() {
+  const mark = el("span", { class: "note", role: "img", "aria-label": "To check" });
+  mark.append(symbol("M7 2 12.7 12H1.3ZM7 5.8v2.6M7 10.2v.1"));
+  return mark;
+}
+
 /** Styles are set through the DOM, as the policy of the page demands. */
 function styled(node, style) {
   for (const [name, value] of Object.entries(style)) node.style.setProperty(name, value);
@@ -64,9 +72,10 @@ export class GraphView {
     this.#rows = area.querySelector("#rows");
   }
 
-  /** state: selected and playing are ids, found the ids the search has found, path is a round to show, from the node for which
-   * a target is being chosen, linking whether that is for a new branch, ending the edge
-   * whose end is being moved, factoring the edge whose factor is being set. */
+  /** state: selected and playing are ids, found the ids the search has found, notes and
+   * shares are from the checks, path is a round to show, from the node for which a target is
+   * being chosen, linking whether that is for a new branch, ending the edge whose end is
+   * being moved, factoring the edge whose factor is being set. */
   draw(draft, state) {
     this.#draft = draft;
     this.#state = state;
@@ -129,7 +138,7 @@ export class GraphView {
   }
 
   #row(id, chance) {
-    const { selected, found } = this.#state;
+    const { selected, found, notes, shares } = this.#state;
     const row = el("div", { class: isMark(id) ? "row mark" : "row", "data-id": id });
     row.classList.toggle("selected", id === selected);
     row.classList.toggle("found", found.has(id));
@@ -139,18 +148,24 @@ export class GraphView {
       return row;
     }
     const item = this.#draft.item(id);
-    if (item) row.title = item.hint;
+    const reasons = [...(notes.get(id) ?? [])];
+    const part = shares.get(id);
+    row.title = [item?.hint, part ? `${part.artist}: ${part.tracks} of ${count(part.of, "track")}` : null, ...reasons]
+      .filter(Boolean).join("\n");
+    row.classList.toggle("noted", reasons.length > 0);
     row.classList.toggle("missing", item?.missing ?? true);
     row.classList.toggle("opens", item?.opens ?? false);
     const removable = id === selected || item?.opens;
     row.append(...[
       el("div", { class: "text" }, item?.title ?? "Unknown track", " ", el("span", { class: "dim" }, item?.subtitle ?? "")),
+      reasons.length ? noteMark() : null,
       item?.missing ? el("span", { class: "num" }, "missing") : null,
       share,
       el("span", { class: "num" }, length(item)),
       ...(item?.buttons() ?? []),
       removable ? el("button", { type: "button", class: "small", "data-remove": id,
         title: "Remove from this playlist", "aria-label": `Remove ${item?.title} from this playlist` }, "×") : null,
+      part ? styled(el("span", { class: "part" }), { width: `${part.fill * 100}%` }) : null,
     ].filter(Boolean));
     return row;
   }
