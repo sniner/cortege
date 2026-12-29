@@ -14,8 +14,11 @@ import { GraphView } from "./view.js";
 const PLACE = "desk"; // in the storage of the browser
 const NONE = { length: { shortest: 0, average: 0, longest: 0 } };
 
+/** Tells "changed" when another playlist is opened or none, "edited" when the open one has
+ * other content, and "saved". */
 class Desk extends EventTarget {
   draft = null;
+  #drawn = null; // the graph as last seen
   #trail = []; // the playlists this one was opened from: { id, name, node }, node only if known
   #view = new GraphView($("#graph"));
   #factor = new FactorPanel(this);
@@ -126,6 +129,7 @@ class Desk extends EventTarget {
     this.#settle();
     localStorage.removeItem(PLACE);
     this.#show();
+    this.draw();
     this.dispatchEvent(new Event("changed"));
   }
 
@@ -246,7 +250,10 @@ class Desk extends EventTarget {
     const size = this.draft.graph.size;
     this.insert(after ? { how: "after", id: after } : { how: "before", id: END }, refs);
     if (this.draft.graph.size === size) return;
-    toast(`${refs.length === 1 ? this.label(this.#selected) : count(refs.length, "track")} added ${where}.`);
+    if (refs.length > 1) return toast(`${count(refs.length, "track")} added ${where}.`);
+    const times = Object.values(this.draft.graph.nodes).filter((ref) => ref === refs[0]).length;
+    const again = times > 1 ? ` It is in this playlist ${times === 2 ? "twice" : `${times} times`} now.` : "";
+    toast(`${this.label(this.#selected)} added ${where}.${again}`);
   }
 
   #remove(id) {
@@ -302,6 +309,10 @@ class Desk extends EventTarget {
 
   draw() {
     const { draft } = this;
+    if (this.#drawn !== (draft?.graph ?? null)) {
+      this.#drawn = draft?.graph ?? null;
+      this.dispatchEvent(new Event("edited"));
+    }
     if (!draft) return;
     this.#view.draw(draft, {
       selected: this.#selected,

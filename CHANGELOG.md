@@ -8,6 +8,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 - **Moving a track to another playlist**: drag it from the open playlist onto another one on the
   page Playlists. It is put at the end there
+- **Library**: the + button of a track that is in the open playlist already is a tick. A click adds
+  the track once more, and a message says how often it is in there
 
 ### Changed
 
@@ -15,6 +17,13 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   the card of the other one, which shows its parts in the order they are played after a click on
   their number. A part that is opened there has the way back above its name
 - **Playlists**: the buttons to duplicate and delete a playlist are symbols now
+
+### Fixed
+
+- **Library**: the search and the filters were lost on the way to another page and back. "Library" in
+  the menu leads back to them now, and a second click shows all albums
+- **Open playlist**: in a narrow window "on air" covered the title of the track that is playing. It is
+  a symbol on the cover now
 
 ## [0.2.5] - 2026-12-29
 

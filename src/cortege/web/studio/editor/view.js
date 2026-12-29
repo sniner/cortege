@@ -34,6 +34,13 @@ function symbol(d) {
   return node;
 }
 
+/** Three bars. They are on the cover, where they take no room from the title. */
+function playingMark() {
+  const mark = el("span", { class: "playing", role: "img", title: "On air now", "aria-label": "On air now" });
+  mark.append(symbol("M3 12V7M7 12V2M11 12V5"));
+  return mark;
+}
+
 /** Styles are set through the DOM, as the policy of the page demands. */
 function styled(node, style) {
   for (const [name, value] of Object.entries(style)) node.style.setProperty(name, value);
@@ -106,6 +113,7 @@ export class GraphView {
       : this.#draft.item(id)?.picture() ?? el("span", { class: "cover" }, "?");
     styled(tile, { ...at, top: `${middle}px` });
     if (!isMark(id)) tile.dataset.id = id;
+    if (id === this.#state.playing) tile.append(playingMark());
     for (const element of [row, tile]) element.classList.toggle("off", off);
     view.elements.push(row, tile);
     view.rowPlaces.push({ kind: "row", id, element: row });
@@ -121,7 +129,7 @@ export class GraphView {
   }
 
   #row(id, chance) {
-    const { selected, playing, found } = this.#state;
+    const { selected, found } = this.#state;
     const row = el("div", { class: isMark(id) ? "row mark" : "row", "data-id": id });
     row.classList.toggle("selected", id === selected);
     row.classList.toggle("found", found.has(id));
@@ -137,7 +145,6 @@ export class GraphView {
     const removable = id === selected || item?.opens;
     row.append(...[
       el("div", { class: "text" }, item?.title ?? "Unknown track", " ", el("span", { class: "dim" }, item?.subtitle ?? "")),
-      id === playing ? el("span", { class: "on-air" }, "on air") : null,
       item?.missing ? el("span", { class: "num" }, "missing") : null,
       share,
       el("span", { class: "num" }, length(item)),

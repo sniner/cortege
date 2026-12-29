@@ -117,10 +117,4 @@ export function tracksOf(album) {
 const listenButton = (item) => el("button", { type: "button", class: "small", "data-preview": item.ref,
   title: "Listen", "aria-label": `Listen to ${item.title}` }, "▶\ufe0e");
 
-const addButton = (item) => el("button", { type: "button", class: "small", "data-add": item.ref,
-  title: "Add to the playlist", "aria-label": `Add ${item.title} to the playlist` }, "+");
-
-/** The buttons of an item outside of the playlist. */
-export const tools = (item) => el("span", { class: "tools" }, ...item.buttons(), addButton(item));
-
 export const length = (item) => duration(item?.length.average);

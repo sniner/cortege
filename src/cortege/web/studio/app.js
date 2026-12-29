@@ -24,8 +24,10 @@ function route() {
   const browsing = page === "list" || page === "album";
   $("#filter").hidden = !browsing;
   const here = browsing ? "#/library" : ["playlists", "settings"].includes(page) ? `#/${page}` : "#/";
+  // It leads back to the search that was left, and from there to all albums.
+  $("#to-library").href = page === "list" ? "#/library" : library.last();
   for (const link of document.querySelectorAll("nav a, #gear")) {
-    if (link.getAttribute("href") === here) link.setAttribute("aria-current", "page");
+    if (link.getAttribute("href").split("?")[0] === here) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   if (album) library.showAlbum(decodeURIComponent(album[1]));

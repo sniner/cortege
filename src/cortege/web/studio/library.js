@@ -1,9 +1,10 @@
 // The media library: a list of albums with search and filters, and a page per album.
 // What is shown is in the address after the "#", so links and the back button work.
 
+import { tools } from "./add-button.js";
 import { $, count, cover, duration, el, get, request } from "./common.js";
 import { desk } from "./editor/desk.js";
-import { Track, find, remember, tools, tracksOf } from "./items.js";
+import { Track, find, remember, tracksOf } from "./items.js";
 
 const PAGE = 100;
 const NAMES = 3; // of playlists that are shown for a track, the others after a click
@@ -19,6 +20,10 @@ function address(values) {
 let shown = null; // the address the list was filled for
 let load = null; // the running or finished loading of the list
 let scrolled = 0;
+
+let left = "#/library";
+/** The address of the list as it was last seen. */
+export const last = () => left;
 
 class Loading {
   constructor(values) {
@@ -128,6 +133,7 @@ function describe(total, values) {
 
 export function showList(values, place) {
   document.title = "Library · cortege";
+  left = place;
   fill(values);
   if (shown === place) {
     scrollTo(0, scrolled);
