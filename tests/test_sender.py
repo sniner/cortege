@@ -1,9 +1,13 @@
 import asyncio
+import cmath
+import contextlib
+import math
 import re
 import shutil
 import struct
 import subprocess
 import time
+from array import array
 from collections.abc import Generator, Iterator
 from datetime import datetime
 from itertools import islice
@@ -20,7 +24,7 @@ from cortege.accounts import Role
 from cortege.levels import measure, store
 from cortege.pcm import FRAME, SECOND
 from cortege.scan import scan
-from cortege.sender import Source, icy_title
+from cortege.sender import Source, icy_title, mix
 from cortege.service import Settings, Sound, create_app
 from cortege.timeline import Timeline
 
@@ -130,6 +134,85 @@ def test_silence_between_tracks_is_left_out(radio: Library) -> None:
     begin = round(1.5 * SECOND) + FRAME
     assert not any(sound[: begin - 5 * FRAME])
     assert bytes(400) not in sound[begin:]
+
+
+def strength(sound: bytes, frequency: float) -> float:
+    """How much of a frequency there is in a sound, 1 for the tones of these tests."""
+    left = array("h", sound)[::2]
+    turn = 2j * math.pi * frequency / 44100
+    found = abs(sum(x * cmath.exp(turn * i) for i, x in enumerate(left)))
+    # ffmpeg gives a tone an eighth of full scale, and 3 dB less in stereo.
+    return found / len(left) * 2 / 4096 * math.sqrt(2)
+
+
+@pytest.fixture
+def fading(radio: Library) -> Library:
+    """A sounds for 6 seconds and is quiet for 4 more, C has another tone."""
+    folder = radio.root / "Band/One"
+    quiet = "volume=enable='gt(t,6)':volume=0.05"
+    command = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i"]
+    for name, sound in (
+        ("01 A", f"sine=441:r=44100:d=10,{quiet}"),
+        ("03 C", "sine=882:r=44100:d=9"),
+    ):
+        path = folder / f"{name}.flac"
+        subprocess.run([*command, sound, "-ac", "2", path], check=True)
+    scan(radio.con, radio.root, read=audio.read)
+    for row in catalog.tracks(radio.con, "a"):
+        store(radio.con, row, measure(folder / row["file"]))
+    playlist = stations.in_order(["a/1", "a/3"])
+    stations.save_playlist(radio.con, "p", playlist, replace=True)
+    return radio
+
+
+def sound_of(source: Source, start: float, seconds: float) -> bytes:
+    sound = b""
+    with contextlib.closing(source.pcm(start)) as parts:
+        while len(sound) < seconds * SECOND:
+            sound += next(parts)
+    return sound[: round(seconds * SECOND)]
+
+
+def test_tracks_are_mixed(fading: Library) -> None:
+    s = source(fading, [])
+    first, second, third = plays_of(s).around(0, 0, 2)
+    assert second.start - first.start == pytest.approx(6, abs=0.11)
+    assert third.start - second.start == pytest.approx(9)
+    sound = sound_of(s, first.start, 16)
+
+    def tones(second: float) -> tuple[float, float]:
+        part = sound[round(second * 10) * SECOND // 10 :][: SECOND // 10]
+        return strength(part, 441), strength(part, 882)
+
+    # Without ReplayGain the volume is -6 dB.
+    assert tones(5) == (pytest.approx(0.5, abs=0.02), pytest.approx(0, abs=0.01))
+    assert tones(8) == (pytest.approx(0.025, abs=0.01), pytest.approx(0.5, abs=0.02))
+    assert tones(11) == (pytest.approx(0, abs=0.01), pytest.approx(0.5, abs=0.02))
+    assert len(plays_of(s).sounding(first.start + 8)) == 2
+
+
+def test_beginning_while_two_tracks_are_heard(fading: Library) -> None:
+    s = source(fading, [])
+    first = plays_of(s).around(0, 0, 0)[0]
+    whole = sound_of(s, first.start, 12)
+    assert sound_of(s, first.start + 8, 4) == whole[8 * SECOND :]
+
+
+def test_second_track_fails_while_the_first_is_heard(fading: Library) -> None:
+    (fading.root / "Band/One/03 C.flac").unlink()
+    s = source(fading, [])
+    first, second, third = plays_of(s).around(0, 0, 2)
+    sound = sound_of(s, first.start, 11)
+    assert second.failed and not first.failed
+    assert third.start == pytest.approx(second.start + 2)
+    assert strength(sound[7 * SECOND :][: SECOND // 10], 441) > 0.01
+
+
+def test_mixing_too_loud_sounds() -> None:
+    loud = struct.pack("<4h", 30000, -30000, 100, 7)
+    assert struct.unpack("<4h", mix(loud, loud)) == (32767, -32768, 200, 14)
+    assert struct.unpack("<4h", mix(loud, loud[:4])) == (32767, -32768, 100, 7)
+    assert mix(loud, b"") == loud
 
 
 def test_missing_file_becomes_a_short_silence(radio: Library) -> None:

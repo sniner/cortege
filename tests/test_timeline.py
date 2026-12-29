@@ -229,6 +229,53 @@ def test_silence_between_tracks_is_left_out(measured: Library) -> None:
     assert times(tune(measured.con, NOW + 80), NOW + 80) == times(timeline, NOW + 80)
 
 
+@pytest.fixture
+def fading(filled: Library) -> Library:
+    """All tracks are quiet in their last 6 seconds."""
+    tail = (*[-12.0] * 10, *[-30.0] * 60)
+    levels = Levels(100.0, -12.0, 0.0, 100.0, (-12.0,), tail)
+    for album in "ab":
+        for row in catalog.tracks(filled.con, album):
+            store(filled.con, row, levels)
+    return filled
+
+
+def test_plays_overlap(fading: Library) -> None:
+    timeline = on_air(fading, "a/1", "b/1", "b/2")
+    first, second, third, fourth = timeline.around(NOW, 0, 3)
+    starts = [p.start - first.start for p in (second, third, fourth)]
+    assert starts == [94, 194, 288]
+    assert {p.duration for p in (first, second, third)} == {100}
+    during = second.start + 1
+    assert timeline.at(during) is second
+    assert timeline.around(during, 1, 0) == [first, second]
+    assert timeline.sounding(during) == [first, second]
+    assert timeline.sounding(second.start - 1) == [first]
+    # Both are there after a restart, and what comes is the same.
+    timeline.store(fading.con, during)
+    again = tune(fading.con, during)
+    assert [p.track for p in again.sounding(during)] == ["a/1", "b/1"]
+    assert times(again, during) == times(timeline, during)
+
+
+def test_a_play_that_is_heard_does_not_move(fading: Library) -> None:
+    timeline = on_air(fading, "a/1", "b/1")
+    first, second, third = timeline.around(NOW, 0, 2)
+    timeline.finished(first, 97.0)
+    assert (first.duration, second.start - first.start) == (97, 94)
+    timeline.finished(second, 50.0)
+    assert third.start - second.start == 50
+
+
+def test_overlap_does_not_begin_in_what_was_played(fading: Library) -> None:
+    timeline = on_air(fading, "b/1", "b/2")
+    start = timeline.around(NOW, 0, 0)[0].start
+    channel = stations.channels(fading.con)[0]
+    other = stations.save_playlist(fading.con, "q", stations.in_order(["a/1"]))
+    timeline.replace(fading.con, Channel(channel.id, "C", other, ""), start + 87)
+    assert timeline.around(NOW, 0, 1)[1].start == start + 97
+
+
 def test_end_that_was_played_already(measured: Library) -> None:
     """The playlist is changed when the current track is about to end."""
     timeline = on_air(measured, "b/1", "b/2")

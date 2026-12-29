@@ -6,6 +6,9 @@ from typing import Protocol
 
 from .levels import SILENT, STEPS, Levels
 
+QUIET = 15.0  # dB below the loudness of a track, where it has faded away for a listener
+LONGEST = 8.0  # seconds in which two tracks are heard
+
 
 @dataclass(frozen=True)
 class Piece:
@@ -28,6 +31,7 @@ class Piece:
 class Joint:
     end: float  # seconds from the beginning of the file, where the one ends
     begin: float  # the same for the other, where that begins
+    overlap: float = 0.0  # seconds in which both are heard
 
 
 class Segue(Protocol):
@@ -41,17 +45,30 @@ class Append:
         return Joint(one.length, 0.0)
 
 
+@dataclass(frozen=True)
 class Blend:
-    """Without the silence after the one and before the other. A file that was not
-    measured is played as it is."""
+    """Without the silence after the one and before the other, and the other begins when
+    the one has become quiet for good. Neither is made quieter than it is in its file. A
+    file that was not measured is played as it is."""
+
+    quiet: float = QUIET
+    longest: float = LONGEST
 
     def join(self, one: Piece, two: Piece) -> Joint:
-        return Joint(heard_until(one), heard_from(two))
+        end, begin = heard_until(one), heard_from(two)
+        # With no more than half of each, there are never three of them at a time.
+        half = min(end - heard_from(one), heard_until(two) - begin) / 2
+        overlap = min(end - loud_until(one, self.quiet), self.longest, half)
+        return Joint(end, begin, max(overlap, 0.0))
 
 
 def choose(one: Piece, two: Piece) -> Segue:
     """The one place that decides how two neighbours are joined."""
-    return Append() if two.follows(one) else Blend()
+    if two.follows(one):
+        return Append()
+    if not (one.album and two.album):
+        return Blend(longest=0.0)  # nobody would understand an announcement over music
+    return Blend()
 
 
 def heard_from(piece: Piece) -> float:
@@ -66,6 +83,15 @@ def heard_until(piece: Piece) -> float:
     if levels is None or levels.loudness is None:
         return piece.length
     return levels.last - steps_before(levels.tail[::-1], levels.loudness - SILENT) / STEPS
+
+
+def loud_until(piece: Piece, quiet: float) -> float:
+    levels = piece.levels
+    if levels is None or levels.loudness is None:
+        return piece.length
+    limit = levels.loudness - quiet
+    steps = next((i for i, x in enumerate(levels.tail[::-1]) if x > limit), None)
+    return levels.last - (len(levels.tail) if steps is None else steps) / STEPS
 
 
 def steps_before(levels: Sequence[float], limit: float) -> int:

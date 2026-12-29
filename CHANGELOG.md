@@ -15,9 +15,11 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Changed
 
-- **Channels**: silence at the end of a track and at the beginning of the next one is left out, as soon
-  as the files have been measured. Tracks that follow each other on their album are played as they
-  are there. The ▶▶ button plays the transition the same way, ▶ still plays the whole file
+- **Channels**: the next track begins when the one before has faded away, up to 8 seconds before its
+  end, and silence between two tracks is left out. This works as soon as the files have been
+  measured. Tracks that follow each other on their album are played as they are there, and inserted
+  files do not overlap with the music. The ▶▶ button plays the transition the same way, ▶ still plays
+  the whole file
 
 ## [0.3.1] - 2026-12-29
 

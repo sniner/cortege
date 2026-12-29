@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from cortege.levels import EDGE, Levels, evaluate
@@ -29,13 +31,13 @@ def test_what_cannot_be_heard_is_silence_too() -> None:
 
 def test_quiet_music_is_kept() -> None:
     soft = piece((5, -45), (60, LOUD), (8, -50))
-    assert Blend().join(soft, soft) == Joint(73, 0)
+    assert Blend().join(soft, soft) == Joint(73, 0, overlap=8)
 
 
 def test_noise_that_is_longer_than_what_is_stored() -> None:
     noise = EDGE / 10 + 5
     noisy = piece((noise, -65), (60, LOUD), (noise, -65))
-    assert Blend().join(noisy, noisy) == Joint(noisy.length, 0)
+    assert Blend().join(noisy, noisy) == Joint(noisy.length, 0, overlap=8)
 
 
 @pytest.mark.parametrize(
@@ -51,6 +53,39 @@ def test_tracks_that_follow_each_other_on_their_album() -> None:
         piece((2, -100), (60, LOUD), (4, -100), album="a", position=i) for i in (1, 2, 3)
     )
     assert choose(one, two).join(one, two) == Joint(66, 0)
-    for a, b in ((one, three), (two, one), (one, one), (SONG, SONG), (one, SONG)):
-        assert isinstance(choose(a, b), Blend)
     assert isinstance(choose(two, three), Append)
+    for a, b in ((one, three), (two, one), (one, one)):
+        assert choose(a, b) == Blend()
+
+
+def fading(seconds: float) -> Piece:
+    """It loses 60 dB in this time at the same rate, and then there is silence."""
+    steps = round(seconds * 10)
+    return piece(
+        (60, LOUD), *((0.1, LOUD - 60 * i / steps) for i in range(steps)), (3, -100)
+    )
+
+
+def test_next_track_begins_when_this_one_has_faded_away() -> None:
+    joint = Blend().join(fading(6), SONG)
+    # 45 dB are lost after 4.5 s, 15 dB after 1.5 s.
+    assert joint.end == pytest.approx(64.5, abs=0.11)
+    assert joint.begin == 2
+    assert joint.overlap == pytest.approx(3.0)
+    assert Blend(quiet=20).join(fading(6), SONG).overlap == pytest.approx(2.5)
+    assert Blend(quiet=10).join(fading(6), SONG).overlap == pytest.approx(3.5)
+
+
+def test_overlap_has_limits() -> None:
+    assert Blend().join(fading(30), SONG).overlap == 8
+    assert Blend().join(SONG, SONG).overlap == 0
+    short = piece((2, -100), (6, LOUD), (2, -100))
+    assert Blend().join(fading(30), short).overlap == 3
+
+
+def test_announcements_do_not_overlap() -> None:
+    song = replace(fading(6), album="a", position=1)
+    clip = Piece(10.0)
+    end = Blend().join(song, SONG).end
+    assert choose(song, clip).join(song, clip) == Joint(end, 0)
+    assert choose(clip, song).join(clip, song) == Joint(10, 0)

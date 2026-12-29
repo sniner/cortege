@@ -124,12 +124,27 @@ class Plays:
             if one.start + joint.end - one.skip < one.read:
                 joint = Joint(one.skip + one.duration, joint.begin)
             one.set(one.start, one.skip, joint.end)
-            two.set(one.end, joint.begin, two.piece.length)
+            overlap = min(joint.overlap, max(one.end - one.read, 0.0))
+            two.set(one.end - overlap, joint.begin, two.piece.length)
 
     def at(self, moment: float) -> Play | None:
-        """The play at a moment, or the first one after it."""
+        """The play at a moment, or the first one after it. While one goes over into the
+        next, that is the next."""
         with self._lock:
-            return next((p for p in self._plays if p.end > moment), None)
+            i = self._index(moment)
+            return None if i is None else self._plays[i]
+
+    def _index(self, moment: float) -> int | None:
+        found = None
+        for i, play in enumerate(self._plays):
+            if play.end > moment and (found is None or play.start <= moment):
+                found = i
+        return found
+
+    def sounding(self, moment: float) -> list[Play]:
+        """All plays that are heard at a moment."""
+        with self._lock:
+            return [p for p in self._plays if p.start <= moment < p.end]
 
     def after(self, play: Play, now: float) -> Play | None:
         with self._lock:
@@ -138,6 +153,11 @@ class Plays:
                 return self._plays[i] if i < len(self._plays) else None
             return self.at(play.end)
 
+    def _next(self, play: Play) -> Play | None:
+        """The next one, if both are among the plays that are kept."""
+        i = self._plays.index(play) + 1 if play in self._plays else len(self._plays)
+        return self._plays[i] if i < len(self._plays) else None
+
     def finished(self, play: Play, duration: float, *, failed: bool = False) -> None:
         """Correct the length of a play, and with it the start of all later ones."""
         with self._lock:
@@ -145,12 +165,15 @@ class Plays:
             play.measured = True
             if not failed and abs(duration - play.duration) < exact:
                 return
+            following = self._next(play)
+            # When the next one is heard already, it cannot begin at another time.
+            begun = following and following.start < min(play.end, play.start + duration)
             play.piece = play.as_played(duration)
             play.failed = failed
             play.set(play.start, play.skip, play.skip + duration)
             play.stored = False
-            if play in self._plays:
-                self._connect(self._plays.index(play) + 1)
+            if following and not begun:
+                self._connect(self._plays.index(following))
 
 
 class Timeline(Plays):
@@ -299,7 +322,7 @@ class Timeline(Plays):
     def around(self, now: float, before: int, after: int) -> list[Play]:
         """The current play with some before and after it."""
         with self._lock:
-            i = next((i for i, p in enumerate(self._plays) if p.end > now), None)
+            i = self._index(now)
             if i is None:
                 return self._plays[-before:] if before else []
             return self._plays[max(0, i - before) : i + after + 1]

@@ -8,7 +8,9 @@ that a player gets the sound it wants in reserve at once.
 
 import asyncio
 import contextlib
+import itertools
 import logging
+import operator
 import os
 import re
 import select
@@ -16,6 +18,7 @@ import shutil
 import subprocess
 import threading
 import time
+from array import array
 from collections import deque
 from collections.abc import AsyncGenerator, Callable, Generator, Iterator
 from datetime import datetime
@@ -23,11 +26,12 @@ from pathlib import Path
 from typing import IO
 
 from .pcm import FFMPEG, FRAME, RATE, SECOND
-from .timeline import Play, Plays
+from .timeline import ROUNDED, Play, Plays
 
 log = logging.getLogger(__name__)
 
 CHUNK = SECOND // 5
+PART = CHUNK // FRAME  # frames that are passed on at a time
 AHEAD = 2.0  # seconds decoded ahead of the clock
 STUCK = 15.0  # seconds without data after which a file is given up
 FAILED = 2.0  # seconds of silence instead of a track that cannot be played
@@ -77,6 +81,44 @@ def mp3_encoding() -> list[str]:
     return [*command, "-f", "mp3", "pipe:1"]
 
 
+class Voice:
+    """The sound of one play. Places in it are counted in frames."""
+
+    def __init__(self, play: Play, begin: int, sound: Generator[bytes]) -> None:
+        self.play = play
+        self.begin = begin
+        self.place = begin
+        self.finished = False
+        self._sound = sound
+        self._rest = b""
+
+    def take(self, frames: int) -> bytes:
+        """The next part of the sound. It is only shorter if the sound ends with it."""
+        if self.play.cut and not self.finished:
+            # That can still change while the track is playing.
+            frames = min(frames, max(round(self.play.duration * RATE) - self.place, 0))
+        while len(self._rest) < frames * FRAME and (more := next(self._sound, b"")):
+            self._rest += more
+        data, self._rest = self._rest[: frames * FRAME], self._rest[frames * FRAME :]
+        self.place += len(data) // FRAME
+        return data
+
+    @property
+    def failed(self) -> bool:
+        """Whether there was too little of it for a file that is all right."""
+        wanted = self.play.duration - self.begin / RATE
+        return (self.place - self.begin) / RATE < min(1.0, wanted / 2)
+
+    def finish(self, silence: float) -> None:
+        """Stop reading. What still comes are these seconds of silence."""
+        self.finished = True
+        self._sound.close()
+        self._rest = bytes(round(silence * RATE) * FRAME)
+
+    def close(self) -> None:
+        self._sound.close()
+
+
 class Source:
     """The sound of some plays as PCM, from a moment on."""
 
@@ -86,33 +128,74 @@ class Source:
         self.missing = missing  # called when a file is not there
 
     def pcm(self, start: float) -> Generator[bytes]:
-        play = self.plays.at(start)
-        offset = max(0.0, start - play.start) if play else 0.0
-        while play:
-            written = round(offset * RATE) * FRAME
-            with contextlib.closing(self._decode(play, offset)) as sound:
-                for data in sound:
-                    # The end can still change while the track is playing.
-                    if play.cut:
-                        data = data[
-                            : max(round(play.duration * RATE) * FRAME - written, 0)
-                        ]
-                    if not data:
-                        break
-                    written += len(data)
+        voices = self._voices(start)
+        try:
+            while voices:
+                newest = voices[-1]
+                left = self._until_next(newest)
+                if left == 0:
+                    if not self._add_next(voices):
+                        return
+                    continue
+                frames = min(left or PART, PART)
+                data = newest.take(frames)
+                there = len(data) // FRAME
+                for voice in voices[:-1]:
+                    sound = voice.take(there)
+                    data = mix(data, sound)
+                    if len(sound) < len(data):
+                        self._finish(voice)
+                        voices.remove(voice)
+                if data:
                     yield data
-            failed = written / SECOND - offset < min(1.0, (play.duration - offset) / 2)
-            if failed:
-                log.warning("%s: %s cannot be played", self.plays.name, play.label)
-                silence = bytes(round(FAILED * RATE) * FRAME)
-                written += len(silence)
-            else:
-                silence = b""
-            self.plays.finished(play, written / SECOND, failed=failed)
-            if silence:
-                yield silence
-            play = self.plays.after(play, time.time())
-            offset = 0.0
+                if there == frames:
+                    continue
+                # A track that has failed goes on with silence, and ends the next time.
+                if newest.finished or not self._finish(newest):
+                    if not self._add_next(voices):
+                        return
+                    voices.remove(newest)
+        finally:
+            for voice in voices:
+                voice.close()
+
+    def _voices(self, start: float) -> list[Voice]:
+        """What is heard at this moment, or else the first play after it."""
+        plays = self.plays.sounding(start)
+        if not plays:
+            return [self._voice(play, 0)] if (play := self.plays.at(start)) else []
+        first = plays[0].start
+        place = round((start - first) * RATE)
+        return [
+            self._voice(p, max(place - round((p.start - first) * RATE), 0)) for p in plays
+        ]
+
+    def _voice(self, play: Play, begin: int) -> Voice:
+        return Voice(play, begin, self._decode(play, begin / RATE))
+
+    def _until_next(self, voice: Voice) -> int | None:
+        """The frames until the next play begins, None if it does so when this one ends."""
+        play = voice.play
+        following = self.plays.after(play, time.time())
+        if following is None or following.start > play.end - ROUNDED:
+            return None
+        return max(round((following.start - play.start) * RATE) - voice.place, 0)
+
+    def _add_next(self, voices: list[Voice]) -> bool:
+        play = self.plays.after(voices[-1].play, time.time())
+        if play:
+            voices.append(self._voice(play, 0))
+        return play is not None
+
+    def _finish(self, voice: Voice) -> bool:
+        """Tell the timeline how long the play was. Return whether it has failed."""
+        failed = voice.failed
+        if failed:
+            log.warning("%s: %s cannot be played", self.plays.name, voice.play.label)
+        voice.finish(FAILED if failed else 0.0)
+        seconds = voice.place / RATE + (FAILED if failed else 0.0)
+        self.plays.finished(voice.play, seconds, failed=failed)
+        return failed
 
     def _decode(self, play: Play, offset: float) -> Generator[bytes]:
         if (path := self.locate(play)) is None:
@@ -128,6 +211,17 @@ class Source:
             process.wait()
             # Not before it has ended, or it complains about a broken pipe.
             process.stdout.close()
+
+
+def mix(one: bytes, two: bytes) -> bytes:
+    """Both at the same time. The result is as long as the first, two may be shorter."""
+    if not two:
+        return one
+    a, b = array("h", one), array("h", two)
+    both = list(map(operator.add, a, itertools.chain(b, itertools.repeat(0))))
+    if max(both) > 32767 or min(both) < -32768:
+        both = [max(-32768, min(32767, x)) for x in both]
+    return array("h", both).tobytes()
 
 
 def whole_frames(pipe: IO[bytes]) -> Iterator[bytes]:
