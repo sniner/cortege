@@ -10,6 +10,7 @@ import math
 import random
 import sqlite3
 import threading
+from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import groupby
 
@@ -46,16 +47,80 @@ class Play:
         return self.start + self.duration
 
 
-class Timeline:
-    """The plays of one channel. All methods can be called from any thread."""
+class Plays:
+    """Tracks one after the other. All methods can be called from any thread."""
 
-    def __init__(self, channel: Channel, rng: random.Random | None = None) -> None:
-        self.channel = channel
-        self._rng = rng or random.Random()
+    def __init__(self, name: str) -> None:
+        self.name = name
         self._lock = threading.RLock()
         self._plays: list[Play] = []
-        self._playlist: Nested | None = None
         self._tracks: dict[str, sqlite3.Row] = {}
+
+    @classmethod
+    def of(cls, con: sqlite3.Connection, name: str, tracks: Sequence[str]) -> "Plays":
+        """Those of the tracks that can be played, from the moment 0 on."""
+        plays = cls(name)
+        plays._tracks = track_rows(con, tracks)
+        plays._append([Step(track, track) for track in tracks], 0.0)
+        return plays
+
+    def all(self) -> list[Play]:
+        with self._lock:
+            return list(self._plays)
+
+    def _append(self, steps: list[Step], start: float) -> float:
+        """Add plays for the tracks that can be played; return when the last one ends."""
+        tracks = [(s.node, s.track) for s in steps if playable(self._tracks.get(s.track))]
+        before = split(self._plays[-1].track)[0] if self._plays else None
+        for i, (id, track) in enumerate(tracks):
+            row = self._tracks[track]
+            after = split(tracks[i + 1][1])[0] if i + 1 < len(tracks) else None
+            whole = row["album"] in (before, after)
+            before = row["album"]
+            play = Play(id, track, label(row), row["duration"], gain(row, whole), start)
+            self._plays.append(play)
+            start = play.end
+        return start
+
+    def at(self, moment: float) -> Play | None:
+        """The play at a moment, or the first one after it."""
+        with self._lock:
+            return next((p for p in self._plays if p.end > moment), None)
+
+    def after(self, play: Play, now: float) -> Play | None:
+        with self._lock:
+            if play in self._plays:
+                i = self._plays.index(play) + 1
+                return self._plays[i] if i < len(self._plays) else None
+            return self.at(play.end)
+
+    def finished(self, play: Play, duration: float, *, failed: bool = False) -> None:
+        """Correct the length of a play, and with it the start of all later ones."""
+        with self._lock:
+            difference = duration - play.duration
+            if not failed and play.measured and abs(difference) < EXACT:
+                return
+            play.duration = duration
+            play.measured = True
+            play.failed = failed
+            play.stored = False
+            if play in self._plays:
+                self._shift(self._plays.index(play) + 1, difference)
+
+    def _shift(self, first: int, seconds: float) -> None:
+        for play in self._plays[first:]:
+            play.start += seconds
+            play.stored = False
+
+
+class Timeline(Plays):
+    """The plays of one channel, planned ahead."""
+
+    def __init__(self, channel: Channel, rng: random.Random | None = None) -> None:
+        super().__init__(channel.id)
+        self.channel = channel
+        self._rng = rng or random.Random()
+        self._playlist: Nested | None = None
         self._ahead: str | None = None  # as stored in the database
 
     def load(self, con: sqlite3.Connection, now: float) -> None:
@@ -156,11 +221,6 @@ class Timeline:
                     return True
             return False
 
-    def _shift(self, first: int, seconds: float) -> None:
-        for play in self._plays[first:]:
-            play.start += seconds
-            play.stored = False
-
     def _append_clips(self, plays: list[Play]) -> None:
         for play in plays:
             play.start = self._plays[-1].end
@@ -194,45 +254,10 @@ class Timeline:
         with self._lock:
             return self._playlist.places(play.node) if self._playlist else []
 
-    def _append(self, steps: list[Step], start: float) -> float:
-        """Add plays for the tracks that can be played; return when the last one ends."""
-        tracks = [(s.node, s.track) for s in steps if playable(self._tracks.get(s.track))]
-        before = split(self._plays[-1].track)[0] if self._plays else None
-        for i, (id, track) in enumerate(tracks):
-            row = self._tracks[track]
-            after = split(tracks[i + 1][1])[0] if i + 1 < len(tracks) else None
-            whole = row["album"] in (before, after)
-            before = row["album"]
-            play = Play(id, track, label(row), row["duration"], gain(row, whole), start)
-            self._plays.append(play)
-            start = play.end
-        return start
-
-    def at(self, moment: float) -> Play | None:
-        """The play at a moment, or the first one after it."""
-        with self._lock:
-            return next((p for p in self._plays if p.end > moment), None)
-
     def after(self, play: Play, now: float) -> Play | None:
         with self._lock:
             self.fill(now)
-            if play in self._plays:
-                i = self._plays.index(play) + 1
-                return self._plays[i] if i < len(self._plays) else None
-            return self.at(play.end)
-
-    def finished(self, play: Play, duration: float, *, failed: bool = False) -> None:
-        """Correct the length of a play, and with it the start of all later ones."""
-        with self._lock:
-            difference = duration - play.duration
-            if not failed and play.measured and abs(difference) < EXACT:
-                return
-            play.duration = duration
-            play.measured = True
-            play.failed = failed
-            play.stored = False
-            if play in self._plays:
-                self._shift(self._plays.index(play) + 1, difference)
+            return super().after(play, now)
 
     def around(self, now: float, before: int, after: int) -> list[Play]:
         """The current play with some before and after it."""

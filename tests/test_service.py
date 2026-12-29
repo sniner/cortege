@@ -41,10 +41,7 @@ def test_albums_and_album(library: Library, client: TestClient) -> None:
     assert (page["total"], [t["title"] for t in page["items"]]) == (2, ["Two"])
     assert (page["items"][0]["year"], page["items"][0]["position"]) == (1984, 2)
     assert [t["position"] for t in album["tracks"]] == [1, 2]
-    gains = [
-        (t["track_gain"], t["album_gain"]) for t in [*album["tracks"], *page["items"]]
-    ]
-    assert gains == [(-5.0, -4.0)] * 3
+    assert {t["track_gain"] for t in [*album["tracks"], *page["items"]]} == {-5.0}
     assert client.get("/api/tracks", params={"limit": 0}).json() == {
         "total": 2, "items": []
     }  # fmt: skip

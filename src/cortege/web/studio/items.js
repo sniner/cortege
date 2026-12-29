@@ -74,10 +74,6 @@ export class Track extends Item {
   get audible() {
     return !this.missing;
   }
-  /** The change in volume in dB. */
-  gain() {
-    return this.data.track_gain;
-  }
 }
 
 export class Playlist extends Item {
@@ -141,8 +137,6 @@ export function tracksOf(album) {
     position: t.position,
     artist: t.artist.length ? t.artist : artist,
     duration: t.duration,
-    track_gain: t.track_gain,
-    album_gain: t.album_gain,
     album: { id, title, artist, year, cover },
   }));
 }

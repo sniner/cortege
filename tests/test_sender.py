@@ -1,9 +1,10 @@
+import asyncio
 import re
 import shutil
 import struct
 import subprocess
 import time
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from datetime import datetime
 from itertools import islice
 from pathlib import Path
@@ -18,7 +19,7 @@ from cortege import audio, clips, stations
 from cortege.accounts import Role
 from cortege.scan import scan
 from cortege.sender import SECOND, Source, icy_title
-from cortege.service import Settings, create_app
+from cortege.service import Settings, Sound, create_app
 from cortege.timeline import Timeline
 
 pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
@@ -53,6 +54,11 @@ def client(radio: Library, tmp_path: Path) -> Iterator[TestClient]:
         yield client
 
 
+def plays_of(source: Source) -> Timeline:
+    assert isinstance(source.plays, Timeline)
+    return source.plays
+
+
 def source(library: Library, missing: list[int]) -> Source:
     timeline = Timeline(stations.channels(library.con)[0])
     timeline.load(library.con, time.time())
@@ -85,13 +91,13 @@ def test_gain_is_read_from_other_formats(tmp_path: Path, suffix: str) -> None:
 def test_sound_is_continuous(radio: Library) -> None:
     """Starting within a track, the sound goes on exactly to the end of the third."""
     s = source(radio, [])
-    first = s.timeline.around(0, 0, 0)[0]
+    first = plays_of(s).around(0, 0, 0)[0]
     sound = b""
     for data in s.pcm(first.start + 5):
         sound += data
         if len(sound) >= (12 - 5 + 7.5 + 9) * SECOND:
             break
-    plays = s.timeline.around(0, 0, 3)
+    plays = plays_of(s).around(0, 0, 3)
     assert [round(p.start - first.start, 3) for p in plays] == [0, 12, 19.5, 28.5]
     # The tone never stops, so there is no silence longer than a few samples.
     assert bytes(400) not in sound
@@ -101,7 +107,7 @@ def test_missing_file_becomes_a_short_silence(radio: Library) -> None:
     missing: list[int] = []
     s = source(radio, missing)
     (radio.root / "Band/One/02 B.flac").unlink()
-    first, second, third = s.timeline.around(0, 0, 2)
+    first, second, third = plays_of(s).around(0, 0, 2)
     size = 0
     for data in s.pcm(first.start):
         size += len(data)
@@ -127,48 +133,82 @@ def test_hls(client: TestClient) -> None:
     assert times[0] in client.get(channel["hls"]).text
 
 
-def test_transition(client: TestClient, tmp_path: Path) -> None:
+def test_transition(client: TestClient, radio: Library) -> None:
     def get(one: str, two: str, seconds: float = 5) -> Response:
         params = {"one": one, "two": two, "seconds": seconds}
         return client.get("/api/transition", params=params)
 
+    # The same samples as in the channel, 5 s before and after the change.
+    s = source(radio, [])
+    start = plays_of(s).around(0, 0, 0)[0].start
+    change = 12 * SECOND
+    whole = b""
+    for data in s.pcm(start):
+        whole += data
+        if len(whole) > change + 5 * SECOND:
+            break
     response = get("a/1", "a/2")
-    assert response.headers["content-type"] == "audio/mp4"
-    (tmp_path / "x.m4a").write_bytes(response.content)
-    command = ["ffmpeg", "-v", "error", "-i", tmp_path / "x.m4a", "-f", "s16le", "pipe:1"]
-    sound = subprocess.run(command, check=True, capture_output=True).stdout
-    assert len(sound) / SECOND == pytest.approx(10, abs=0.05)
-    assert bytes(400) not in sound[SECOND // 2 : -SECOND // 2]  # the tone never stops
-    # -3.5 dB for the first track, -6 for the one without a value.
-    samples = memoryview(sound).cast("h")
-    half = len(samples) // 2
-    loud, quiet = max(samples[half // 2 : half - 4000]), max(samples[half + 4000 : -4000])
-    assert loud / quiet == pytest.approx(10 ** (2.5 / 20), rel=0.03)
-
-    part = client.get(response.url, headers={"Range": "bytes=0-1"})
-    assert (part.status_code, part.content) == (206, response.content[:2])
-    [kept] = (tmp_path / "cache/transitions").iterdir()
-    assert kept.read_bytes() == response.content
+    assert response.headers["content-type"] == "audio/wav"
+    assert int(response.headers["content-length"]) == len(response.content)
+    assert response.content[44:] == whole[change - 5 * SECOND : change + 5 * SECOND]
     # A track that is shorter than that is heard from its start.
-    assert get("a/2", "a/3", 8).status_code == 200
+    assert len(get("a/2", "a/3", 8).content) == 44 + round(15.5 * SECOND)
     assert get("a/1", "a/9").status_code == 404
     assert get("a/1", "a/2", 0).status_code == 422
 
 
-def test_only_some_transitions_are_kept(
-    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_listening_to_a_track(client: TestClient, tmp_path: Path) -> None:
+    address = "/api/albums/a/tracks/1/audio"
+
+    def part(range: str) -> Response:
+        return client.get(address, headers={"Range": range})
+
+    whole = client.get(address).content
+    (tmp_path / "x.wav").write_bytes(whole)
+    assert audio.read(tmp_path / "x.wav").stream.duration == pytest.approx(12)
+    # Any part is the same as in the whole, also from the middle of a sample.
+    for first, last in ((0, 1), (0, 43), (40, 60), (44, 99), (700_003, 700_900)):
+        response = part(f"bytes={first}-{last}")
+        assert (response.status_code, response.content) == (206, whole[first : last + 1])
+        assert response.headers["content-range"] == f"bytes {first}-{last}/{len(whole)}"
+    assert part("bytes=2000000-").content == whole[2_000_000:]
+    assert part("bytes=-10").content == whole[-10:]
+    assert part(f"bytes={len(whole)}-").status_code == 416
+    assert part("bytes=-").content == whole
+    assert client.get("/api/albums/a/tracks/9/audio").status_code == 404
+
+
+def test_listening_to_a_damaged_or_shorter_file(
+    client: TestClient, radio: Library
 ) -> None:
-    monkeypatch.setattr("cortege.transition.KEPT", 2)
-    for seconds in (1, 2, 3):
-        params = {"one": "a/1", "two": "a/2", "seconds": seconds}
-        assert client.get("/api/transition", params=params).status_code == 200
-    assert len(list((tmp_path / "cache/transitions").iterdir())) == 2
+    folder = radio.root / "Band/One"
+    (folder / "01 A.flac").write_bytes(b"no sound")
+    tone(folder / "02 B.flac", 5)
+    assert client.get("/api/albums/a/tracks/1/audio").status_code == 404
+    sound = client.get("/api/albums/a/tracks/2/audio").content
+    assert len(sound) == 44 + round(7.5 * SECOND)
+    assert not any(sound[-2 * SECOND :]) and any(sound[4 * SECOND : 5 * SECOND])
 
 
-def test_transition_with_a_broken_file(client: TestClient, radio: Library) -> None:
-    (radio.root / "Band/One/02 B.flac").write_bytes(b"no sound")
-    response = client.get("/api/transition", params={"one": "a/1", "two": "a/2"})
-    assert response.status_code == 422
+def test_the_decoder_stops_when_the_browser_leaves() -> None:
+    closed: list[bool] = []
+
+    def data() -> Generator[bytes]:
+        try:
+            while True:
+                yield b"sound"
+        finally:
+            closed.append(True)
+
+    async def receive() -> dict[str, str]:
+        return {"type": "http.disconnect"}
+
+    async def send(_: object) -> None:
+        await asyncio.sleep(0)
+
+    response = Sound(data(), 200, {})
+    asyncio.run(response({"type": "http"}, receive, send))
+    assert closed
 
 
 def test_hls_with_a_token(client: TestClient) -> None:

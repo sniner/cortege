@@ -17,7 +17,6 @@ export function listenButton(item) {
   const [album, id] = [item.data.album.id, item.data.id].map(encodeURIComponent);
   return button(item.ref, TRACK, "Listen", `Listen to ${item.title}`, {
     address: `/api/albums/${album}/tracks/${id}/audio`,
-    gain: item.gain(),
     parts: [{ track: item.data }],
   });
 }
@@ -28,7 +27,6 @@ export function transitionButton(one, two) {
   const text = `Listen to the transition to ${two.title}`;
   const made = button(`${one.ref}>${two.ref}`, TRANSITION, text, `${text} from ${one.title}`, {
     address: `/api/transition?${new URLSearchParams({ one: one.ref, two: two.ref, seconds: EDGE })}`,
-    gain: 0, // the service has adjusted both
     parts: [{ track: one.data, to: Math.min(EDGE, one.length.average) }, { track: two.data }],
   });
   made.classList.add("transition");

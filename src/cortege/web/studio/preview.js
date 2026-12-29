@@ -4,10 +4,8 @@
 import * as player from "../player.js";
 import { $, duration, toast } from "./common.js";
 
-const UNKNOWN_GAIN = -6; // dB
-
 const audio = $("#preview");
-let playing = null; // { key, address, gain, parts }
+let playing = null; // { key, address, parts }
 
 const at = () => playing.parts.findIndex(({ to = Infinity }) => audio.currentTime < to);
 
@@ -15,9 +13,9 @@ const at = () => playing.parts.findIndex(({ to = Infinity }) => audio.currentTim
 export const previewed = () => (playing ? playing.parts[at()].track : null);
 export const isPlaying = (key) => playing?.key === key;
 
-/** Play a sound, or stop if it is playing. The key names it. A sound has an address, the
- * gain in dB that is still to be applied, and parts: the track that is heard, and to, the
- * second at which the next part begins. The last part has no to. */
+/** Play a sound, or stop if it is playing. The key names it. A sound has an address, and
+ * parts: the track that is heard, and to, the second at which the next part begins. The last
+ * part has no to. */
 export function listen(key, sound) {
   if (isPlaying(key)) return stop();
   const here = (playing = { key, ...sound });
@@ -45,11 +43,7 @@ function changed() {
   draw();
 }
 
-function level() {
-  // A channel is played with this change in volume, so tracks can be compared with it.
-  const gain = Math.min(playing?.gain ?? UNKNOWN_GAIN, 0);
-  audio.volume = player.loudness() * 10 ** (gain / 20);
-}
+const level = () => (audio.volume = player.loudness());
 
 function draw() {
   $("#player").classList.toggle("preview", Boolean(playing));

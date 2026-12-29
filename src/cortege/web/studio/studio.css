@@ -287,7 +287,8 @@ header nav { margin-right: auto; }
   header nav { order: 1; flex-basis: 100%; }
   header .brand { margin-right: auto; }
   #albums { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: .9rem .7rem; }
-  #seek { width: 24vw; }
+  #player { grid-template-columns: 56px 1fr auto; }
+  #player #seek { order: 1; grid-column: 1 / -1; width: 100%; }
   .tracks a, .tracks .track { grid-template-columns: 2.6rem 40px 1fr; gap: .5rem; overflow-wrap: anywhere; }
   .tracks .time:last-child { display: none; }
   #filter { margin-left: -.8rem; margin-right: -.8rem; padding-left: .8rem; padding-right: .8rem; }

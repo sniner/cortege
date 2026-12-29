@@ -381,7 +381,7 @@ All of these can also be set as environment variables, such as `CORTEGE_DATA` fo
 
 - `--host ADDRESS`, `--port PORT`: where to listen, default 127.0.0.1 and 8480
 - `--data DIR`: folder for the database, default `~/.local/share/cortege`
-- `--cache DIR`: folder for scaled covers and transitions, default `~/.cache/cortege`. You can delete it
+- `--cache DIR`: folder for scaled covers, default `~/.cache/cortege`. You can delete it
   at any time.
 - `--scan-at HH:MM`: when to read the library every day, default 04:00; `never` turns
   it off

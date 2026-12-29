@@ -13,12 +13,14 @@ from collections.abc import (
     AsyncIterator,
     Awaitable,
     Callable,
+    Generator,
     Iterable,
     Iterator,
 )
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from importlib import metadata, resources
+from itertools import chain
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -27,17 +29,18 @@ from fastapi import Path as PathParameter
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
+from starlette.types import Receive, Scope, Send
 
 from . import catalog, clips, stations
 from .access import Access, Caller, Gate, UsedToken, allow, from_elsewhere
 from .account_routes import account_routes
 from .covers import SIZES, CoverError, icon, thumbnail
+from .listen import Excerpt, NotPlayable, excerpt
 from .playlist import START, Edge, Node, Playlist, PlaylistError
-from .radio import Radio, Station, find_file
+from .radio import Radio, Station
 from .scan import Progress, Result, ScanRefused, scan
 from .sender import ICY_EVERY, with_token
-from .timeline import Play, gain
-from .transition import Side, TransitionError, transition
+from .timeline import Play
 
 log = logging.getLogger(__name__)
 
@@ -51,21 +54,13 @@ leave a node, chance chooses one by their weight, up to 1. The ids of the nodes 
 to choose within the playlist. An empty playlist has the one edge from `start` to `end`.
 """
 SHOWN_PROBLEMS = 200
+RANGE_RE = re.compile(r"bytes=(?=.*\d)(\d*)-(\d*)")
 FOREVER = "private, max-age=31536000, immutable"
 # hls.js hands the sound to the browser as a blob.
 POLICY = (
     "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; "
     "frame-ancestors 'none'"
 )
-# Browsers do not play every type that Python would name.
-AUDIO_TYPES = {
-    ".flac": "audio/flac",
-    ".mp3": "audio/mpeg",
-    ".m4a": "audio/mp4",
-    ".ogg": "audio/ogg",
-    ".opus": "audio/ogg",
-    ".wav": "audio/wav",
-}
 SHOWN_PLAYS = 10  # before and after the current one
 MAX_ICON = 10_000_000  # bytes
 MAX_CLIP = 500_000_000  # bytes
@@ -158,7 +153,6 @@ class TrackItem(BaseModel):
     sample_rate: int | None
     bit_depth: int | None
     track_gain: float | None
-    album_gain: float | None
     missing: bool
     plays: int
     played: float | None  # when last, as Unix time
@@ -184,7 +178,6 @@ class FoundTrack(BaseModel):
     artist: list[str]
     duration: float | None
     track_gain: float | None  # dB
-    album_gain: float | None
     album: AlbumItem
 
 
@@ -730,6 +723,10 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
         codes = {stations.NotFound: 404, stations.Conflict: 409}
         return JSONResponse({"detail": str(e)}, codes.get(type(e), 422))
 
+    @app.exception_handler(NotPlayable)
+    def not_playable(_: Request, error: NotPlayable) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, 404)
+
     @app.exception_handler(PlaylistError)
     def unplayable(_: Request, e: PlaylistError) -> JSONResponse:
         return JSONResponse({"detail": str(e)}, 422)
@@ -827,49 +824,56 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
         radio.update_now()
 
     @app.get("/api/albums/{album}/tracks/{track}/audio")
-    def sound(con: Database, album: str, track: str) -> FileResponse:
-        """The audio file as it is, to listen to a track on its own."""
-        path = find_file(con, settings.library, album, track)
-        if path is None:
-            raise HTTPException(404, "the file is not there")
-        return FileResponse(
-            path,
-            media_type=AUDIO_TYPES.get(path.suffix.lower()),
-            content_disposition_type="inline",
-        )
+    def sound(con: Database, request: Request, album: str, track: str) -> Response:
+        """A track on its own as WAV, with the volume it has in a channel."""
+        return wav(request, excerpt(con, settings.library, [f"{album}/{track}"]))
 
     @app.get("/api/transition")
     def change(
         con: Database,
+        request: Request,
         one: str,
         two: str,
         seconds: Annotated[float, Query(ge=1, le=60)] = 15,
-    ) -> FileResponse:
+    ) -> Response:
         """The change from one track to another as in a channel: the last seconds of the
-        one and the first of the other. A track is named as in a playlist."""
-        whole = one.partition("/")[0] == two.partition("/")[0]
-        first = side(con, settings.library, one, whole)
-        second = side(con, settings.library, two, whole)
+        one and the first of the other, as WAV. A track is named as in a playlist."""
+        return wav(request, excerpt(con, settings.library, [one, two], seconds))
+
+
+def wav(request: Request, sound: Excerpt) -> Response:
+    """The part of the file that the browser wants."""
+    first, end, status = 0, sound.size, 200
+    if found := RANGE_RE.fullmatch(request.headers.get("range", "")):
+        begin, last = found.groups()
+        first = int(begin) if begin else max(sound.size - int(last), 0)
+        end = min(int(last) + 1, sound.size) if begin and last else sound.size
+        status = 206
+    headers = {"Accept-Ranges": "bytes", "Cache-Control": "no-store"}
+    if first >= end:
+        headers["Content-Range"] = f"bytes */{sound.size}"
+        return Response(status_code=416, headers=headers)
+    if status == 206:
+        headers["Content-Range"] = f"bytes {first}-{end - 1}/{sound.size}"
+    headers["Content-Length"] = str(end - first)
+    return Sound(sound.read(first, end), status, headers)
+
+
+class Sound(StreamingResponse):
+    """Stops the decoder as soon as the browser wants no more, which it does often."""
+
+    def __init__(
+        self, data: Generator[bytes], status: int, headers: dict[str, str]
+    ) -> None:
+        begin = next(data)  # raises NotPlayable while there is no response yet
+        super().__init__(chain([begin], data), status, headers, "audio/wav")
+        self._data = data
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         try:
-            path = transition(first, second, seconds, settings.cache)
-        except (TransitionError, OSError) as e:
-            log.warning("%s, %s: no transition: %s", one, two, e)
-            raise HTTPException(422, "one of the tracks cannot be played") from e
-        return FileResponse(path, media_type="audio/mp4")
-
-
-def side(con: sqlite3.Connection, library: Path, ref: str, whole: bool) -> Side:
-    """A track of a transition; whole: the other one is from the same album."""
-    album, _, track = ref.partition("/")
-    path = find_file(con, library, album, track)
-    row = con.execute(
-        "SELECT duration, track_gain, track_peak, album_gain, album_peak FROM track "
-        "WHERE album = ? AND id = ? AND duration IS NOT NULL",
-        [album, track],
-    ).fetchone()
-    if path is None or row is None:
-        raise HTTPException(404, f"{ref} is not there")
-    return Side(path, row["duration"], gain(row, whole))
+            await super().__call__(scope, receive, send)
+        finally:
+            self._data.close()
 
 
 def natural(name: str) -> list[tuple[int, str]]:
@@ -993,7 +997,6 @@ def found_clip(play: Play) -> UsedTrack:
         artist=[],
         duration=play.duration,
         track_gain=play.gain,
-        album_gain=None,
         album=AlbumItem(id="", title="", artist=[], year=None, cover=None),
         missing=False,
     )
@@ -1094,7 +1097,6 @@ def found_track(row: sqlite3.Row) -> FoundTrack:
         artist=catalog.names(row["artist"]) or album.artist,
         duration=row["duration"],
         track_gain=row["track_gain"],
-        album_gain=row["album_gain"],
         album=album,
     )
 

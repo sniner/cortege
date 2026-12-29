@@ -23,8 +23,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   factors if all of them are selected
 - **Playlists**: every playlist can have a picture of its own, on air or not. Open it and click the
   picture beside its name, the × at the corner removes it. A duplicate starts without it
-- **API**: tracks have their `position` on the album and their `album_gain`, and the tracks of a
-  channel say whether their file is `missing`
+- **API**: tracks have their `position` on the album, and the tracks of a channel say whether their
+  file is `missing`. `/api/transition` returns the transition from one track to another as WAV
 - **Moving a track to another playlist**: drag it from the open playlist onto another one on the
   page Playlists. It is put at the end there
 - **Library**: the + button of a track that is in the open playlist already is a tick. A click adds
@@ -37,6 +37,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   Pictures that were chosen before are kept
 - **API**: the picture is set with `PUT /api/playlists/{id}/icon` and removed with `DELETE`;
   `PUT /api/channels/{channel}/icon` is gone. Playlists have an `icon`, channels have `covers`
+- **API**: `/api/albums/{album}/tracks/{track}/audio` returns the track as WAV with the volume it has
+  in a channel, instead of the original file
 - **Database**: it is converted at the first start, after which older versions of cortege can no
   longer open it. Make a copy of `cortege.db` before the update if you may want to go back
 - **`cortege describe`**: the artist of an album is also taken from the tag `ALBUM ARTIST`, and the
@@ -71,7 +73,10 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 - **Open playlist**: "only in this branch" could make other branches more likely
 - **Timeline of a channel**: tracks whose file is missing are marked there as well, and no longer
   lose their mark in the open playlist
-- **Player of the studio**: on a phone, the cover was on top of the text
+- **Player of the studio**: on a phone, the cover was on top of the text, and the slider left no room
+  for the title
+- **Listening to a track**: in Safari, the slider led to the wrong place in FLAC files. On an iPhone
+  the volume was not that of the channel
 - **"Insert file…"**: some damaged Ogg and Opus files caused an error. AIFF files keep their title
 - **Open playlist**: in a narrow window "on air" covered the title of the track that is playing. It is
   a symbol on the cover now

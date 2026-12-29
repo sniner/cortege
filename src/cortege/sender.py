@@ -22,7 +22,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import IO
 
-from .timeline import Play, Timeline
+from .timeline import Play, Plays
 
 log = logging.getLogger(__name__)
 
@@ -54,17 +54,15 @@ Locate = Callable[[Play], Path | None]
 
 
 class Source:
-    """The sound of a channel as PCM, from a moment on."""
+    """The sound of some plays as PCM, from a moment on."""
 
-    def __init__(
-        self, timeline: Timeline, locate: Locate, missing: Callable[[], None]
-    ) -> None:
-        self.timeline = timeline
+    def __init__(self, plays: Plays, locate: Locate, missing: Callable[[], None]) -> None:
+        self.plays = plays
         self.locate = locate
         self.missing = missing  # called when a file is not there
 
     def pcm(self, start: float) -> Generator[bytes]:
-        play = self.timeline.at(start)
+        play = self.plays.at(start)
         offset = max(0.0, start - play.start) if play else 0.0
         while play:
             written = round(offset * RATE) * FRAME
@@ -73,21 +71,22 @@ class Source:
                 yield data
             failed = written / SECOND - offset < min(1.0, (play.duration - offset) / 2)
             if failed:
-                log.warning(
-                    "%s: %s cannot be played", self.timeline.channel.id, play.label
-                )
+                log.warning("%s: %s cannot be played", self.plays.name, play.label)
                 silence = bytes(round(FAILED * RATE) * FRAME)
                 written += len(silence)
+            else:
+                silence = b""
+            self.plays.finished(play, written / SECOND, failed=failed)
+            if silence:
                 yield silence
-            self.timeline.finished(play, written / SECOND, failed=failed)
-            play = self.timeline.after(play, time.time())
+            play = self.plays.after(play, time.time())
             offset = 0.0
 
     def _decode(self, play: Play, offset: float) -> Iterator[bytes]:
         if (path := self.locate(play)) is None:
             self.missing()
             return
-        seek = ["-ss", f"{offset:.3f}"] if offset else []
+        seek = ["-ss", f"{offset:.6f}"] if offset else []
         sound = f"volume={play.gain:.2f}dB,aresample={RATE}"
         command = [*FFMPEG, *seek, "-i", f"file:{path}", "-map", "0:a:0", "-af", sound]
         command += ["-f", "s16le", "-ac", "2", "pipe:1"]
@@ -121,7 +120,7 @@ class Stream:
 
     def __init__(self, source: Source, backlog: float) -> None:
         self.source = source
-        self.name = source.timeline.channel.id
+        self.name = source.plays.name
         self.start = 0.0  # moment of the timeline at which the stream begins
         self._backlog = backlog
         self._lock = threading.Lock()
@@ -368,7 +367,7 @@ class Mp3(Stream):
         async with contextlib.aclosing(self.listen()) as chunks:
             async for moment, data in chunks:
                 while len(data) >= room:
-                    play = self.source.timeline.at(moment)
+                    play = self.source.plays.at(moment)
                     title = play.label if play else ""
                     yield data[:room] + (icy_title(title) if title != shown else b"\0")
                     shown = title

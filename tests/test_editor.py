@@ -116,15 +116,6 @@ def test_addresses_of_channels_differ(client: TestClient) -> None:
     assert channels == ["fruh", "fruh-2", f"playlist-{id}"]
 
 
-def test_sound_of_a_track(library: Library, client: TestClient) -> None:
-    (library.root / "Band/One/01 A1.flac").write_bytes(b"0123456789")
-    address = "/api/albums/a/tracks/1/audio"
-    response = client.get(address, headers={"Range": "bytes=2-4"})
-    assert (response.status_code, response.content) == (206, b"234")
-    assert response.headers["content-type"] == "audio/flac"
-    assert client.get("/api/albums/a/tracks/9/audio").status_code == 404
-
-
 def test_picture_of_a_playlist(client: TestClient) -> None:
     new = client.post("/api/playlists", json={"name": "Night"}).json()
     playlist = f"/api/playlists/{new['id']}"
