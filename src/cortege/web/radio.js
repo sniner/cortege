@@ -1,19 +1,23 @@
 // The web player. It has two views: the channels to choose from, with a bar for the one
-// being heard, and the large view of that channel with what was played before. What comes
-// next is a surprise.
+// being heard, and the large view of that channel, where a list of what was played before
+// can be opened. What comes next is a surprise.
 
 import { active, button, channels, current, elapsed, here, played, problem, start } from "./channels.js";
 import { $, cover, duration, el, get, icon, showAccount } from "./common.js";
 import * as player from "./player.js";
 
-const PLAYED = 10;
+const PLAYED = 20;
 const wide = matchMedia("(min-width: 800px) and (min-height: 500px)"); // as in style.css; the channels have large covers
 const shown = {}; // what each part of the page shows, to draw only what has changed
 
 /** Whether the large view is shown. It is an entry in the history of the browser, so the
  * back button and the gesture of a phone lead to the channels. */
 const large = () => Boolean(history.state?.large && player.state.channel);
+/** Whether the list of what was played before is open. It is an entry of its own, so going
+ * back closes it first. */
+const listed = () => Boolean(large() && history.state.list);
 let scrolled = 0; // where the list of the channels was left
+let focus = "#open"; // what those who use the keyboard are led to when a view is left
 
 function open(click) {
   if (large()) return;
@@ -22,12 +26,20 @@ function open(click) {
   turn(click.detail === 0);
 }
 
+function list(click) {
+  if (listed()) return history.back();
+  history.pushState({ large: true, list: true }, "");
+  turn(click.detail === 0);
+}
+
 /** Show the view the history asks for. The focus only follows those who use the keyboard,
  * for others the browser would draw a frame around it. */
 function turn(keyboard) {
   draw();
   scrollTo(0, large() ? 0 : scrolled);
-  if (keyboard) (large() ? $("#back") : $("#open")).focus({ preventScroll: true });
+  const next = listed() ? "#close" : !large() ? "#open" : focus === "#close" ? "#before" : "#back";
+  if (keyboard) $(next).focus({ preventScroll: true });
+  focus = next;
 }
 
 /** Draw a part of the page if its data are not those it was drawn for. */
@@ -67,6 +79,9 @@ function draw() {
   $(".brand").hidden = large();
   $("#back").hidden = $("#stage").hidden = !large();
   $("#player").hidden = !channel || large();
+  // In a narrow window the list covers the player.
+  $("#shade").hidden = !listed() || wide.matches;
+  $("#stage").inert = $("header").inert = !$("#shade").hidden;
   if (channel) {
     stage(channel, on);
     small(channel, on);
@@ -80,7 +95,7 @@ function stage(channel, on) {
   document.title = on && track ? `${track.title} · cortege` : "cortege";
   part("channel", [channel.id, channel.name, channel.icon], () => $("#playing-channel").replaceChildren(icon(channel), channel.name));
   part("track", [channel.id, track], () => {
-    $("#playing-cover").replaceChildren(track ? cover(track.album, 800) : icon(channel));
+    $("#playing-cover").replaceChildren(track ? shaped(cover(track.album, 800)) : icon(channel));
     $("#backdrop").replaceChildren(...(track ? [cover(track.album, 96)] : []));
     $("#playing-title").textContent = track?.title ?? "Nothing to play";
     $("#playing-artist").textContent = track?.artist.join(", ") ?? "";
@@ -90,13 +105,24 @@ function stage(channel, on) {
   const time = track && on ? elapsed(channel, track) : 0;
   $("#progress").hidden = !track;
   $("#progress").value = track ? time / track.duration : 0;
-  $("#playing-state").textContent = player.state.problem
-    || (!on ? "Paused" : track ? `${duration(time)} of ${duration(track.duration)}` : "");
-  $("#toggle").textContent = on ? "❚❚" : "▶\ufe0e";
+  const { problem } = player.state;
+  $("#playing-state").textContent = problem || (!on ? "Paused" : track ? duration(time) : "");
+  $("#playing-length").textContent = on && track && !problem ? duration(track.duration) : "";
   $("#toggle").setAttribute("aria-label", on ? "Pause" : "Play");
+  $("#toggle-play").toggleAttribute("hidden", on);
+  $("#toggle-pause").toggleAttribute("hidden", !on);
   const before = played(channel).slice(0, PLAYED);
-  $("#played").hidden = !large() || !before.length;
+  $("#before").hidden = !before.length && !listed();
+  $("#before").setAttribute("aria-expanded", listed());
+  $("#played").hidden = !listed();
   part("played", before, () => $("#played ol").replaceChildren(...before.map(past)));
+}
+
+/** A cover is not always a square. The page gives it the shape of its picture. */
+function shaped(box) {
+  box.querySelector("img")?.addEventListener("load", ({ target }) =>
+    box.style.setProperty("--shape", target.naturalWidth / target.naturalHeight));
+  return box;
 }
 
 /** The bar below the channels. */
@@ -113,17 +139,21 @@ function small(channel, on) {
 
 function past(play) {
   const start = here(play.start).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return el("li", {}, el("span", { class: "time" }, start), cover(play.album, 96),
-    el("span", { class: "text" }, play.title,
-      el("span", { class: "sub" }, `${play.artist.join(", ")} · ${play.album.title}`)));
+  return el("li", {}, cover(play.album, 96),
+    el("span", { class: "text" }, el("span", {}, play.title), el("span", { class: "sub" }, play.artist.join(", "))),
+    el("span", { class: "time" }, start));
 }
 
 // After a reload nothing is being heard, so there is nothing to show large.
 history.replaceState(null, "");
 history.scrollRestoration = "manual";
-addEventListener("popstate", () => turn(document.activeElement === $("#back")));
+addEventListener("popstate", () => turn(document.activeElement.matches(":focus-visible")));
+addEventListener("keydown", (e) => e.key === "Escape" && listed() && history.back());
+wide.addEventListener("change", draw);
 $("#open").addEventListener("click", open);
-$("#back").addEventListener("click", () => history.back());
+$("#back").addEventListener("click", () => history.go(listed() ? -2 : -1));
+$("#before").addEventListener("click", list);
+for (const id of ["#close", "#shade"]) $(id).addEventListener("click", () => history.back());
 $("#toggle").addEventListener("click", () => player.toggle(player.state.channel));
 // Only with HTTPS, and needed for an installed player that has no connection.
 navigator.serviceWorker?.register("/sw.js").catch(() => {});

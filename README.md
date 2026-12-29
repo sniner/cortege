@@ -136,9 +136,9 @@ cortege --library /mnt/music serve
 Before you can use them you need an account, see [Accounts](#accounts).
 
 - http://127.0.0.1:8480/ is the web player for your listeners. It shows the channels and
-  what they play now. A click on a channel plays it and shows it large, with the ten tracks
-  before beside or below it, but not what comes next. "Channels" leads back, while the music
-  goes on.
+  what they play now. A click on a channel plays it and shows it large. A button there
+  opens a list of the tracks before, but not of what comes next. The button with the four
+  squares leads back to the channels, while the music goes on.
 - http://127.0.0.1:8480/studio/ is for you: the channels, the media library, and the
   playlists.
 
@@ -239,7 +239,8 @@ needs an address with HTTPS, see the next section.
 - iPhone and iPad: open the web player in Safari and choose "Add to Home Screen" in the
   share menu. You may have to sign in once more in the app.
 - Android: choose "Install app" or "Add to Home screen" in the menu of Chrome.
-- Computer: Chrome and Edge show a button for it in the address bar.
+- Computer: Chrome, Edge and Brave show a button for it in the address bar. An arrow in the
+  title bar of the app hides that bar, which leaves more room for the player.
 
 The app always loads the current version from cortege. It cannot play without a
 connection.

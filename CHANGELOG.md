@@ -2,6 +2,16 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
+## [Unreleased]
+
+### Changed
+
+- **Web player**: the channel being heard always fits the window, so nothing has to be scrolled. The
+  background has the colours of the cover, also on a phone. What was played before is no longer
+  below the player: a button beside "Play" opens the list. The way
+  back to the channels is now a symbol
+- **Web player as an app**: Chrome, Edge and Brave on a computer can hide the title bar of the app
+
 ## [0.2.3] - 2026-12-28
 
 ### Added
