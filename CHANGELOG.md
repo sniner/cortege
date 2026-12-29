@@ -21,6 +21,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 - **Open playlist**: several tracks can be moved or removed at once, also to another playlist.
   Shift-click selects a range, Cmd-click or Ctrl-click single tracks. Branches go along with their
   factors if all of them are selected
+- **Playlists**: every playlist can have a picture of its own, on air or not. Open it and click the
+  picture beside its name, the × at the corner removes it. A duplicate starts without it
 - **API**: tracks have their `position` on the album and their `album_gain`
 - **Moving a track to another playlist**: drag it from the open playlist onto another one on the
   page Playlists. It is put at the end there
@@ -29,6 +31,13 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Changed
 
+- **Channels**: a channel without a picture of its own shows four covers from its playlist instead of
+  its first letter. The picture is chosen at the open playlist, no longer on the page On air.
+  Pictures that were chosen before are kept
+- **API**: the picture is set with `PUT /api/playlists/{id}/icon` and removed with `DELETE`;
+  `PUT /api/channels/{channel}/icon` is gone. Playlists have an `icon`, channels have `covers`
+- **Database**: it is converted at the first start, after which older versions of cortege can no
+  longer open it. Make a copy of `cortege.db` before the update if you may want to go back
 - **Listening to a track**: its ▶ button becomes ■ while it is playing. A track whose file is
   missing has none
 - **Open playlist**: narrow tracks no longer show their length, which leaves more room for the title.

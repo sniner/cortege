@@ -108,16 +108,23 @@ export function cover(album, size) {
   return box;
 }
 
-/** The icon of a channel, or its first letter on a colour of its own. */
-export function icon(channel) {
-  const box = el("span", { class: "icon", "aria-hidden": "true" });
-  if (channel.icon) {
-    box.append(el("img", { src: channel.icon, alt: "" }));
-    return box;
+/** The picture of a playlist or a channel: its own one, or else four covers from it, or its
+ * first letter on a color. box is the class that gives it its size on the page. */
+export function picture({ icon, covers, name }, box = "cover", size = 96) {
+  const node = el("span", { class: box, "aria-hidden": "true" });
+  if (icon) {
+    node.append(el("img", { src: icon, alt: "" }));
+  } else if (covers.length) {
+    // Always four, or a playlist with one cover would look like a track. Two are put crosswise.
+    const four = covers.length === 2 ? [0, 1, 1, 0] : [0, 1, 2, 3];
+    node.classList.add("mosaic");
+    node.append(...four.map((i) => el("img", { src: `${covers[i % covers.length]}?size=${size}`, alt: "" })));
+  } else {
+    let hue = 0;
+    for (const c of name) hue = (hue * 31 + c.codePointAt(0)) % 360;
+    node.classList.add("letter");
+    node.append(name.trim().charAt(0).toUpperCase());
+    node.style.background = `hsl(${hue} 45% 38%)`;
   }
-  let hue = 0;
-  for (const c of channel.name) hue = (hue * 31 + c.codePointAt(0)) % 360;
-  box.append(channel.name.trim().charAt(0).toUpperCase());
-  box.style.background = `hsl(${hue} 45% 38%)`;
-  return box;
+  return node;
 }

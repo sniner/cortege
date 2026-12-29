@@ -1,4 +1,6 @@
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -107,22 +109,57 @@ def test_other_version_is_refused(tmp_path: Path) -> None:
         catalog.connect(path)
 
 
+@contextmanager
+def older(
+    path: Path, version: int, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[sqlite3.Connection]:
+    """A database as an older cortege has made it."""
+    with monkeypatch.context() as before:
+        before.setattr(catalog, "VERSION", version)
+        before.setattr(catalog, "MIGRATIONS", catalog.MIGRATIONS[:version])
+        con = catalog.connect(path)
+    yield con
+    con.close()
+
+
 def test_accounts_that_managed_others_become_admins(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = tmp_path / "x.db"
-    with monkeypatch.context() as before:
-        before.setattr(catalog, "VERSION", 7)
-        before.setattr(catalog, "MIGRATIONS", catalog.MIGRATIONS[:7])
-        con = catalog.connect(path)
+    with older(path, 7, monkeypatch) as con:
         for name, role in (("Ada", "edit"), ("Bob", "listen")):
             con.execute(
                 "INSERT INTO account (name, key, password, role, created) "
                 "VALUES (?, ?, '', ?, 0)",
                 [name, name, role],
             )
-        con.close()
     con = catalog.connect(path)
     roles = [r["role"] for r in con.execute("SELECT role FROM account ORDER BY name")]
     con.close()
     assert roles == ["admin", "listen"]
+
+
+def test_icons_of_channels_become_those_of_their_playlists(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "x.db"
+    with older(path, 9, monkeypatch) as con:
+        for id in (1, 2, 3):
+            con.execute("INSERT INTO playlist VALUES (?, ?, '', '')", [id, f"List {id}"])
+        channels = [
+            ("off", 1, 1, b"old", 0),
+            ("on", 2, 1, b"new", 1),
+            ("plain", 3, 2, None, 1),
+        ]
+        for id, position, playlist, icon, on_air in channels:
+            con.execute(
+                "INSERT INTO channel (id, name, position, playlist, icon, icon_stamp, "
+                "on_air, open) VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
+                [id, id, position, playlist, icon, icon and icon.decode(), on_air],
+            )
+    con = catalog.connect(path)
+    icons = con.execute("SELECT icon, icon_stamp FROM playlist ORDER BY id").fetchall()
+    kept = con.execute("SELECT id, open FROM channel ORDER BY position").fetchall()
+    con.close()
+    assert [tuple(r) for r in icons] == [(b"new", "new"), (None, None), (None, None)]
+    assert [tuple(r) for r in kept] == [("off", 1), ("on", 1), ("plain", 1)]

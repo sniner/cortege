@@ -11,6 +11,7 @@ import { END, Graph, START } from "./graph.js";
 import { moveTo } from "./move.js";
 import { NameField } from "./name-field.js";
 import { OnAir } from "./on-air.js";
+import { PictureField } from "./picture-field.js";
 import { Search } from "./search.js";
 import { Selection } from "./selection.js";
 import { round, summary } from "./summary.js";
@@ -19,7 +20,7 @@ import { GraphView } from "./view.js";
 const PLACE = "desk"; // in the storage of the browser
 
 /** Tells "changed" when another playlist is opened or none, "edited" when the open one has
- * other content, and "saved". */
+ * other content, and "saved" when a playlist or its picture has been stored. */
 class Desk extends EventTarget {
   draft = null;
   #drawn = null; // the graph as last seen
@@ -31,6 +32,7 @@ class Desk extends EventTarget {
   #search = new Search(this);
   #checks = new Checks(this);
   #name = new NameField(this);
+  #picture = new PictureField(this);
   #selection = new Selection();
   #path = null; // a round chosen by chance
   #linking = null; // the node after which a new branch is to start
@@ -328,6 +330,7 @@ class Desk extends EventTarget {
     $("#unroll").hidden = !this.#path;
     $("#save").disabled = !draft.dirty;
     this.#name.draw();
+    this.#picture.draw();
     this.#drawTrail();
   }
 

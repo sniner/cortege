@@ -91,6 +91,13 @@ class Timeline:
         self._playlist = load_nested(con, self.channel.playlist)
         self.refresh(con)
 
+    def tracks(self) -> list[sqlite3.Row]:
+        """The tracks of the playlist, from the first to the last, as track_rows() has
+        them."""
+        with self._lock:
+            refs = self._playlist.tracks() if self._playlist else []
+            return [self._tracks[ref] for ref in refs if ref in self._tracks]
+
     def refresh(self, con: sqlite3.Connection) -> None:
         """Take over what the catalog says about the tracks now."""
         with self._lock:

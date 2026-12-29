@@ -90,7 +90,6 @@ def test_on_air(client: TestClient) -> None:
     [channel] = client.get("/api/channels").json()
     assert (channel["id"], channel["name"]) == ("late-night", "Late Night")
     assert client.get("/api/playlists").json()[0]["on_air"]
-    client.put("/api/channels/late-night/icon", content=picture())
 
     response = client.delete(address)
     assert response.status_code == 409
@@ -100,10 +99,10 @@ def test_on_air(client: TestClient) -> None:
 
     client.put(f"{address}/on-air", json={"on": False})
     assert client.get("/api/channels").json() == []
-    # The address and the icon are the same the next time.
+    # The address is the same the next time.
     client.put(f"{address}/on-air", json={"on": True})
     [channel] = client.get("/api/channels").json()
-    assert channel["id"] == "late-night" and channel["icon"]
+    assert channel["id"] == "late-night"
     client.put(f"{address}/on-air", json={"on": False})
     assert client.delete(address).status_code == 204
     assert client.put(f"{address}/on-air", json={"on": True}).status_code == 404
@@ -126,19 +125,45 @@ def test_sound_of_a_track(library: Library, client: TestClient) -> None:
     assert client.get("/api/albums/a/tracks/9/audio").status_code == 404
 
 
-def test_icon_of_a_channel(client: TestClient) -> None:
-    playlist = client.post("/api/playlists", json={"name": "Night"}).json()["id"]
-    client.put(f"/api/playlists/{playlist}/on-air", json={"on": True})
-    assert client.get("/api/channels").json()[0]["icon"] is None
-    address = "/api/channels/night/icon"
-    assert client.put(address, content=picture()).status_code == 204
-    icon = client.get("/api/channels").json()[0]["icon"]
+def test_picture_of_a_playlist(client: TestClient) -> None:
+    new = client.post("/api/playlists", json={"name": "Night"}).json()
+    playlist = f"/api/playlists/{new['id']}"
+    assert new["icon"] is None
+    address = f"{playlist}/icon"
+    icon = client.put(address, content=picture()).json()["icon"]
     with Image.open(io.BytesIO(client.get(icon).content)) as image:
         assert (image.format, image.size) == ("PNG", (512, 512))
     assert client.put(address, content=b"text").status_code == 422
     assert client.put(address, content=bytes(10_000_001)).status_code == 413
-    assert client.put("/api/channels/x/icon", content=picture()).status_code == 404
+    assert client.put("/api/playlists/99/icon", content=picture()).status_code == 404
+    assert client.delete("/api/playlists/99/icon").status_code == 404
+
+    # It is there wherever the playlist is, but a copy has to look different.
+    client.put(f"{playlist}/on-air", json={"on": True})
     assert client.get("/api/channels").json()[0]["icon"] == icon
+    assert client.get("/api/playlists").json()[0]["icon"] == icon
+    assert client.post(f"{playlist}/copy").json()["icon"] is None
+    # Saving an older version still works, the picture is not a part of it.
+    assert client.put(playlist, json=branched(new["changed"])).json()["icon"] == icon
+
+    assert client.delete(address).status_code == 204
+    assert client.get("/api/channels").json()[0]["icon"] is None
+    assert client.get(icon).status_code == 404
+
+
+def test_covers_of_a_playlist(library: Library, client: TestClient) -> None:
+    for n in range(5):
+        folder = library.add(f"Band/{n}", f"c{n}", ["Song"], cover="cover.png")
+        (folder / "cover.png").write_bytes(picture())
+    library.scan()
+    # The first one has no cover, and the second one is in it twice.
+    tracks = ["a/1", "c0/1", "c0/1", "c1/1", "c2/1", "c3/1", "c4/1"]
+    id = stations.save_playlist(library.con, "Night", stations.in_order(tracks))
+    covers = client.get(f"/api/playlists/{id}").json()["covers"]
+    assert [c.split("/")[3] for c in covers] == ["c0", "c1", "c2", "c3"]
+    client.put(f"/api/playlists/{id}/on-air", json={"on": True})
+    assert client.get("/api/channels").json()[0]["covers"] == covers
+    assert client.get("/api/playlists").json()[0]["covers"] == covers
 
 
 def test_audience(library: Library, client: TestClient) -> None:

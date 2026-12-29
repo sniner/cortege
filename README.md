@@ -145,7 +145,11 @@ Before you can use them you need an account, see [Accounts](#accounts).
 The page On air of the studio shows since when `cortege serve` has been running, and a
 card for every channel: what it plays, how many people listened during the last day, and
 under "Timeline" what it is going to play and has played. Click a card to see its
-playlist. To give a channel an icon, click the square before its name.
+playlist.
+
+A playlist and its channel are shown with the covers of four albums in it. To use a picture
+of your own instead, open the playlist and click the picture beside its name. The × at its
+corner removes it again.
 
 "Insert file…" plays an audio file from your computer once, for example an announcement.
 It comes after the current track, or after the next one if the current track is about to

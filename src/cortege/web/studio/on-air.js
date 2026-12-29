@@ -4,7 +4,7 @@
 import { active } from "../channels.js";
 import * as player from "../player.js";
 import { audience } from "./audience.js";
-import { $, count, cover, duration, el, get, icon, request, send, toast, user } from "./common.js";
+import { $, choose, count, cover, duration, el, get, picture, request, send, toast, user } from "./common.js";
 import { desk } from "./editor/desk.js";
 import { Track, remember } from "./items.js";
 import { listenButton } from "./listen-button.js";
@@ -46,6 +46,7 @@ export async function show() {
 
 const refresh = () => $("#on-air").hidden || show();
 player.events.addEventListener("change", refresh);
+desk.addEventListener("saved", refresh);
 
 /** Mark the channel whose playlist is shown beside the page. */
 function mark() {
@@ -72,7 +73,7 @@ function card(c, chart) {
   const [showTimeline, program] = timeline(c, i);
   const [showSharing, access] = sharing(c);
   const node = el("section", { class: "station", "data-playlist": c.playlist },
-    el("div", { class: "head" }, picture(c), el("button", { type: "button", class: "name", title: "Show the playlist" }, c.name), c.open ? openMark() : null),
+    el("div", { class: "head" }, picture(c, "icon"), el("button", { type: "button", class: "name", title: "Show the playlist" }, c.name), c.open ? openMark() : null),
     now ? current(now, c.time) : el("p", { class: "dim" }, "Nothing to play. The playlist is empty, or its files are missing."),
     ...waiting.map((p) => next(c, p)),
     chart,
@@ -154,13 +155,6 @@ function channelButton(c) {
 
 // Files that are played once
 
-/** Let the user choose a file; then(file) gets it. */
-function choose(accept, then) {
-  const field = el("input", { type: "file", accept });
-  field.addEventListener("change", () => then(field.files[0]));
-  field.click();
-}
-
 function insertButton(c) {
   const busy = adding.has(c.id);
   const node = el("button", { type: "button", title: "Play an audio file from this computer once, after the current track" },
@@ -200,17 +194,6 @@ function next(c, play) {
   });
   return el("div", { class: "waiting" }, el("span", { class: "text" }, el("span", { class: "dim" }, "Next, once: "), play.title),
     el("span", { class: "time" }, duration(play.duration)), remove);
-}
-
-/** The icon, a click on it chooses another one. */
-function picture(c) {
-  const button = el("button", { type: "button", class: "picture", title: "Choose an icon", "aria-label": `Choose an icon for ${c.name}` }, icon(c));
-  button.addEventListener("click", () => choose("image/*", async (file) => {
-    const response = await request(`/api/channels/${c.id}/icon`, { method: "PUT", body: file });
-    if (!response.ok) toast(`Not changed: ${(await response.json()).detail}.`);
-    show();
-  }));
-  return button;
 }
 
 // Tracks

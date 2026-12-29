@@ -8,7 +8,14 @@ import sqlite3
 import tempfile
 import threading
 import time as clock
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Iterable,
+    Iterator,
+)
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from importlib import metadata, resources
@@ -218,7 +225,8 @@ class ChannelItem(BaseModel):
     name: str
     playlist: int
     parts: list[int]  # its playlist and all playlists in that
-    icon: str | None  # address
+    icon: str | None  # address of the picture of its playlist
+    covers: list[str]  # addresses of up to four, for when there is no icon
     open: bool  # also for people without an account
     listeners: int
     now: PlayItem | None
@@ -268,7 +276,8 @@ class PlaylistItem(BaseModel):
     duration: float  # of one round, on average
     shortest: float
     longest: float
-    covers: list[str]  # addresses of up to four
+    icon: str | None  # address of its own picture
+    covers: list[str]  # addresses of up to four, for when there is no icon
     parts: list[int]  # itself and all playlists in it
     contains: list[int]  # those directly in it, in the order they are played
     on_air: bool  # by itself, not as a part of another one
@@ -282,6 +291,8 @@ class PlaylistDetail(BaseModel):
     id: int
     name: str
     changed: str  # names this version when it is saved again
+    icon: str | None  # like the covers as in PlaylistItem
+    covers: list[str]
     nodes: list[NodeItem]
     edges: list[EdgeItem]
     tracks: dict[str, PlaylistTrack]  # by album id, slash, track id
@@ -612,10 +623,10 @@ def add_radio_routes(app: FastAPI, radio: Radio, gate: Gate) -> None:
         changes = [AudienceItem(time=t, listeners=n) for t, n in found]
         return Audience(end=end, changes=changes)
 
-    @app.get("/api/channels/{channel}/icon/{stamp}")
-    @allow(Access.CHANNEL)
-    def channel_icon(con: Database, channel: str, stamp: str) -> Response:
-        if (png := stations.icon(con, channel, stamp)) is None:
+    @app.get("/api/playlists/{id}/icon/{stamp}")
+    @allow(Access.LISTENER)
+    def playlist_icon(con: Database, id: int, stamp: str) -> Response:
+        if (png := stations.icon(con, id, stamp)) is None:
             raise HTTPException(404, "no such icon")
         return Response(png, media_type="image/png", headers={"Cache-Control": FOREVER})
 
@@ -774,13 +785,21 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
         stations.set_open(con, channel, new.on)
         radio.update_now()
 
-    @app.put("/api/channels/{channel}/icon", status_code=204)
-    def set_icon(con: Database, channel: str, data: PictureData) -> None:
-        """The body is the picture, in any usual format."""
+    @app.put("/api/playlists/{id}/icon")
+    def set_icon(con: Database, id: int, data: PictureData) -> PlaylistDetail:
+        """Give the playlist a picture of its own. The body is the picture, in any usual
+        format."""
         try:
-            stations.set_icon(con, channel, icon(data))
+            stations.set_icon(con, id, icon(data))
         except CoverError as e:
             raise HTTPException(422, str(e)) from e
+        radio.update_now()
+        return playlist_detail(con, id)
+
+    @app.delete("/api/playlists/{id}/icon", status_code=204)
+    def remove_icon(con: Database, id: int) -> None:
+        """The playlist is shown with the covers of its tracks again."""
+        stations.set_icon(con, id, None)
         radio.update_now()
 
     @app.post("/api/channels/{channel}/clips", status_code=201)
@@ -830,13 +849,9 @@ def playlist_item(
     tracks = nested.tracks()
     rows = stations.track_rows(con, tracks)
     length = nested.length({ref: r["duration"] or 0.0 for ref, r in rows.items()})
-    pictures = {
-        address: None
-        for ref in tracks
-        if (r := rows.get(ref))
-        and (address := cover_address(r["album"], r["cover_stamp"]))
-    }
-    row = con.execute("SELECT name FROM playlist WHERE id = ?", [id]).fetchone()
+    row = con.execute(
+        "SELECT name, icon_stamp FROM playlist WHERE id = ?", [id]
+    ).fetchone()
     return PlaylistItem(
         id=id,
         name=row["name"],
@@ -844,7 +859,8 @@ def playlist_item(
         duration=length.average,
         shortest=length.shortest,
         longest=length.longest,
-        covers=list(pictures)[:4],
+        icon=icon_address(id, row["icon_stamp"]),
+        covers=first_covers(rows[ref] for ref in tracks if ref in rows),
         parts=sorted(nested.playlists),
         contains=nested.playlists[id].contained(),
         on_air=any(c.playlist == id for c in channels),
@@ -852,7 +868,9 @@ def playlist_item(
 
 
 def playlist_detail(con: sqlite3.Connection, id: int) -> PlaylistDetail:
-    row = con.execute("SELECT * FROM playlist WHERE id = ?", [id]).fetchone()
+    row = con.execute(
+        "SELECT name, changed, graph FROM playlist WHERE id = ?", [id]
+    ).fetchone()
     if row is None:
         raise stations.NotFound("there is no such playlist")
     graph = stations.from_json(row["graph"])
@@ -860,10 +878,13 @@ def playlist_detail(con: sqlite3.Connection, id: int) -> PlaylistDetail:
     tracks = stations.track_rows(con, [n.track for n in nodes if n.track])
     inner = {n.playlist: None for n in nodes if n.playlist is not None}
     used = stations.channels(con)
+    whole = playlist_item(con, id, used)
     return PlaylistDetail(
         id=id,
         name=row["name"],
         changed=row["changed"],
+        icon=whole.icon,
+        covers=whole.covers,
         nodes=[NodeItem(id=n.id, track=n.track, playlist=n.playlist) for n in nodes],
         edges=[
             EdgeItem(source=e.source, target=e.target, weight=e.weight)
@@ -883,14 +904,14 @@ def playlist_detail(con: sqlite3.Connection, id: int) -> PlaylistDetail:
 
 def channel_item(con: sqlite3.Connection, station: Station, now: float) -> ChannelItem:
     id = station.channel.id
-    stamp = station.channel.icon
     playing = play_items(con, station, station.timeline.around(now, 0, 0))
     return ChannelItem(
         id=id,
         name=station.channel.name,
         playlist=station.channel.playlist,
         parts=sorted(station.channel.parts),
-        icon=f"/api/channels/{id}/icon/{stamp}" if stamp else None,
+        icon=icon_address(station.channel.playlist, station.channel.icon),
+        covers=first_covers(station.timeline.tracks()),
         open=station.channel.open,
         listeners=station.listeners(),
         now=playing[0] if playing else None,
@@ -952,6 +973,16 @@ def has_cover(stamp: str | None) -> bool:
 
 def cover_address(album_id: str, stamp: str | None) -> str | None:
     return f"/api/covers/{album_id}/{stamp}" if has_cover(stamp) else None
+
+
+def icon_address(playlist: int, stamp: str | None) -> str | None:
+    return f"/api/playlists/{playlist}/icon/{stamp}" if stamp else None
+
+
+def first_covers(tracks: Iterable[sqlite3.Row]) -> list[str]:
+    """The first four different covers of some tracks, as track_rows() has them."""
+    addresses = (cover_address(t["album"], t["cover_stamp"]) for t in tracks)
+    return list(dict.fromkeys(a for a in addresses if a))[:4]
 
 
 def album_item(row: sqlite3.Row) -> AlbumItem:

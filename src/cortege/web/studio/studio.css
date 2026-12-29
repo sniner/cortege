@@ -59,9 +59,7 @@ nav a[aria-current] { color: var(--text); border-color: var(--accent); }
 .open-mark { color: var(--accent); }
 .open-mark svg { display: block; width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .open-mark circle { fill: currentColor; stroke: none; }
-.station .picture { padding: 0; border: 0; background: none; font-size: 1.1rem; line-height: 1; }
-.station .picture .icon { margin: 0; }
-.station .picture:hover { outline: 2px solid var(--accent); outline-offset: 2px; }
+.station .head .icon { flex: none; width: 2.4rem; height: 2.4rem; margin: 0; }
 .now { display: grid; grid-template-columns: 56px 1fr auto; gap: .8rem; align-items: center; }
 .now .cover { font-size: 1.3rem; border-radius: 4px; }
 .now .text, .waiting .text { min-width: 0; overflow-wrap: anywhere; }
@@ -131,8 +129,6 @@ button.main { border-color: var(--accent); color: var(--accent); }
 .symbol svg { width: 1.05rem; height: 1.05rem; fill: none; stroke: currentColor; stroke-width: 1.3;
   stroke-linecap: round; stroke-linejoin: round; }
 .parts .symbol { border-color: transparent; background: none; }
-.mosaic { grid-template-columns: 1fr 1fr; overflow: hidden; }
-.mosaic img { object-fit: cover; }
 
 #desk { position: sticky; top: var(--above, 0); width: clamp(360px, 42vw, 760px); flex: none; display: flex;
   flex-direction: column; gap: .5rem; height: calc(100dvh - var(--above, 0px) - var(--below, 0px));
@@ -143,6 +139,13 @@ button.main { border-color: var(--accent); color: var(--accent); }
 #trail button { border: 0; background: none; padding: 0; color: var(--accent); }
 #desk-title, #desk-name { flex: 1; min-width: 6rem; font-size: 1.05rem; font-weight: 600; }
 #desk-title { margin: 0; }
+#desk-picture { position: relative; flex: none; }
+#desk-picture .choose { display: block; padding: 0; border: 0; background: none; }
+#desk-picture .cover { width: 2.6rem; border-radius: 5px; font-size: 1.2rem; }
+#desk-picture .choose:hover { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 5px; }
+#desk-picture .remove { position: absolute; top: -.45rem; right: -.45rem; display: grid; place-items: center;
+  width: 1.15rem; height: 1.15rem; padding: 0; border-radius: 50%; font-size: .85rem; line-height: 1; }
+#desk-picture .remove:hover { border-color: var(--accent); color: var(--accent); }
 #rename { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text;
   margin-left: calc(-.7rem - 1px); border-color: transparent; background: none; }
 #rename:hover { border-color: var(--line); background: var(--card); }

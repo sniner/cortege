@@ -1,7 +1,7 @@
 // What a playlist can hold: tracks, and other playlists. Everything that is on the page is
 // known here by its reference. An element with data-ref can be dragged into the playlist.
 
-import { count, cover, duration, el, plain } from "./common.js";
+import { count, cover, duration, picture, plain } from "./common.js";
 
 const NOBODY = /^various( artists)?$/i; // the artist of a compilation
 
@@ -114,11 +114,7 @@ export class Playlist extends Item {
     return this.data.parts.includes(id);
   }
   picture() {
-    const { covers } = this.data;
-    // Always four, or a playlist with one cover would look like a track. Two are put crosswise.
-    const four = covers.length === 2 ? [0, 1, 1, 0] : [0, 1, 2, 3];
-    const pictures = covers.length ? four.map((i) => el("img", { src: `${covers[i % covers.length]}?size=96`, alt: "" })) : [];
-    return el("span", { class: "cover mosaic" }, ...(pictures.length ? pictures : ["♪"]));
+    return picture(this.data);
   }
 }
 

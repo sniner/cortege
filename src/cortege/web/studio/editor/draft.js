@@ -34,6 +34,8 @@ export class Draft {
     this.id = detail.id;
     this.partOf = detail.part_of;
     this.name = detail.name;
+    this.icon = detail.icon;
+    this.covers = detail.covers; // of the stored version
     this.changed = detail.changed; // names the stored version this one was made from
     this.graph = graph;
     this.#saved = this.#content();
@@ -109,6 +111,7 @@ export class Draft {
       edges: graph.edges.map((e) => ({ source: e.s, target: e.t, weight: e.w })),
     });
     this.changed = detail.changed;
+    this.covers = detail.covers;
     // It may have been edited in the meantime.
     if (this.name === name) this.name = detail.name;
     this.#saved = JSON.stringify([detail.name, graph.nodes, graph.edges]);

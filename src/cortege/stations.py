@@ -37,7 +37,7 @@ class Channel:
     name: str
     playlist: int
     changed: str  # when the playlist or one in it was changed last
-    icon: str | None = None  # stamp of the icon
+    icon: str | None = None  # stamp of the icon of its playlist
     parts: frozenset[int] = frozenset()  # its playlist and all playlists in that
     open: bool = False  # also for people without an account
 
@@ -313,17 +313,19 @@ def change_channel(con: sqlite3.Connection, id: str, name: str, playlist: int) -
         raise NotFound("there is no such channel")
 
 
-def set_icon(con: sqlite3.Connection, id: str, png: bytes) -> None:
-    stamp = hashlib.sha256(png).hexdigest()[:16]
+def set_icon(con: sqlite3.Connection, playlist: int, png: bytes | None) -> None:
+    """Give the playlist a picture of its own, or remove that with None."""
+    stamp = hashlib.sha256(png).hexdigest()[:16] if png else None
     if not con.execute(
-        "UPDATE channel SET icon = ?, icon_stamp = ? WHERE id = ?", [png, stamp, id]
+        "UPDATE playlist SET icon = ?, icon_stamp = ? WHERE id = ?",
+        [png, stamp, playlist],
     ).rowcount:
-        raise NotFound("there is no such channel")
+        raise NotFound("there is no such playlist")
 
 
-def icon(con: sqlite3.Connection, id: str, stamp: str) -> bytes | None:
+def icon(con: sqlite3.Connection, playlist: int, stamp: str) -> bytes | None:
     row = con.execute(
-        "SELECT icon FROM channel WHERE id = ? AND icon_stamp = ?", [id, stamp]
+        "SELECT icon FROM playlist WHERE id = ? AND icon_stamp = ?", [playlist, stamp]
     ).fetchone()
     return row["icon"] if row else None
 
@@ -350,8 +352,9 @@ def channels(con: sqlite3.Connection, *, all: bool = False) -> list[Channel]:
     """The channels that are on air, or all of them."""
     found = []
     for row in con.execute(
-        "SELECT id, name, playlist, icon_stamp, open FROM channel WHERE on_air OR ? "
-        "ORDER BY position, name",
+        "SELECT c.id, c.name, c.playlist, p.icon_stamp, c.open FROM channel c "
+        "JOIN playlist p ON p.id = c.playlist WHERE c.on_air OR ? "
+        "ORDER BY c.position, c.name",
         [all],
     ).fetchall():
         contained = parts(con, row["playlist"])

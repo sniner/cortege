@@ -54,7 +54,7 @@ ACCOUNT = {
 LISTENERS = {
     ("GET", "/api/channels"),
     ("GET", "/api/channels/evening"),
-    ("GET", "/api/channels/evening/icon/1"),
+    ("GET", "/api/playlists/99/icon/1"),
     ("PUT", "/api/channels/evening/listeners/12345678"),
     ("DELETE", "/api/channels/evening/listeners/12345678"),
     ("GET", "/api/covers/1/1"),

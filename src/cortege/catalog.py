@@ -131,7 +131,7 @@ CREATE TABLE part (                -- which playlists are in which, taken from g
 CREATE INDEX part_by_contained ON part (contains);
 """
 
-# A channel that is off keeps its address and its icon for the next time.
+# A channel that is off keeps its address for the next time.
 ON_AIR_SCHEMA = "ALTER TABLE channel ADD COLUMN on_air INTEGER NOT NULL DEFAULT 1;"
 
 CLIP_SCHEMA = """
@@ -182,6 +182,20 @@ ADMIN_SCHEMA = "UPDATE account SET role = 'admin' WHERE role = 'edit';"
 # What a token is good for. If that is more than listening, secret is only its hash.
 TOKEN_ROLE_SCHEMA = "ALTER TABLE token ADD COLUMN role TEXT NOT NULL DEFAULT 'listen';"
 
+# A picture belongs to a playlist, on air or not. If several channels play the same one,
+# that of the first channel is taken.
+PLAYLIST_ICON_SCHEMA = """
+ALTER TABLE playlist ADD COLUMN icon BLOB;        -- PNG
+ALTER TABLE playlist ADD COLUMN icon_stamp TEXT;  -- changes with the icon
+UPDATE playlist SET (icon, icon_stamp) = (
+    SELECT c.icon, c.icon_stamp FROM channel c
+    WHERE c.playlist = playlist.id AND c.icon IS NOT NULL
+    ORDER BY c.on_air DESC, c.position LIMIT 1
+);
+ALTER TABLE channel DROP COLUMN icon;
+ALTER TABLE channel DROP COLUMN icon_stamp;
+"""
+
 # Entry n brings a database from version n to n + 1.
 MIGRATIONS = (
     SCHEMA,
@@ -193,6 +207,7 @@ MIGRATIONS = (
     ACCOUNT_SCHEMA,
     ADMIN_SCHEMA,
     TOKEN_ROLE_SCHEMA,
+    PLAYLIST_ICON_SCHEMA,
 )
 VERSION = len(MIGRATIONS)
 

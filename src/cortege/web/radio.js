@@ -3,7 +3,7 @@
 // can be opened. What comes next is a surprise.
 
 import { active, button, channels, current, elapsed, here, played, problem, start } from "./channels.js";
-import { $, cover, duration, el, get, icon, showAccount } from "./common.js";
+import { $, cover, duration, el, get, picture, showAccount } from "./common.js";
 import * as player from "./player.js";
 
 const PLAYED = 20;
@@ -42,6 +42,9 @@ function turn(keyboard) {
   focus = next;
 }
 
+/** What the name and the picture of a channel depend on. */
+const look = ({ id, name, icon, covers }) => [id, name, icon, covers];
+
 /** Draw a part of the page if its data are not those it was drawn for. */
 function part(name, data, make) {
   const state = JSON.stringify(data);
@@ -54,9 +57,9 @@ function card(channel) {
   const track = current(channel);
   const chosen = player.state.channel?.id === channel.id;
   const node = el("div", { class: chosen ? "channel on" : "channel" },
-    track ? cover(track.album, wide.matches ? 800 : 320) : icon(channel),
+    track ? cover(track.album, wide.matches ? 800 : 320) : picture(channel, "icon", 320),
     el("div", { class: "text" },
-      el("span", { class: "name" }, icon(channel), channel.name),
+      el("span", { class: "name" }, picture(channel, "icon"), channel.name),
       el("span", { class: "title" }, track?.title ?? "Nothing to play"),
       el("span", { class: "sub" }, track?.artist.join(", ") ?? "")),
     button(channel));
@@ -72,7 +75,7 @@ function draw() {
   const { on, channel } = player.state;
   $("#silent").textContent = problem || "There is no channel yet.";
   $("#silent").hidden = !problem && channels.length > 0;
-  const seen = channels.map((c) => [c.id, c.name, c.icon, current(c)]);
+  const seen = channels.map((c) => [look(c), current(c)]);
   part("channels", [seen, on, channel?.id, wide.matches], () => $("#channels").replaceChildren(...channels.map(card)));
   document.body.classList.toggle("large", large());
   $("#channels").hidden = large();
@@ -93,9 +96,9 @@ function draw() {
 function stage(channel, on) {
   const track = current(channel);
   document.title = on && track ? `${track.title} · cortege` : "cortege";
-  part("channel", [channel.id, channel.name, channel.icon], () => $("#playing-channel").replaceChildren(icon(channel), el("span", { class: "name" }, channel.name)));
-  part("track", [channel.id, track], () => {
-    $("#playing-cover").replaceChildren(track ? shaped(cover(track.album, 800)) : icon(channel));
+  part("channel", look(channel), () => $("#playing-channel").replaceChildren(picture(channel, "icon"), el("span", { class: "name" }, channel.name)));
+  part("track", [look(channel), track], () => {
+    $("#playing-cover").replaceChildren(track ? shaped(cover(track.album, 800)) : picture(channel, "icon", 800));
     $("#backdrop").replaceChildren(...(track ? [cover(track.album, 96)] : []));
     $("#playing-title").textContent = track?.title ?? "Nothing to play";
     $("#playing-artist").textContent = track?.artist.join(", ") ?? "";
@@ -129,8 +132,8 @@ function shaped(box) {
 function small(channel, on) {
   const track = current(channel);
   const { problem } = player.state;
-  part("small", [channel.id, channel.name, channel.icon, track, on, problem], () => {
-    $("#small-cover").replaceChildren(track ? cover(track.album, 96) : icon(channel));
+  part("small", [look(channel), track, on, problem], () => {
+    $("#small-cover").replaceChildren(track ? cover(track.album, 96) : picture(channel, "icon"));
     $("#small-title").textContent = track?.title ?? "Nothing to play";
     $("#small-state").textContent = problem || [channel.name, track?.artist.join(", ")].filter(Boolean).join(" · ");
     $("#small-toggle").replaceChildren(button(channel));
