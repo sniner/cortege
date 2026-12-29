@@ -396,6 +396,13 @@ The first time takes a few minutes, because length, format and volume come from 
 audio files; after that only new and changed files are read. New albums need an
 `album.toml`, see above. The settings list the folders that have none.
 
+After that, the service measures how loud each track is at its beginning and its end,
+and whether there is a long silence in it. For this it has to decode every file once. A
+large library takes hours: for 1,500 hours of music on a NAS, expect two to three with
+the four files that are read in parallel by default. Tracks that are on air come first,
+then those in other playlists. Everything works in the meantime, and after a restart it
+goes on where it was. The settings show how far it is.
+
 If you rename or move an album folder, cortege recognizes the album by its `album.toml`.
 An album that is gone from the library is no longer shown, but it is not forgotten: when
 it is back, it is the same album as before. If many albums are gone at once, nothing is

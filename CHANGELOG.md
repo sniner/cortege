@@ -2,6 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
+## [Unreleased]
+
+### Added
+
+- **Loudness of the tracks**: after reading the library, the service measures once how loud each track
+  is at its beginning and its end, and whether there is a long silence in it. The settings show how
+  far it is. This prepares the transitions between tracks, nothing sounds different yet. A large
+  library takes hours, and the database grows by about 700 bytes per track
+
 ## [0.3.1] - 2026-12-29
 
 ### Added

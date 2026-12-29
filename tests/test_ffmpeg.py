@@ -52,7 +52,7 @@ def test_ffmpeg_that_does_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     replace(tmp_path, monkeypatch, "exit 0")
-    assert len(ffmpeg.problems()) == 4
+    assert len(ffmpeg.problems()) == 5
 
 
 def test_ffmpeg_that_hangs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -35,6 +35,7 @@ from .access import Access, Caller, Gate, UsedToken, allow, from_elsewhere
 from .account_routes import account_routes
 from .covers import SIZES, CoverError, icon, thumbnail
 from .listen import Excerpt, NotPlayable, excerpt
+from .meter import Meter, MeterState
 from .playlist import START, Edge, Node, Playlist, PlaylistError
 from .radio import Radio, Station
 from .scanner import Scanner, ScanState
@@ -97,6 +98,7 @@ class LibraryInfo(BaseModel):
     tracks: int
     duration: float
     scan: ScanState
+    measuring: MeterState  # of the loudness of the tracks
 
 
 class AlbumItem(BaseModel):
@@ -309,7 +311,13 @@ ListenerId = Annotated[str, PathParameter(pattern=r"^[A-Za-z0-9-]{8,64}$")]
 def create_app(settings: Settings) -> FastAPI:
     scanner = Scanner(settings.database, settings.library, settings.jobs)
     radio = Radio(settings.database, settings.library, scanner.start)
-    scanner.finished = radio.refresh
+    meter = Meter(settings.database, settings.library, settings.jobs)
+
+    def scanned() -> None:
+        radio.refresh()
+        meter.start()
+
+    scanner.finished = scanned
 
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -323,6 +331,7 @@ def create_app(settings: Settings) -> FastAPI:
         yield
         if daily:
             daily.cancel()
+        await asyncio.to_thread(meter.stop)
         await asyncio.to_thread(radio.stop)
 
     gate = Gate(radio)
@@ -336,7 +345,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.middleware("http")(secure)
     app.state.settings = settings
     app.state.radio = radio
-    add_routes(app, settings, scanner)
+    add_routes(app, settings, scanner, meter)
     account_routes(app, settings.database)
     add_radio_routes(app, radio, gate)
     add_editor_routes(app, settings, radio)
@@ -379,7 +388,7 @@ def wanted(
 Wanted = Annotated[catalog.Filter, Depends(wanted)]
 
 
-def add_routes(app: FastAPI, settings: Settings, scanner: Scanner) -> None:
+def add_routes(app: FastAPI, settings: Settings, scanner: Scanner, meter: Meter) -> None:
     version = metadata.version("cortege")
 
     @app.get("/api/status")
@@ -396,6 +405,7 @@ def add_routes(app: FastAPI, settings: Settings, scanner: Scanner) -> None:
             tracks=t.tracks,
             duration=t.duration,
             scan=scanner.state,
+            measuring=meter.state,
         )
 
     @app.post("/api/library/scan", status_code=202)

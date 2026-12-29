@@ -1,0 +1,69 @@
+import math
+import shutil
+import struct
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from cortege.levels import EDGE, FLOOR, Silence, evaluate, measure, pack, unpack
+
+NOTHING = -math.inf
+needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
+
+
+def test_silence_around_the_sound_is_left_out() -> None:
+    found = evaluate([NOTHING, -80.0, *[-12.0] * 50, -30.0, *[NOTHING] * 20], 7.25)
+    assert (found.first, found.last) == (0.2, 5.3)
+    assert found.head == found.tail == (*[-12.0] * 50, -30.0)
+    assert found.silence is None
+    assert found.duration == 7.25
+
+
+def test_quiet_parts_do_not_count_for_the_loudness() -> None:
+    found = evaluate([-40.0] * 500 + [-10.0] * 100, 60.0)
+    assert found.loudness == pytest.approx(-10.0)
+
+
+def test_only_the_edges_are_kept() -> None:
+    levels = [-10.0 - i / 100 for i in range(1000)]
+    found = evaluate(levels, 100.0)
+    assert found.head == tuple(levels[:EDGE])
+    assert found.tail == tuple(levels[-EDGE:])
+
+
+def test_longest_silence() -> None:
+    sound = [-12.0] * 30
+    found = evaluate(
+        [*sound, *[-60.0] * 5, *sound, *[FLOOR - 1] * 80, *sound, *[NOTHING] * 200], 37.5
+    )
+    assert found.silence == Silence(6.5, 8.0)
+
+
+def test_file_without_sound() -> None:
+    found = evaluate([NOTHING] * 30, 3.0)
+    assert found.loudness is None
+    assert found.head == found.tail == ()
+
+
+def test_stored_levels() -> None:
+    assert unpack(pack([0.4, 0.0, -12.3, -69.9, NOTHING])) == (0, 0, -12.5, -70, -127.5)
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize(("rate", "channels"), [(44100, 2), (48000, 1), (96000, 2)])
+def test_measuring(tmp_path: Path, rate: int, channels: int) -> None:
+    """A second of silence, two of sound, half a second of silence."""
+
+    def level(i: int) -> int:
+        return 8192 if rate <= i < 3 * rate and i // 50 % 2 else 0
+
+    raw = b"".join(struct.pack("<h", level(i)) * channels for i in range(7 * rate // 2))
+    path = tmp_path / "a % 'strange' name.flac"
+    command = ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", str(rate)]
+    command += ["-ac", str(channels), "-i", "pipe:0", f"file:{path}"]
+    subprocess.run(command, input=raw, check=True)
+    found = measure(path)
+    assert found.duration == pytest.approx(3.5, abs=0.0001)
+    assert (found.first, found.last) == (pytest.approx(1.0), pytest.approx(3.0, abs=0.11))
+    assert found.loudness == pytest.approx(-15.05, abs=0.3)

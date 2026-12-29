@@ -14,6 +14,8 @@ export async function status() {
       count(library.tracks, "track"), count(hours, "hour")].join(" · ");
     const scan = library.scan;
     report(scan);
+    measuring(library.measuring);
+    if (library.measuring.running) wait = 5000;
     if (scan.running) wait = 1000;
     // Albums came in or changed while the page was open.
     if (before?.running && (!scan.running || before.step !== scan.step)) reload();
@@ -47,6 +49,12 @@ function report(scan) {
   $("#problems").hidden = !lines.length;
   $("#problems summary").textContent = count(scan.problem_count + scan.undescribed.length, "note");
   $("#problems ul").replaceChildren(...lines.map((l) => el("li", {}, l)));
+}
+
+/** Only shown while it goes on: it needs hours for a large library, but only once. */
+function measuring({ running, done, total }) {
+  $("#measuring").hidden = !running;
+  $("#measuring").textContent = `Measuring the loudness: ${done.toLocaleString("en")} of ${count(total, "track")}`;
 }
 
 $("#rescan").addEventListener("click", async () => {

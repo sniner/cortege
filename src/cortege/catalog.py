@@ -196,6 +196,26 @@ ALTER TABLE channel DROP COLUMN icon;
 ALTER TABLE channel DROP COLUMN icon_stamp;
 """
 
+# How loud each track is at its beginning and its end, see levels.py. This is not in the
+# table track, because the rows there are written anew with every change of an album.toml.
+LEVEL_SCHEMA = """
+CREATE TABLE level (
+    album TEXT NOT NULL REFERENCES album (id) ON DELETE CASCADE,
+    track TEXT NOT NULL,
+    stamp TEXT NOT NULL,           -- of the audio file; valid as long as track has it
+    version INTEGER NOT NULL,      -- of the measurement
+    duration REAL NOT NULL,        -- seconds, exactly
+    loudness REAL,                 -- dB; NULL: the file is silent
+    first REAL NOT NULL,           -- seconds; before it the file is silent
+    last REAL NOT NULL,            -- seconds; after it the file is silent
+    head BLOB NOT NULL,            -- levels from first on
+    tail BLOB NOT NULL,            -- levels up to last
+    silence_start REAL NOT NULL,   -- seconds; the longest silence between two sounds
+    silence REAL NOT NULL,         -- its length in seconds, 0: none
+    PRIMARY KEY (album, track)
+);
+"""
+
 # Entry n brings a database from version n to n + 1.
 MIGRATIONS = (
     SCHEMA,
@@ -208,6 +228,7 @@ MIGRATIONS = (
     ADMIN_SCHEMA,
     TOKEN_ROLE_SCHEMA,
     PLAYLIST_ICON_SCHEMA,
+    LEVEL_SCHEMA,
 )
 VERSION = len(MIGRATIONS)
 

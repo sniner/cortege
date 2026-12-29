@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from .clips import LOUDNESS_RE, PEAK_RE, conversion
+from .levels import STEPS, measuring, values
 from .listen import header
 from .sender import RATE, SECOND, decoding, hls_encoding, mp3_encoding
 
@@ -36,6 +37,7 @@ def problems() -> list[str]:
             "make the HLS streams": make_hls,
             "make the MP3 streams": make_mp3,
             "convert inserted files": convert,
+            "measure the loudness": measure,
         }
         for purpose, trial in trials.items():
             try:
@@ -73,6 +75,12 @@ def convert(folder: Path) -> None:
     said = run(conversion(wav(folder), target))[1]
     if not target.is_file() or not LOUDNESS_RE.search(said) or not PEAK_RE.search(said):
         raise Unable("the loudness is missing")
+
+
+def measure(folder: Path) -> None:
+    levels, samples = values(run(measuring(wav(folder)))[0].decode(errors="replace"))
+    if len(levels) != STEPS or samples != RATE or not all(-20 < x < 0 for x in levels):
+        raise Unable("the levels are not complete")
 
 
 def wav(folder: Path) -> Path:
