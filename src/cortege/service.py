@@ -187,6 +187,12 @@ class FoundTrack(BaseModel):
     album: AlbumItem
 
 
+class UsedTrack(FoundTrack):
+    """A track of a playlist or a channel, which keeps it when its file is gone."""
+
+    missing: bool
+
+
 class ListedTrack(FoundTrack):
     year: int | None  # its own, or that of the album
     playlists: list[UseItem]
@@ -213,7 +219,7 @@ class Place(BaseModel):
     node: str
 
 
-class PlayItem(FoundTrack):
+class PlayItem(UsedTrack):
     places: list[Place]  # from the playlist of the channel to the one with the track
     start: float  # Unix time
     failed: bool
@@ -283,10 +289,6 @@ class PlaylistItem(BaseModel):
     on_air: bool  # by itself, not as a part of another one
 
 
-class PlaylistTrack(FoundTrack):
-    missing: bool
-
-
 class PlaylistDetail(BaseModel):
     id: int
     name: str
@@ -295,7 +297,7 @@ class PlaylistDetail(BaseModel):
     covers: list[str]
     nodes: list[NodeItem]
     edges: list[EdgeItem]
-    tracks: dict[str, PlaylistTrack]  # by album id, slash, track id
+    tracks: dict[str, UsedTrack]  # by album id, slash, track id
     playlists: list[PlaylistItem]  # those in it
     part_of: list[str]  # names of the playlists it is in
 
@@ -891,12 +893,7 @@ def playlist_detail(con: sqlite3.Connection, id: int) -> PlaylistDetail:
             for source in (START, *graph.nodes)
             for e in graph.after(source)
         ],
-        tracks={
-            ref: PlaylistTrack(
-                **found_track(t).model_dump(), missing=bool(t["missing"] or t["gone"])
-            )
-            for ref, t in tracks.items()
-        },
+        tracks={ref: used_track(t) for ref, t in tracks.items()},
         playlists=[playlist_item(con, part, used) for part in inner],
         part_of=stations.users(con, id),
     )
@@ -935,7 +932,7 @@ def play_items(
     con: sqlite3.Connection, station: Station, plays: list[Play]
 ) -> list[PlayItem]:
     found = {
-        ref: found_track(row)
+        ref: used_track(row)
         for ref, row in stations.track_rows(con, [p.track for p in plays]).items()
     } | {p.track: found_clip(p) for p in plays if clips.is_clip(p.track)}
     return [
@@ -954,8 +951,8 @@ def play_items(
     ]
 
 
-def found_clip(play: Play) -> FoundTrack:
-    return FoundTrack(
+def found_clip(play: Play) -> UsedTrack:
+    return UsedTrack(
         id=play.track[1:],
         title=play.label,
         position=0,
@@ -964,6 +961,7 @@ def found_clip(play: Play) -> FoundTrack:
         track_gain=play.gain,
         album_gain=None,
         album=AlbumItem(id="", title="", artist=[], year=None, cover=None),
+        missing=False,
     )
 
 
@@ -1065,3 +1063,9 @@ def found_track(row: sqlite3.Row) -> FoundTrack:
         album_gain=row["album_gain"],
         album=album,
     )
+
+
+def used_track(row: sqlite3.Row) -> UsedTrack:
+    """For the rows of track_rows(), which also have tracks that are gone."""
+    missing = bool(row["missing"] or row["gone"])
+    return UsedTrack(**found_track(row).model_dump(), missing=missing)

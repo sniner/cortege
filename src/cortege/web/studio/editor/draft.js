@@ -98,7 +98,7 @@ export class Draft {
     this.#keepSoon();
   }
 
-  /** The error has the status 409 if the playlist was changed elsewhere. */
+  /** To be called in turn. The error has the status 409 if the playlist was changed elsewhere. */
   async save() {
     const { name, graph, changed } = this;
     const detail = await send("PUT", `/api/playlists/${this.id}`, {

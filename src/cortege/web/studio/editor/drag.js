@@ -42,8 +42,8 @@ export class Adding extends Drag {
     if (id === END) return "before";
     return right ? "beside" : upper ? "before" : "after";
   };
-  async drop(desk, target) {
-    desk.insert(target, await this.load());
+  drop(desk, target) {
+    desk.whenLoaded(this.load, (refs) => desk.insert(target, refs));
   }
 }
 
@@ -192,6 +192,8 @@ export class DragControl {
 
   #move(event) {
     if (!this.#drag) return;
+    // The menu of the right button can keep the release of the button to itself.
+    if (!event.buttons) return this.#end(false);
     const { clientX: px, clientY: py } = event;
     if (!this.#at) {
       if (Math.hypot(px - this.#start[0], py - this.#start[1]) < 6) return;

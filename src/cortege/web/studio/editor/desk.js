@@ -8,6 +8,7 @@ import { Draft } from "./draft.js";
 import { Adding, DragControl, Ending, Linking, Moving, Refused, Tapping } from "./drag.js";
 import { FactorPanel } from "./factor.js";
 import { END, Graph, START } from "./graph.js";
+import { inTurn } from "./in-turn.js";
 import { moveTo } from "./move.js";
 import { NameField } from "./name-field.js";
 import { OnAir } from "./on-air.js";
@@ -66,7 +67,11 @@ class Desk extends EventTarget {
 
   // Opening and closing
 
-  async open(id, trail = []) {
+  open(id, trail = []) {
+    return inTurn(() => this.#load(id, trail));
+  }
+
+  async #load(id, trail) {
     this.#keep();
     const draft = await Draft.open(id);
     this.draft = draft;
@@ -161,7 +166,7 @@ class Desk extends EventTarget {
     let saved = false;
     $("#save").disabled = true;
     try {
-      await store(draft);
+      await inTurn(() => store(draft));
       saved = true;
       $("#conflict").hidden = true;
       toast(this.#onAir.node ? "Saved. The channel goes on with it after the current track." : "Saved.");
@@ -197,11 +202,24 @@ class Desk extends EventTarget {
     this.draw();
   }
 
+  /** Load references and pass them to use(refs), unless the playlist they are for has been
+   * closed in the meantime. */
+  async whenLoaded(load, use) {
+    const { draft } = this;
+    const refs = await load();
+    if (this.draft === draft) use(refs);
+    else toast("Nothing was added, because the playlist is no longer open.");
+  }
+
   insert(place, refs) {
     if (!refs.length) return toast("There is no track that can be added.");
     const refused = refs.map(find).find((item) => this.#refusal(item));
     if (refused) return toast(`${refused.title} ${this.#refusal(refused)}.`);
-    this.#selection.set(this.draft.insert(place, Graph.chain(refs)).slice(-1));
+    try {
+      this.#selection.set(this.draft.insert(place, Graph.chain(refs)).slice(-1));
+    } catch (e) {
+      return toast(e.message);
+    }
     this.#settle();
     this.draw();
     this.#view.reveal(this.selected);
@@ -226,8 +244,6 @@ class Desk extends EventTarget {
     if (this.draft === draft) {
       this.#settle();
       this.draw();
-    } else {
-      draft.keep();
     }
     if (target.saved) this.dispatchEvent(new Event("saved"));
     const [are, stay] = ids.size > 1 ? ["are", "they stay"] : ["is", "it stays"];
@@ -442,7 +458,7 @@ class Desk extends EventTarget {
     this.draw();
   }
 
-  async #click(event) {
+  #click(event) {
     const circle = event.target.closest(".pie, .share");
     if (circle) {
       this.#factor.toggle({ s: circle.dataset.s, t: circle.dataset.t });
@@ -451,7 +467,8 @@ class Desk extends EventTarget {
     const { dataset } = event.target.closest("[data-add], [data-add-album], [data-remove]") ?? {};
     if (!dataset) return;
     if (dataset.remove) this.#remove(new Set([dataset.remove]));
-    else this.#add(dataset.add ? [dataset.add] : await this.#albumRefs(dataset.addAlbum));
+    else if (dataset.add) this.#add([dataset.add]);
+    else this.whenLoaded(() => this.#albumRefs(dataset.addAlbum), (refs) => this.#add(refs));
   }
 
   #key(event) {

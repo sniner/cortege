@@ -27,9 +27,14 @@ export class PictureField {
 
   async #send(method, body) {
     const { draft } = this.#desk;
-    const response = await request(`/api/playlists/${draft.id}/icon`, { method, body });
-    if (!response.ok) return toast(`Not changed: ${reason(await response.json().catch(() => ({}))) ?? `error ${response.status}`}.`);
-    draft.icon = method === "PUT" ? (await response.json()).icon : null;
+    try {
+      const response = await request(`/api/playlists/${draft.id}/icon`, { method, body });
+      const answer = await response.json().catch(() => ({})); // DELETE has none
+      if (!response.ok) throw new Error(reason(answer) ?? `error ${response.status}`);
+      draft.icon = answer.icon ?? null;
+    } catch (e) {
+      return toast(`Not changed: ${e.message}.`);
+    }
     this.#desk.draw();
     this.#desk.dispatchEvent(new Event("saved"));
   }

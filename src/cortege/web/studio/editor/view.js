@@ -62,10 +62,10 @@ export class GraphView {
     this.#rows = area.querySelector("#rows");
   }
 
-  /** state: selected are the ids that are, playing is the id of one, found the ids the search
-   * has found, notes and shares are from the checks, path is a round to show, from the node for which a target is
-   * being chosen, linking whether that is for a new branch, ending the edge whose end is
-   * being moved, factoring the edge whose factor is being set. */
+  /** state: selected are the ids that are, found those of the search, playing is the id of one,
+   * notes and shares are from the checks, path is a round to show, from the node for which a
+   * target is being chosen, linking whether that is for a new branch, ending the edge whose end
+   * is being moved, factoring the edge whose factor is being set. */
   draw(draft, state) {
     this.#draft = draft;
     this.#state = state;

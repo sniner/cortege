@@ -23,7 +23,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   factors if all of them are selected
 - **Playlists**: every playlist can have a picture of its own, on air or not. Open it and click the
   picture beside its name, the × at the corner removes it. A duplicate starts without it
-- **API**: tracks have their `position` on the album and their `album_gain`
+- **API**: tracks have their `position` on the album and their `album_gain`, and the tracks of a
+  channel say whether their file is `missing`
 - **Moving a track to another playlist**: drag it from the open playlist onto another one on the
   page Playlists. It is put at the end there
 - **Library**: the + button of a track that is in the open playlist already is a tick. A click adds
@@ -62,6 +63,15 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 - **Library**: after going back in the browser, the search field could be empty although the list was
   that of a search
 - **Open playlist**: removing the track before some branches changed their factors
+- **Open playlist**: with a click on one playlist and right after it on another, the one that took
+  longer to load was open in the end. It is always the last one now
+- **Open playlist**: an album that was still loading was added to another playlist if that had been
+  opened in the meantime
+- **Open playlist**: after the menu of the right mouse button, a track could stick to the pointer
+- **Open playlist**: "only in this branch" could make other branches more likely
+- **Timeline of a channel**: tracks whose file is missing are marked there as well, and no longer
+  lose their mark in the open playlist
+- **"Insert file…"**: some damaged Ogg and Opus files caused an error. AIFF files keep their title
 - **Open playlist**: in a narrow window "on air" covered the title of the track that is playing. It is
   a symbol on the cover now
 

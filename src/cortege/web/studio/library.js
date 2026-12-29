@@ -206,11 +206,15 @@ export async function reload() {
 }
 
 form.addEventListener("submit", (e) => e.preventDefault());
+const page = () => location.hash.split("?")[0];
 form.q.addEventListener("input", () => {
+  const place = page();
   clearTimeout(typing);
   typing = setTimeout(() => {
     typing = null;
-    change("q", form.q.value, true);
+    // Whoever has gone to another page in the meantime does not want to be called back.
+    if (page() === place) change("q", form.q.value, true);
+    else fill(parameters(left));
   }, 200);
 });
 for (const name of ["genre", "years", "sort"]) form[name].addEventListener("change", () => change(name, form[name].value));

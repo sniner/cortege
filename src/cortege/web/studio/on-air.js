@@ -231,7 +231,7 @@ function planned(play, time) {
     el("span", { class: "text" }, play.title, el("span", { class: "sub" }, origin(play))),
     el("span", { class: "time", title: "Length" }, duration(play.duration)),
   ];
-  const missing = play.failed ? "missing" : null;
+  const missing = play.failed || play.missing ? "missing" : null;
   // It is not in the library, so it can neither be opened nor put into a playlist.
   if (play.clip) return el("li", { class: missing }, el("div", { class: "track" }, ...cells));
   const track = new Track(play);

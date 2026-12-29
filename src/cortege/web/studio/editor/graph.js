@@ -6,7 +6,8 @@ export const END = "end";
 
 const PLACE = "/"; // of the graph that is being inserted; no id of a node has a slash
 
-const round = (w) => Math.round(w * 1000) / 1000;
+/** Never 0, because that is not a weight. */
+const round = (w) => Math.max(Math.round(w * 1000), 1) / 1000;
 
 /** Let an edge with the weight w go on as several ways. If it was the only one from where
  * it comes (alone), they keep their weights, otherwise they share its own. */
@@ -14,7 +15,20 @@ function share(w, alone, ways) {
   // One edge after another: neither weight has an effect yet, but it may when a branch is added.
   if (alone && ways.length === 1) return [{ ...ways[0], w: round(w * ways[0].w) }];
   const total = ways.reduce((sum, e) => sum + e.w, 0);
-  return alone ? ways : ways.map((e) => ({ ...e, w: Math.max(round((w * e.w) / total), 0.001) }));
+  return alone ? ways : ways.map((e) => ({ ...e, w: round((w * e.w) / total) }));
+}
+
+/** Make one edge of those that lead from the same node to the same one, with the sum of their
+ * weights. If that is more than 1, all edges from there are scaled, so the chances stay. */
+function merged(edges) {
+  const found = new Map();
+  const most = new Map();
+  for (const { s, t, w } of edges) {
+    const sum = (found.get(`${s}>${t}`)?.w ?? 0) + w;
+    found.set(`${s}>${t}`, { s, t, w: sum });
+    most.set(s, Math.max(most.get(s) ?? 1, sum));
+  }
+  return [...found.values()].map((e) => ({ ...e, w: round(e.w / most.get(e.s)) }));
 }
 
 export class Graph {
@@ -79,6 +93,7 @@ export class Graph {
    * from there meet again. */
   insert(place, part) {
     const { how, id, edge } = place;
+    if (edge ? !this.edge(edge.s, edge.t) : !this.after(id)) throw new Error("This place is no longer in the playlist.");
     const into = (s, w = 1) => ({ s, t: PLACE, w });
     const outOf = (t, w = 1) => ({ s: PLACE, t, w });
     const { edges } = this;
@@ -95,11 +110,8 @@ export class Graph {
   /** Replace the node PLACE by another graph. What led there leads to its first nodes, and
    * its last ones lead to what came after. */
   #fill(part) {
-    const edges = new Map();
-    const add = (s, t, w) => {
-      const same = edges.get(`${s}>${t}`);
-      edges.set(`${s}>${t}`, { s, t, w: same ? Math.min(round(same.w + w), 1) : w });
-    };
+    const edges = [];
+    const add = (s, t, w) => edges.push({ s, t, w });
     const [first, next] = [part.after(START), this.after(PLACE)];
     const leave = (s, w, alone) => share(w, alone, next).forEach((e) => add(s, e.t, e.w));
     for (const { s, t, w } of this.edges) {
@@ -119,7 +131,7 @@ export class Graph {
       else add(s, t, w);
     }
     const { [PLACE]: _, ...nodes } = this.nodes;
-    return new Graph({ ...nodes, ...part.nodes }, [...edges.values()]);
+    return new Graph({ ...nodes, ...part.nodes }, merged(edges));
   }
 
   /** Some of the nodes (a set of ids) as a graph of their own. A branching goes along with
@@ -237,10 +249,7 @@ export class Graph {
    * where all ways from t meet again. */
   absorb(s, t) {
     const next = this.#rejoin(t);
-    return new Graph(this.nodes, this.edges.flatMap((e) => {
-      if (e.t !== t || e.s === s) return [e];
-      return this.edge(e.s, next) ? [] : [{ ...e, t: next }];
-    }));
+    return new Graph(this.nodes, merged(this.edges.map((e) => (e.t !== t || e.s === s ? e : { ...e, t: next }))));
   }
 
   /** Let a branch end at another node. The node it led to so far needs a second way in. */

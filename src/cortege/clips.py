@@ -14,8 +14,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-import mutagen
-from threnody import TagError
+from mutagen.asf import ASFTags
+from threnody import TagError, open_audio, tags_of
 
 from . import audio
 
@@ -88,11 +88,16 @@ def find(con: sqlite3.Connection, track: str) -> Clip | None:
 
 def title_of(path: Path) -> str | None:
     try:
-        file = mutagen.File(path, easy=True)
-        found = file.get("title") if file is not None else None
-    except (mutagen.MutagenError, ValueError, KeyError):
+        tags: object = open_audio(path).tags
+        title = asf_title(tags) if isinstance(tags, ASFTags) else tags_of(tags).title
+    except TagError:
         return None
-    return str(found[0]).strip()[:200] or None if found else None
+    return (title or "").strip()[:200] or None
+
+
+def asf_title(tags: ASFTags) -> str:
+    """threnody does not know the tags of WMA files."""
+    return next((str(value) for value in tags.get("Title") or []), "")
 
 
 def convert(source: Path, target: Path) -> float:

@@ -1,5 +1,6 @@
 import re
 import shutil
+import struct
 import subprocess
 import time
 from collections.abc import Iterator
@@ -13,7 +14,7 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 from threnody import open_audio
 
-from cortege import audio, stations
+from cortege import audio, clips, stations
 from cortege.accounts import Role
 from cortege.scan import scan
 from cortege.sender import SECOND, Source, icy_title
@@ -138,6 +139,14 @@ def test_hls_with_a_token(client: TestClient) -> None:
         assert client.get(f"/live/test/{plain}").status_code == 401
 
 
+def test_plays_say_whether_the_file_is_missing(
+    client: TestClient, radio: Library
+) -> None:
+    radio.con.execute("UPDATE track SET missing = 1 WHERE title = 'B'")
+    plays = client.get("/api/channels/test/program").json()["plays"]
+    assert {(p["title"], p["missing"]) for p in plays} >= {("A", False), ("B", True)}
+
+
 def test_listeners(client: TestClient) -> None:
     address = "/api/channels/test/listeners/12345678-abcd"
     assert client.put(address).status_code == 204
@@ -162,6 +171,17 @@ def test_only_the_program_tells_what_comes_next(client: TestClient) -> None:
     assert any(p["start"] > program["time"] for p in program["plays"])
 
 
+@pytest.mark.parametrize("error", [struct.error("too short"), IndexError("damaged")])
+def test_title_of_a_damaged_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    def damaged(*_: object, **__: object) -> None:
+        raise error
+
+    monkeypatch.setattr("mutagen.File", damaged)
+    assert clips.title_of(tmp_path / "x.ogg") is None
+
+
 def test_clip(client: TestClient, radio: Library, tmp_path: Path) -> None:
     address = "/api/channels/test/clips"
     binary = {"content-type": "application/octet-stream"}
@@ -181,6 +201,10 @@ def test_clip(client: TestClient, radio: Library, tmp_path: Path) -> None:
     assert first["track_gain"] == pytest.approx(3, abs=1.5)
     plays = client.get("/api/channels/test/program").json()["plays"]
     assert [p["title"] for p in plays if p["clip"]] == ["Hello", "The news"]
+
+    # threnody does not know this format.
+    tone(tmp_path / "z.wma", 1, "title=Old news")
+    assert send((tmp_path / "z.wma").read_bytes(), "z").json()["title"] == "Old news"
 
     # The stream finds the file.
     station = getattr(client.app, "state").radio.stations["test"]
