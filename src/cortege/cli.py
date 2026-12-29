@@ -23,7 +23,6 @@ from .describe import Change, describe, files
 from .playlist import PlaylistError
 from .scan import ScanRefused, scan
 from .service import Settings, create_app
-from .service import verdict as scan_verdict
 
 log = logging.getLogger("cortege")
 
@@ -322,7 +321,7 @@ def run_scan(args: argparse.Namespace) -> int:
             return 2
     for where, what in result.problems:
         log.warning("%s: %s", where, what)
-    print(scan_verdict(result))
+    print(result.verdict())
     return 1 if result.problems else 0
 
 

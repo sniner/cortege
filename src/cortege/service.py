@@ -6,7 +6,6 @@ import logging
 import re
 import sqlite3
 import tempfile
-import threading
 import time as clock
 from collections.abc import (
     AsyncGenerator,
@@ -18,7 +17,7 @@ from collections.abc import (
     Iterator,
 )
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import time
 from importlib import metadata, resources
 from itertools import chain
 from pathlib import Path
@@ -38,7 +37,7 @@ from .covers import SIZES, CoverError, icon, thumbnail
 from .listen import Excerpt, NotPlayable, excerpt
 from .playlist import START, Edge, Node, Playlist, PlaylistError
 from .radio import Radio, Station
-from .scan import Progress, Result, ScanRefused, scan
+from .scanner import Scanner, ScanState
 from .sender import ICY_EVERY, with_token
 from .timeline import Play
 
@@ -53,7 +52,6 @@ id of the track. The edges lead from `start` through the nodes to `end`; where s
 leave a node, chance chooses one by their weight, up to 1. The ids of the nodes are free
 to choose within the playlist. An empty playlist has the one edge from `start` to `end`.
 """
-SHOWN_PROBLEMS = 200
 RANGE_RE = re.compile(r"bytes=(?=.*\d)(\d*)-(\d*)")
 FOREVER = "private, max-age=31536000, immutable"
 # hls.js hands the sound to the browser as a blob.
@@ -85,23 +83,6 @@ class Settings:
     @property
     def database(self) -> Path:
         return self.data / catalog.NAME
-
-
-class Problem(BaseModel):
-    where: str
-    what: str
-
-
-class ScanState(BaseModel):
-    running: bool = False
-    step: str = ""
-    done: int = 0
-    total: int = 0
-    finished: datetime | None = None
-    error: str | None = None  # why the last scan changed nothing
-    problem_count: int = 0
-    problems: list[Problem] = []
-    undescribed: list[str] = []  # folders with music but without album.toml
 
 
 class Status(BaseModel):
@@ -311,88 +292,6 @@ class Switch(BaseModel):
     on: bool
 
 
-class Scanner:
-    """Runs one scan at a time in a thread of its own and knows how it is going."""
-
-    def __init__(self, settings: Settings) -> None:
-        self.settings = settings
-        self.state = ScanState()
-        self.finished: Callable[[], None] = lambda: None
-        self._lock = threading.Lock()
-
-    def start(self) -> bool:
-        """Return False if a scan is running already."""
-        with self._lock:
-            if self.state.running:
-                return False
-            self.state = self.state.model_copy(
-                update={"running": True, "step": "starting", "done": 0, "total": 0}
-            )
-        threading.Thread(target=self._run, name="scan", daemon=True).start()
-        return True
-
-    def _progress(self, step: str, done: int, total: int) -> None:
-        self.state = self.state.model_copy(
-            update={"step": step, "done": done, "total": total}
-        )
-
-    def _run(self) -> None:
-        state = ScanState()
-        try:
-            result = self._scan(self._progress)
-            self.finished()
-            log.info("%s", verdict(result))
-            state.problem_count = len(result.problems)
-            state.problems = [
-                Problem(where=where, what=what)
-                for where, what in result.problems[:SHOWN_PROBLEMS]
-            ]
-            state.undescribed = result.undescribed[:SHOWN_PROBLEMS]
-        except (ScanRefused, OSError, sqlite3.Error, catalog.CatalogError) as e:
-            log.error("scan stopped: %s", e)
-            state.error = str(e)
-        except BaseException as e:
-            state.error = f"{type(e).__name__}: {e}"
-            raise
-        finally:
-            state.finished = datetime.now().astimezone()
-            self.state = state
-
-    def _scan(self, progress: Progress) -> Result:
-        with contextlib.closing(catalog.connect(self.settings.database)) as con:
-            library, jobs = self.settings.library, self.settings.jobs
-            return scan(con, library, jobs=jobs, progress=progress)
-
-    async def daily(self, at: time) -> None:
-        while True:
-            await asyncio.sleep(seconds_until(at, datetime.now()))
-            self.start()
-            # Past the time in any case, even if the clock is set back a little.
-            await asyncio.sleep(60)
-
-
-def seconds_until(at: time, now: datetime) -> float:
-    then = datetime.combine(now.date(), at)
-    if then <= now:
-        then += timedelta(days=1)
-    return (then - now).total_seconds()
-
-
-def verdict(result: Result) -> str:
-    text = (
-        f"{result.albums:,} albums: {result.new:,} new, {result.changed:,} changed, "
-        f"{result.gone:,} gone; {result.read:,} audio files read"
-    )
-    if result.undescribed:
-        text += (
-            f"; {len(result.undescribed):,} folders with music have no album.toml yet, "
-            "run `cortege describe`"
-        )
-    if result.problems:
-        text += f"; {len(result.problems):,} problems"
-    return text
-
-
 def database(request: Request) -> Iterator[sqlite3.Connection]:
     settings: Settings = request.app.state.settings
     # The request may be handled in one thread and closed in another.
@@ -408,7 +307,7 @@ ListenerId = Annotated[str, PathParameter(pattern=r"^[A-Za-z0-9-]{8,64}$")]
 
 
 def create_app(settings: Settings) -> FastAPI:
-    scanner = Scanner(settings)
+    scanner = Scanner(settings.database, settings.library, settings.jobs)
     radio = Radio(settings.database, settings.library, scanner.start)
     scanner.finished = radio.refresh
 

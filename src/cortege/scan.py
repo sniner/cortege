@@ -46,6 +46,20 @@ class Result:
     problems: list[tuple[str, str]] = field(default_factory=list)
     undescribed: list[str] = field(default_factory=list)  # folders without album.toml
 
+    def verdict(self) -> str:
+        text = (
+            f"{self.albums:,} albums: {self.new:,} new, {self.changed:,} changed, "
+            f"{self.gone:,} gone; {self.read:,} audio files read"
+        )
+        if self.undescribed:
+            text += (
+                f"; {len(self.undescribed):,} folders with music have no album.toml yet, "
+                "run `cortege describe`"
+            )
+        if self.problems:
+            text += f"; {len(self.problems):,} problems"
+        return text
+
 
 @dataclass
 class Discovery:

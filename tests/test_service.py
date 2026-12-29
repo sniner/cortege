@@ -13,7 +13,8 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from cortege.accounts import Role
-from cortege.service import Settings, create_app, seconds_until
+from cortege.scanner import seconds_until
+from cortege.service import Settings, create_app
 
 
 @pytest.fixture
