@@ -46,6 +46,7 @@ services:
       - /mnt/music:/music:ro
       - ./data:/data
       - ./cache:/cache
+    # The streams are written here all the time: keep it in memory, not on the disk
     tmpfs:
       - /tmp
     environment:
@@ -58,8 +59,8 @@ services:
   as. This user also has to be able to read the music. On Unraid that is often `99:100`,
   but look at the owner of your files: if only the owner can read them, use that one.
 - `/data` has the database and belongs in your backup. `/cache` can be deleted at any time.
-- `/tmp` gets the short files of the streams, which are written all the time. `tmpfs`
-  keeps them in memory.
+- `/tmp` gets the short files of the streams, about 2 MB for each channel somebody listens
+  to. Without `tmpfs` they are written to the disk.
 - `TZ` decides when it is 4:00 and the library is read.
 - The [first account](#accounts) is added at the start. Remove the two variables
   afterwards if the password should not stay in the file.
@@ -195,9 +196,11 @@ The volume follows the ReplayGain tags of the files. Tracks of the same album th
 each other use the album gain, so there is no jump where one runs into the next. A track
 whose file is missing is skipped.
 
-Sound is only encoded while somebody listens. The short files for HLS are written to the
-folder for temporary files (`TMPDIR`), about 2 MB per channel; on a server it should be in
-memory, because they are written all the time.
+Sound is only encoded while somebody listens. The short files for HLS are written all the
+time, about 2 MB per channel, and old ones are deleted. They are in the folder for temporary
+files, which is `/tmp` on most Linux systems. On a server this folder should be in memory
+(`tmpfs`), as in the [example for Docker](#using-the-docker-image). To use another folder, set
+the environment variable `TMPDIR`.
 
 ## Accounts
 
