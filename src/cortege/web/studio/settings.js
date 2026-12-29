@@ -1,4 +1,4 @@
-// The settings: the accounts. The part about the library is in library.js.
+// The settings: the accounts. The part about the library is in scan.js.
 
 import { $, date, deleting, el, get, send, toast, user } from "./common.js";
 
