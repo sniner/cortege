@@ -277,6 +277,11 @@ TRACK_SORTS = {
     "-plays": "(SELECT count(*) FROM play p WHERE p.album = t.album AND p.track = t.id "
     f"AND NOT p.failed) DESC, {TRACK_ARTIST}, a.year, a.title_sort",
 }
+# What was measured of a track (t), if its file is still the same. Without that, all of these
+# columns are NULL.
+LEVELS = "LEFT JOIN level l ON l.album = t.album AND l.track = t.id AND l.stamp = t.stamp"
+LEVEL_COLUMNS = "l.silence_start, l.silence"
+
 ARTICLE_RE = re.compile(r"^(?:the|die|der|das)\s+(?=\S)")
 WORD_RE = re.compile(r"[^\W_]+")
 
@@ -416,11 +421,11 @@ def find_tracks(
     ]
     texts = "JOIN track_text x ON x.album = t.album AND x.id = t.id "
     source = (
-        "FROM track t JOIN album a ON a.id = t.album "
+        f"FROM track t JOIN album a ON a.id = t.album {LEVELS} "
         f"{texts if 'query' in values else ''}WHERE {' AND '.join(conditions)}"
     )
     columns = (
-        f"t.*, {TRACK_YEAR} AS year, a.title AS album_title, "
+        f"t.*, {LEVEL_COLUMNS}, {TRACK_YEAR} AS year, a.title AS album_title, "
         "a.artist AS album_artist, a.year AS album_year, a.cover_stamp"
     )
     order = f"{TRACK_SORTS[sort or 'match']}, t.album, t.position"
@@ -452,7 +457,9 @@ def album(con: sqlite3.Connection, album_id: str) -> sqlite3.Row | None:
 
 def tracks(con: sqlite3.Connection, album_id: str) -> list[sqlite3.Row]:
     return con.execute(
-        "SELECT * FROM track WHERE album = ? ORDER BY position", [album_id]
+        f"SELECT t.*, {LEVEL_COLUMNS} FROM track t {LEVELS} "
+        "WHERE t.album = ? ORDER BY t.position",
+        [album_id],
     ).fetchall()
 
 

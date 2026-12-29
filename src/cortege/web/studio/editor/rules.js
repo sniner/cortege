@@ -36,7 +36,15 @@ function* missingFile(graph, item) {
   }
 }
 
-const RULES = [artistInARow, songAgain, missingFile];
+/** Often there is a hidden track after it, and it may well be wanted. */
+function* longSilence(graph, item) {
+  for (const id of Object.keys(graph.nodes)) {
+    const silence = item(id)?.silence;
+    if (silence) yield [id, silence];
+  }
+}
+
+const RULES = [artistInARow, songAgain, missingFile, longSilence];
 
 /** The nodes to look at, each with a set of reasons. */
 export function check(graph, item) {

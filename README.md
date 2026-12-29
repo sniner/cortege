@@ -344,6 +344,8 @@ it:
   their album are left out.
 - The song is in the playlist more than once, on this or another album. The same song on
   two branches of which only one is played does not count.
+- There are 5 seconds or more of silence in the middle of it, often before a hidden track.
+  That may be what you want; the page of its album says where the silence is, too.
 - The file is missing.
 
 "3 to check" above the tracks is the number of such places, and a click goes to the next

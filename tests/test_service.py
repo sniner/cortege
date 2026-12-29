@@ -12,7 +12,10 @@ from conftest import Library, picture, sign_in
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from cortege import catalog
 from cortege.accounts import Role
+from cortege.levels import Levels, Silence
+from cortege.meter import store
 from cortege.scanner import seconds_until
 from cortege.service import Settings, create_app
 
@@ -82,6 +85,17 @@ def test_scan_on_request(library: Library, client: TestClient) -> None:
     assert state["albums"] == 1
     # The files are empty, so the real reader cannot make sense of them.
     assert state["scan"]["problem_count"] == 2
+
+
+def test_silence_in_a_track(library: Library, client: TestClient) -> None:
+    library.add("Band/Album", "a")
+    library.scan()
+    row = catalog.tracks(library.con, "a")[0]
+    store(library.con, row, Levels(100.0, -12.0, 0.0, 99.0, silence=Silence(40.0, 7.0)))
+    album = client.get("/api/albums/a").json()
+    found = client.get("/api/tracks").json()["items"]
+    for tracks in (album["tracks"], found):
+        assert [t["silence"] for t in tracks] == [{"start": 40, "length": 7}, None]
 
 
 def test_pages(client: TestClient) -> None:

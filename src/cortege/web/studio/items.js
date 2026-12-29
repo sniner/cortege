@@ -3,6 +3,7 @@
 
 import { count, cover, duration, picture, plain } from "./common.js";
 
+const LONG = 5; // seconds of silence within a track that a listener may take for a fault
 const NOBODY = /^various( artists)?$/i; // the artist of a compilation
 
 class Item {
@@ -24,6 +25,10 @@ class Item {
   /** Whether it comes right after another one on their album. */
   continues() {
     return false;
+  }
+  /** What there is to say about a long silence in the middle of it, or null. */
+  get silence() {
+    return null;
   }
   /** Whether it can be listened to on its own. */
   get audible() {
@@ -59,6 +64,11 @@ export class Track extends Item {
   }
   get missing() {
     return Boolean(this.data.missing);
+  }
+  get silence() {
+    const { start, length } = this.data.silence ?? { length: 0 };
+    if (length < LONG) return null;
+    return `${length < 60 ? `${Math.round(length)} s` : `${duration(length)} min`} of silence at ${duration(start)}`;
   }
   /** What the search in the playlist looks at. */
   get words() {
@@ -137,6 +147,7 @@ export function tracksOf(album) {
     position: t.position,
     artist: t.artist.length ? t.artist : artist,
     duration: t.duration,
+    silence: t.silence,
     album: { id, title, artist, year, cover },
   }));
 }

@@ -95,8 +95,8 @@ function rows(album) {
     ].filter(Boolean).join(" · ");
     const played = t.plays
       ? `Played ${t.plays === 1 ? "once" : count(t.plays, "time")}, last on ${t.played_on}, ${day(t.played)}` : "";
-    const lines = [t.artist.join(", "), credits, played, t.missing ? "The file is missing" : ""].filter(Boolean);
     const ref = refs.get(t.id);
+    const lines = [t.artist.join(", "), credits, played, find(ref)?.silence, t.missing ? "The file is missing" : ""].filter(Boolean);
     out.push(el("tr", { class: t.missing ? "missing" : null, "data-ref": ref },
       el("td", { class: "number" }, String(number)),
       el("td", {}, t.title, ...lines.map((c) => el("span", { class: "sub" }, c)), uses(`${album.id}/${t.id}`, t.playlists)),

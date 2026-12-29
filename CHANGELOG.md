@@ -10,6 +10,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   is at its beginning and its end, and whether there is a long silence in it. The settings show how
   far it is. This prepares the transitions between tracks, nothing sounds different yet. A large
   library takes hours, and the database grows by about 700 bytes per track
+- **Open playlist**: a track with 5 seconds or more of silence in the middle of it is yellow, with
+  the length and the place. The page of its album says it too
+- **API**: a track has `silence`, the longest one between two sounds
 
 ## [0.3.1] - 2026-12-29
 

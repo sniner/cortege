@@ -63,6 +63,24 @@ def test_measures_once(library: Library, measured: Measured) -> None:
     assert measured.files == []
 
 
+def test_silence_of_a_track(library: Library, measured: Measured) -> None:
+    folder = library.add("Band/Album", "a", ["One"])
+    library.scan()
+
+    def silences() -> list[float | None]:
+        found = catalog.find_tracks(library.con, catalog.Filter(), None, 0, 10)[1]
+        rows = [*catalog.tracks(library.con, "a"), *found]
+        rows += stations.track_rows(library.con, ["a/1"]).values()
+        return [row["silence"] for row in rows]
+
+    assert silences() == [None] * 3
+    run(library, measured)
+    assert silences() == [7.0] * 3
+    (folder / "01 One.flac").write_bytes(b"another recording")
+    library.scan()
+    assert silences() == [None] * 3
+
+
 def test_replaced_file_is_measured_again(library: Library, measured: Measured) -> None:
     folder = library.add("Band/Album", "a")
     library.scan()

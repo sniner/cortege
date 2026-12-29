@@ -120,6 +120,11 @@ class UseItem(BaseModel):
     times: int  # how often the track is in it
 
 
+class Silence(BaseModel):
+    start: float  # seconds from the beginning
+    length: float
+
+
 class TrackItem(BaseModel):
     id: str
     title: str
@@ -136,6 +141,7 @@ class TrackItem(BaseModel):
     sample_rate: int | None
     bit_depth: int | None
     track_gain: float | None
+    silence: Silence | None  # as in FoundTrack
     missing: bool
     plays: int
     played: float | None  # when last, as Unix time
@@ -161,6 +167,7 @@ class FoundTrack(BaseModel):
     artist: list[str]
     duration: float | None
     track_gain: float | None  # dB
+    silence: Silence | None  # the longest between two sounds, if it was measured
     album: AlbumItem
 
 
@@ -906,6 +913,7 @@ def found_clip(play: Play) -> UsedTrack:
         artist=[],
         duration=play.duration,
         track_gain=play.gain,
+        silence=None,
         album=AlbumItem(id="", title="", artist=[], year=None, cover=None),
         missing=False,
     )
@@ -987,6 +995,7 @@ def track_item(
         "played": played["start"] if played else None,
         "played_on": played["channel"] if played else None,
         "playlists": use_items(uses),
+        "silence": silence(row),
     }
     return TrackItem.model_validate(values)
 
@@ -1006,8 +1015,14 @@ def found_track(row: sqlite3.Row) -> FoundTrack:
         artist=catalog.names(row["artist"]) or album.artist,
         duration=row["duration"],
         track_gain=row["track_gain"],
+        silence=silence(row),
         album=album,
     )
+
+
+def silence(row: sqlite3.Row) -> Silence | None:
+    length = row["silence"]
+    return Silence(start=row["silence_start"], length=length) if length else None
 
 
 def used_track(row: sqlite3.Row) -> UsedTrack:
