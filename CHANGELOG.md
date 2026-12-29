@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
+## [Unreleased]
+
+### Fixed
+
+- **Web player as an app**: on an iPhone the background now reaches to the top of the screen. The app
+  has to be removed from the Home Screen and added again for this
+
 ## [0.2.4] - 2026-12-29
 
 ### Changed

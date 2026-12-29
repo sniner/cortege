@@ -158,6 +158,11 @@ html:has(.large) { scrollbar-gutter: auto; }
   .channel > .icon { width: 84px; height: 84px; }
   #volume { display: none; }
 }
+/* Installed on an iPhone, the page reaches below the clock, which is always white. */
+@media (display-mode: standalone) and (prefers-color-scheme: light) {
+  body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 5; height: env(safe-area-inset-top); pointer-events: none;
+    background: linear-gradient(rgb(0 0 0 / .55) 60%, transparent); }
+}
 /* Installed on a computer, the bar of the page takes the place of the title bar. */
 @media (display-mode: window-controls-overlay) {
   body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(titlebar-area-height); app-region: drag; }
