@@ -67,6 +67,7 @@ HEARD_PLAYS = 14
 CHECK_EVERY = 10.0  # seconds between two checks of the listener of an MP3 stream
 
 Sort = Literal["artist", "title", "year", "-year", "-added", "-plays"]
+TrackSort = Literal["match", "artist", "title", "year", "-year", "-added", "-plays"]
 
 
 @dataclass(frozen=True)
@@ -176,6 +177,7 @@ class FoundTrack(BaseModel):
 
 
 class ListedTrack(FoundTrack):
+    year: int | None  # its own, or that of the album
     playlists: list[UseItem]
 
 
@@ -187,6 +189,7 @@ class TrackPage(BaseModel):
 class Count(BaseModel):
     name: str
     albums: int
+    tracks: int
 
 
 class Choices(BaseModel):
@@ -453,6 +456,19 @@ async def secure(
     return response
 
 
+def wanted(
+    q: str = "",
+    genre: str | None = None,
+    artist: str | None = None,
+    first_year: Annotated[int | None, Query(alias="from")] = None,
+    last_year: Annotated[int | None, Query(alias="to")] = None,
+) -> catalog.Filter:
+    return catalog.Filter(q, genre, artist, first_year, last_year)
+
+
+Wanted = Annotated[catalog.Filter, Depends(wanted)]
+
+
 def add_routes(app: FastAPI, settings: Settings, scanner: Scanner) -> None:
     version = metadata.version("cortege")
 
@@ -480,23 +496,18 @@ def add_routes(app: FastAPI, settings: Settings, scanner: Scanner) -> None:
     @app.get("/api/choices")
     def choices(con: Database) -> Choices:
         return Choices(
-            genres=[Count(name=n, albums=c) for n, c in catalog.genres(con)],
-            decades=[Count(name=str(d), albums=c) for d, c in catalog.decades(con)],
+            genres=choice_items(catalog.genres(con)),
+            decades=choice_items(catalog.decades(con)),
         )
 
     @app.get("/api/albums")
     def albums(
         con: Database,
-        q: str = "",
-        genre: str | None = None,
-        artist: str | None = None,
-        first_year: Annotated[int | None, Query(alias="from")] = None,
-        last_year: Annotated[int | None, Query(alias="to")] = None,
+        wanted: Wanted,
         sort: Sort = "artist",
         offset: Annotated[int, Query(ge=0)] = 0,
-        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        limit: Annotated[int, Query(ge=0, le=500)] = 100,
     ) -> AlbumPage:
-        wanted = catalog.Filter(q, genre, artist, first_year, last_year)
         total, rows = catalog.albums(con, wanted, sort, offset, limit)
         return AlbumPage(total=total, items=[album_item(r) for r in rows])
 
@@ -511,16 +522,21 @@ def add_routes(app: FastAPI, settings: Settings, scanner: Scanner) -> None:
     @app.get("/api/tracks")
     def tracks(
         con: Database,
-        q: str,
-        limit: Annotated[int, Query(ge=1, le=500)] = 50,
+        wanted: Wanted,
+        sort: TrackSort | None = None,
+        offset: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=0, le=500)] = 50,
     ) -> TrackPage:
-        """Find tracks by the beginnings of words in title, artist and album."""
-        total, rows = catalog.find_tracks(con, q, limit)
+        """Find tracks by the beginnings of words in title, artist and album. Without
+        sort, the best matches are first."""
+        total, rows = catalog.find_tracks(con, wanted, sort, offset, limit)
         refs = [stations.reference(r["album"], r["id"]) for r in rows]
         uses = stations.uses(con, refs)
         items = [
             ListedTrack(
-                **found_track(row).model_dump(), playlists=use_items(uses.get(ref, []))
+                **found_track(row).model_dump(),
+                year=row["year"],
+                playlists=use_items(uses.get(ref, [])),
             )
             for ref, row in zip(refs, rows, strict=True)
         ]
@@ -940,6 +956,10 @@ def album_item(row: sqlite3.Row) -> AlbumItem:
         year=row["year"],
         cover=cover_address(row["id"], row["cover_stamp"]),
     )
+
+
+def choice_items(counts: dict[str, catalog.Count]) -> list[Count]:
+    return [Count(name=n, albums=c.albums, tracks=c.tracks) for n, c in counts.items()]
 
 
 def use_items(uses: list[stations.Use]) -> list[UseItem]:

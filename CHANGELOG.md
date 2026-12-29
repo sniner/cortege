@@ -6,6 +6,12 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Added
 
+- **Library**: a switch beside the search field shows albums or tracks, with the number of each that
+  were found. The genre, the year and the order apply to tracks too, tracks can be browsed without
+  a search, and the list goes on as you scroll instead of ending after the best 50. The browser
+  remembers which of the two was used last
+- **`GET /api/tracks`**: takes `genre`, `artist`, `from`, `to`, `sort` and `offset` like
+  `/api/albums`, and `q` can be left out. Each track has its `year`
 - **Moving a track to another playlist**: drag it from the open playlist onto another one on the
   page Playlists. It is put at the end there
 - **Library**: the + button of a track that is in the open playlist already is a tick. A click adds
@@ -22,6 +28,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 - **Library**: the search and the filters were lost on the way to another page and back. "Library" in
   the menu leads back to them now, and a second click shows all albums
+- **Library**: a search typed on the page of an album had no visible effect. It shows the results now
+- **Library**: after going back in the browser, the search field could be empty although the list was
+  that of a search
 - **Open playlist**: in a narrow window "on air" covered the title of the track that is playing. It is
   a symbol on the cover now
 

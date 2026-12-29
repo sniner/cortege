@@ -37,6 +37,12 @@ def test_albums_and_album(library: Library, client: TestClient) -> None:
     assert [t["title"] for t in album["tracks"]] == ["One", "Two"]
     assert client.get("/api/albums/x").status_code == 404
     assert client.get("/api/tracks", params={"q": "two"}).json()["total"] == 1
+    page = client.get("/api/tracks", params={"from": 1984, "offset": 1}).json()
+    assert (page["total"], [t["title"] for t in page["items"]]) == (2, ["Two"])
+    assert page["items"][0]["year"] == 1984
+    assert client.get("/api/tracks", params={"limit": 0}).json() == {
+        "total": 2, "items": []
+    }  # fmt: skip
     assert client.get("/api/library").json()["tracks"] == 2
 
 

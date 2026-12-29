@@ -1,7 +1,7 @@
 // What the settings show of the library: how much is in it, and how reading it goes.
 
 import { $, count, el, get, request } from "./common.js";
-import { refresh } from "./library.js";
+import { reload } from "./library.js";
 
 let before = null; // the scan as last seen
 
@@ -16,7 +16,7 @@ export async function status() {
     report(scan);
     if (scan.running) wait = 1000;
     // Albums came in or changed while the page was open.
-    if (before?.running && (!scan.running || before.step !== scan.step)) refresh();
+    if (before?.running && (!scan.running || before.step !== scan.step)) reload();
     before = scan;
   } catch (e) {
     $("#scan").textContent = "The service does not answer.";

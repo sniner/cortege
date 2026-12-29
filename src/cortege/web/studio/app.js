@@ -25,18 +25,18 @@ function route() {
   for (const id of PAGES) $(`#${id}`).hidden = id !== page;
   const browsing = page === "list" || page === "album";
   $("#filter").hidden = !browsing;
+  if (chosen) album.show(decodeURIComponent(chosen[1]));
+  else if (page === "list") library.show();
+  else if (page === "playlists") playlists.show();
+  else if (page === "settings") settings.show();
+  else onAir.show();
   const here = browsing ? "#/library" : ["playlists", "settings"].includes(page) ? `#/${page}` : "#/";
-  // It leads back to the search that was left, and from there to all albums.
-  $("#to-library").href = page === "list" ? "#/library" : library.last();
+  // It leads back to the search that was left, and from there to everything.
+  $("#to-library").href = page === "list" ? library.everything() : library.last();
   for (const link of document.querySelectorAll("nav a, #gear")) {
     if (link.getAttribute("href").split("?")[0] === here) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  if (chosen) album.show(decodeURIComponent(chosen[1]));
-  else if (page === "list") library.showList(library.parameters(), hash);
-  else if (page === "playlists") playlists.show();
-  else if (page === "settings") settings.show();
-  else onAir.show();
 }
 
 // The playlist and the player keep their place while the page is scrolled.
@@ -59,7 +59,7 @@ Object.assign(user, visitor.me);
 
 history.scrollRestoration = "manual";
 addEventListener("hashchange", route);
-await Promise.all([library.start(), bar.start({
+await Promise.all([library.reload(), bar.start({
   instead: previewed,
   link: (track) => (track.clip ? null : `#/album/${track.album.id}`),
 }), desk.restore()]);

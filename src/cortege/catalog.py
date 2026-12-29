@@ -4,9 +4,10 @@ import json
 import re
 import sqlite3
 import unicodedata
-from collections.abc import Iterator
+from collections import defaultdict
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 NAME = "cortege.db"
@@ -195,7 +196,15 @@ MIGRATIONS = (
 )
 VERSION = len(MIGRATIONS)
 
-SORTS = {
+# The conditions a Filter can set and the orders to choose from, for the table album (a).
+ALBUM_CONDITIONS = {
+    "query": "a.id IN (SELECT id FROM album_text WHERE album_text MATCH :query)",
+    "genre": "a.id IN (SELECT album FROM album_genre WHERE genre = :genre)",
+    "artist": "a.id IN (SELECT album FROM album_name WHERE name = :artist)",
+    "first_year": "a.year >= :first_year",
+    "last_year": "a.year <= :last_year",
+}
+ALBUM_SORTS = {
     "artist": "a.artist_sort, a.year, a.title_sort",
     "title": "a.title_sort, a.artist_sort",
     "year": "a.year IS NULL, a.year, a.artist_sort, a.title_sort",
@@ -203,6 +212,34 @@ SORTS = {
     "-added": "a.added DESC, a.artist_sort, a.year, a.title_sort",
     "-plays": "(SELECT count(*) FROM play p WHERE p.album = a.id AND NOT p.failed) DESC, "
     "a.artist_sort, a.year, a.title_sort",
+}
+
+# The same for the table track (t), joined with its album. What a track says about itself
+# goes before what the album says.
+TRACK_ARTIST = (
+    "CASE WHEN t.artist = '[]' THEN a.artist_sort ELSE artist_key(t.artist) END"
+)
+TRACK_GENRES = "json_each(CASE WHEN t.genres = '[]' THEN a.genres ELSE t.genres END)"
+TRACK_YEAR = "coalesce(nullif(CAST(substr(t.date, 1, 4) AS INTEGER), 0), a.year)"
+TRACK_CONDITIONS = {
+    "query": "track_text MATCH :query",
+    "genre": f"EXISTS (SELECT 1 FROM {TRACK_GENRES} WHERE value = :genre)",
+    # An artist also has the tracks with guests, which have names of their own.
+    "artist": "(EXISTS (SELECT 1 FROM json_each(t.artist) WHERE value = :artist) "
+    "OR EXISTS (SELECT 1 FROM json_each(a.artist) WHERE value = :artist))",
+    "first_year": f"{TRACK_YEAR} >= :first_year",
+    "last_year": f"{TRACK_YEAR} <= :last_year",
+}
+TRACK_SORTS = {
+    # A word in the title counts more than one in the name of the album.
+    "match": "bm25(track_text, 0, 0, 10, 5, 2, 1), a.artist_sort, a.year",
+    "artist": f"{TRACK_ARTIST}, a.year, a.title_sort",
+    "title": f"sort_key(t.title), {TRACK_ARTIST}",
+    "year": f"{TRACK_YEAR} IS NULL, {TRACK_YEAR}, {TRACK_ARTIST}, a.title_sort",
+    "-year": f"{TRACK_YEAR} IS NULL, {TRACK_YEAR} DESC, {TRACK_ARTIST}, a.title_sort",
+    "-added": "a.added DESC, a.artist_sort, a.year, a.title_sort",
+    "-plays": "(SELECT count(*) FROM play p WHERE p.album = t.album AND p.track = t.id "
+    f"AND NOT p.failed) DESC, {TRACK_ARTIST}, a.year, a.title_sort",
 }
 ARTICLE_RE = re.compile(r"^(?:the|die|der|das)\s+(?=\S)")
 WORD_RE = re.compile(r"[^\W_]+")
@@ -225,6 +262,8 @@ def connect(path: Path, *, any_thread: bool = False) -> sqlite3.Connection:
         check_same_thread=not any_thread,
     )
     con.row_factory = sqlite3.Row
+    con.create_function("sort_key", 1, sort_key, deterministic=True)
+    con.create_function("artist_key", 1, artist_key, deterministic=True)
     con.execute("PRAGMA foreign_keys = ON")
     con.execute("PRAGMA journal_mode = WAL")
     con.execute("PRAGMA synchronous = NORMAL")
@@ -280,6 +319,11 @@ def sort_key(name: str) -> str:
     return ARTICLE_RE.sub("", plain.strip())
 
 
+def artist_key(artist: str) -> str:
+    """The sort key for a JSON list of names."""
+    return sort_key(text(artist))
+
+
 def match(query: str) -> str | None:
     """Turn what a user types into an FTS5 query: every word has to occur, as the
     start of a word."""
@@ -295,44 +339,75 @@ class Filter:
     first_year: int | None = None
     last_year: int | None = None
 
-    def where(self) -> tuple[str, list[object]]:
-        """The conditions for the album table, named a, and their values."""
-        conditions = ["NOT a.gone"]
-        values: list[object] = []
-
-        def add(condition: str, value: object) -> None:
-            conditions.append(condition)
-            values.append(value)
-
-        if self.query.strip():
-            add(
-                "a.id IN (SELECT id FROM album_text WHERE album_text MATCH ?)",
-                # Nothing but punctuation finds nothing.
-                match(self.query) or '""',
-            )
-        if self.genre is not None:
-            add("a.id IN (SELECT album FROM album_genre WHERE genre = ?)", self.genre)
-        if self.artist is not None:
-            add("a.id IN (SELECT album FROM album_name WHERE name = ?)", self.artist)
-        if self.first_year is not None:
-            add("a.year >= ?", self.first_year)
-        if self.last_year is not None:
-            add("a.year <= ?", self.last_year)
-        return " AND ".join(conditions), values
+    @property
+    def values(self) -> dict[str, object]:
+        """What is asked for, by the names of the conditions."""
+        values = asdict(self)
+        # Nothing but punctuation finds nothing.
+        values["query"] = match(self.query) or '""' if self.query.strip() else None
+        return {k: v for k, v in values.items() if v is not None}
 
 
 def albums(
     con: sqlite3.Connection, wanted: Filter, sort: str, offset: int, limit: int
 ) -> tuple[int, list[sqlite3.Row]]:
     """Return how many albums there are and those from offset on."""
-    where, values = wanted.where()
-    total = con.execute(f"SELECT count(*) FROM album a WHERE {where}", values)
-    rows = con.execute(
-        f"SELECT a.* FROM album a WHERE {where} ORDER BY {SORTS[sort]}, a.id "
-        "LIMIT ? OFFSET ?",
-        [*values, limit, offset],
+    conditions = ["NOT a.gone", *(ALBUM_CONDITIONS[k] for k in wanted.values)]
+    source = f"FROM album a WHERE {' AND '.join(conditions)}"
+    order = f"{ALBUM_SORTS[sort]}, a.id"
+    return page(con, "a.*", source, order, wanted, offset, limit)
+
+
+def find_tracks(
+    con: sqlite3.Connection,
+    wanted: Filter,
+    sort: str | None,
+    offset: int,
+    limit: int,
+) -> tuple[int, list[sqlite3.Row]]:
+    """Return how many tracks there are and those from offset on, with their year and
+    the columns of their album as album_title, album_artist, album_year and cover_stamp.
+
+    Without sort, the best matches come first. If there is no query they are in the order
+    of the artists, also with the sort "match".
+    """
+    values = wanted.values
+    if "query" not in values and sort in (None, "match"):
+        sort = "artist"
+    conditions = [
+        "NOT a.gone AND NOT t.missing",
+        *(TRACK_CONDITIONS[k] for k in values),
+    ]
+    texts = "JOIN track_text x ON x.album = t.album AND x.id = t.id "
+    source = (
+        "FROM track t JOIN album a ON a.id = t.album "
+        f"{texts if 'query' in values else ''}WHERE {' AND '.join(conditions)}"
     )
-    return total.fetchone()[0], rows.fetchall()
+    columns = (
+        f"t.*, {TRACK_YEAR} AS year, a.title AS album_title, "
+        "a.artist AS album_artist, a.year AS album_year, a.cover_stamp"
+    )
+    order = f"{TRACK_SORTS[sort or 'match']}, t.album, t.position"
+    return page(con, columns, source, order, wanted, offset, limit)
+
+
+def page(
+    con: sqlite3.Connection,
+    columns: str,
+    source: str,
+    order: str,
+    wanted: Filter,
+    offset: int,
+    limit: int,
+) -> tuple[int, list[sqlite3.Row]]:
+    """Count all rows and read some of them."""
+    values = wanted.values
+    total = con.execute(f"SELECT count(*) {source}", values).fetchone()[0]
+    rows = con.execute(
+        f"SELECT {columns} {source} ORDER BY {order} LIMIT :limit OFFSET :offset",
+        {**values, "limit": limit, "offset": offset},
+    )
+    return total, rows.fetchall()
 
 
 def album(con: sqlite3.Connection, album_id: str) -> sqlite3.Row | None:
@@ -367,44 +442,48 @@ def first_file(con: sqlite3.Connection, album_id: str) -> str | None:
     return row["file"] if row else None
 
 
-def find_tracks(
-    con: sqlite3.Connection, query: str, limit: int
-) -> tuple[int, list[sqlite3.Row]]:
-    """Return how many tracks match, and the best with the columns of their album
-    as album_title, album_artist, album_year and cover_stamp."""
-    if (wanted := match(query)) is None:
-        return 0, []
-    source = (
-        "FROM track_text x JOIN track t ON t.album = x.album AND t.id = x.id "
-        "JOIN album a ON a.id = t.album "
-        "WHERE track_text MATCH ? AND NOT a.gone AND NOT t.missing"
-    )
-    total = con.execute(f"SELECT count(*) {source}", [wanted]).fetchone()[0]
-    # A word in the title counts more than one in the name of the album.
-    rows = con.execute(
-        "SELECT t.*, a.title AS album_title, a.artist AS album_artist, "
-        f"a.year AS album_year, a.cover_stamp {source} "
-        "ORDER BY bm25(track_text, 0, 0, 10, 5, 2, 1), a.artist_sort, a.year, t.position "
-        "LIMIT ?",
-        [wanted, limit],
-    )
-    return total, rows.fetchall()
+@dataclass
+class Count:
+    """How many albums and tracks have a genre or are from a decade."""
+
+    albums: int = 0
+    tracks: int = 0
 
 
-def genres(con: sqlite3.Connection) -> list[tuple[str, int]]:
-    rows = con.execute(
+def genres(con: sqlite3.Connection) -> dict[str, Count]:
+    albums = con.execute(
         "SELECT genre, count(*) FROM album_genre g JOIN album a ON a.id = g.album "
-        "WHERE NOT a.gone GROUP BY genre ORDER BY genre COLLATE NOCASE"
+        "WHERE NOT a.gone GROUP BY genre"
     )
-    return [(genre, count) for genre, count in rows]
+    tracks = con.execute(
+        "SELECT value, count(*) FROM track t JOIN album a ON a.id = t.album, "
+        f"{TRACK_GENRES} WHERE NOT a.gone AND NOT t.missing GROUP BY value"
+    )
+    return counts(albums, tracks)
 
 
-def decades(con: sqlite3.Connection) -> list[tuple[int, int]]:
-    rows = con.execute(
-        "SELECT year / 10 * 10, count(*) FROM album WHERE year AND NOT gone "
-        "GROUP BY 1 ORDER BY 1"
+def decades(con: sqlite3.Connection) -> dict[str, Count]:
+    albums = con.execute(
+        "SELECT year / 10 * 10, count(*) FROM album WHERE year AND NOT gone GROUP BY 1"
     )
-    return [(decade, count) for decade, count in rows]
+    tracks = con.execute(
+        f"SELECT {TRACK_YEAR} / 10 * 10, count(*) "
+        "FROM track t JOIN album a ON a.id = t.album "
+        f"WHERE {TRACK_YEAR} AND NOT a.gone AND NOT t.missing GROUP BY 1"
+    )
+    return counts(albums, tracks)
+
+
+def counts(
+    albums: Iterable[tuple[object, int]], tracks: Iterable[tuple[object, int]]
+) -> dict[str, Count]:
+    """Bring both together, in alphabetical order."""
+    found: defaultdict[str, Count] = defaultdict(Count)
+    for name, number in albums:
+        found[str(name)].albums = number
+    for name, number in tracks:
+        found[str(name)].tracks = number
+    return {name: found[name] for name in sorted(found, key=str.casefold)}
 
 
 @dataclass(frozen=True)

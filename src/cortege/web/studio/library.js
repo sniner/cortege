@@ -1,32 +1,41 @@
-// The list of the media library with search and filters. What is shown is in the address after
-// the "#", so links and the back button work.
+// The media library with search and filters, as albums or as tracks. What is shown is in the
+// address after the "#", so links and the back button work.
 
-import { tools } from "./add-button.js";
-import { $, count, cover, duration, el, get } from "./common.js";
+import { $, el, get } from "./common.js";
 import { desk } from "./editor/desk.js";
-import { Track, remember } from "./items.js";
-import { uses } from "./uses.js";
+import { VIEWS } from "./views.js";
 
 const PAGE = 100;
+const MOST = 500; // items the service returns at once
+const VIEW = "library-view"; // the one used last, in the storage of the browser
 const form = $("#filter");
 
-/** The address of the list with this search and these filters. */
-export function address(values) {
-  const query = new URLSearchParams(Object.entries(values).filter(([, v]) => v));
+/** The address of the library with this view, search and filters. Without a view it is the
+ * one that was used last. */
+export function address({ view, ...values }) {
+  const query = new URLSearchParams(Object.entries({ view, ...values }).filter(([, v]) => v));
   return query.size ? `#/library?${query}` : "#/library";
 }
+
+/** What an address says about view, search and filters. */
+const parameters = (place) => Object.fromEntries(new URLSearchParams(place.split("?")[1] ?? ""));
 
 let shown = null; // the address the list was filled for
 let load = null; // the running or finished loading of the list
 let scrolled = 0;
+let typing = null; // the timer that waits for the end of it
 
-let left = "#/library";
-/** The address of the list as it was last seen. */
+let left = address({ view: VIEWS[localStorage.getItem(VIEW)]?.name ?? "albums" });
+/** The address of the library as it was last seen. */
 export const last = () => left;
+/** The same view without search and filters. */
+export const everything = () => address({ view: parameters(left).view });
 
 class Loading {
   constructor(values) {
     this.values = values;
+    this.view = VIEWS[values.view];
+    this.box = $(`#${this.view.name}`);
     this.offset = 0;
     this.total = Infinity;
     this.busy = false;
@@ -34,25 +43,27 @@ class Loading {
 
   get current() { return load === this; }
 
+  fetch(view, offset, limit) {
+    const { q, genre, artist, years, sort } = this.values;
+    const [from, to] = range(years);
+    const query = new URLSearchParams({ offset, limit });
+    for (const [k, v] of Object.entries({ q, genre, artist, from, to })) if (v) query.set(k, v);
+    query.set("sort", order(view, q, sort));
+    return get(`${view.path}?${query}`);
+  }
+
   async next() {
     if (this.busy || this.offset >= this.total) return;
     this.busy = true;
     try {
-      const { q, genre, artist, years, sort } = this.values;
-      const [from, to] = range(years);
-      const query = new URLSearchParams({ offset: this.offset, limit: PAGE });
-      for (const [k, v] of Object.entries({ q, genre, artist, from, to, sort })) if (v) query.set(k, v);
-      const page = await get(`/api/albums?${query}`);
+      const page = await this.fetch(this.view, this.offset, PAGE);
       if (!this.current) return;
-      if (this.offset === 0) {
-        $("#albums").replaceChildren();
-        describe(page.total, this.values);
-      }
-      $("#albums").append(...page.items.map(item));
+      if (this.offset === 0) this.begin(page.total);
+      this.box.append(...page.items.map(this.view.draw));
       this.total = page.total;
       this.offset += PAGE;
     } catch (e) {
-      if (this.current) $("#result").textContent = `The albums could not be loaded (${e.message}).`;
+      if (this.current) $("#result").textContent = `The ${this.view.name} could not be loaded (${e.message}).`;
       return;
     } finally {
       this.busy = false;
@@ -60,14 +71,32 @@ class Loading {
     if (this.current && nearEnd()) this.next();
   }
 
-  async tracks() {
-    const { q } = this.values;
-    const page = q ? await get(`/api/tracks?${new URLSearchParams({ q })}`) : { total: 0, items: [] };
-    if (!this.current) return;
-    $("#found").hidden = !page.total;
-    const more = page.total > page.items.length ? `, the best ${page.items.length} are shown` : "";
-    $("#found h2").textContent = count(page.total, "track") + more;
-    $("#found ol").replaceChildren(...page.items.map(track));
+  begin(total) {
+    for (const { name } of Object.values(VIEWS)) {
+      $(`#${name}`).replaceChildren();
+      $(`#${name}`).hidden = name !== this.view.name;
+    }
+    number(this.view, total);
+    describe(total, this.values);
+  }
+
+  /** How many items the other view has. */
+  async others() {
+    for (const view of Object.values(VIEWS)) {
+      if (view === this.view) continue;
+      const { total } = await this.fetch(view, 0, 0);
+      if (this.current) number(view, total);
+    }
+  }
+
+  /** Draw the items anew if their playlists may have been changed. */
+  async refresh() {
+    if (!this.view.listsPlaylists) return;
+    for (let offset = 0; offset < this.offset; offset += MOST) {
+      const { items } = await this.fetch(this.view, offset, Math.min(MOST, this.offset - offset));
+      if (!this.current) return;
+      items.forEach((item, i) => this.box.children[offset + i]?.replaceWith(this.view.draw(item)));
+    }
   }
 }
 
@@ -80,107 +109,112 @@ function range(years) {
   return years.endsWith("s") ? [first, first + 9] : [first, first];
 }
 
-function item(album) {
-  return el("a", { class: "item", href: `#/album/${album.id}`, "data-album": album.id },
-    cover(album, 320),
-    el("span", { class: "title", title: album.title }, album.title),
-    el("span", { class: "sub", title: album.artist.join(", ") }, album.artist.join(", ")),
-    el("span", { class: "sub" }, album.year ? String(album.year) : "\u00a0"));
+/** The chosen order, or the default if the view does not have it. */
+function order(view, query, sort) {
+  const names = view.sorts(query).map(([name]) => name);
+  return names.includes(sort) ? sort : names[0];
 }
 
-function track(t) {
-  const track = new Track(t);
-  const ref = remember(track);
-  return el("li", { "data-ref": ref }, el("a", { href: `#/album/${t.album.id}` },
-    cover(t.album, 96),
-    el("span", { class: "text" }, t.title,
-      el("span", { class: "sub" }, `${t.artist.join(", ")} · ${t.album.title}`)),
-    el("span", { class: "time" }, duration(t.duration))), tools(track), uses(ref, t.playlists));
+const tab = (view) => $(`#views [data-view=${view.name}]`);
+
+function number(view, total) {
+  tab(view).querySelector("span").textContent = total.toLocaleString("en");
 }
 
 function describe(total, values) {
   const line = $("#result");
-  line.replaceChildren(total ? count(total, "album") : "No albums found");
+  line.replaceChildren(...(total ? [] : [`No ${values.view} found `]));
   if (values.artist) {
-    const chip = el("a", { class: "chip", href: address({ ...values, artist: "" }),
-      title: "Show all artists" }, `${values.artist} ×`);
-    line.append(" ", chip);
+    line.append(el("a", { class: "chip", href: address({ ...values, artist: "" }),
+      title: "Show all artists" }, `${values.artist} ×`));
   }
 }
 
-export function showList(values, place) {
+export function show() {
   document.title = "Library · cortege";
-  left = place;
+  let values = parameters(location.hash);
+  if (!VIEWS[values.view]) {
+    values = { ...values, view: parameters(left).view };
+    history.replaceState(null, "", address(values));
+  }
+  left = location.hash;
+  localStorage.setItem(VIEW, values.view);
   fill(values);
-  if (shown === place) {
+  if (shown === left) {
     scrollTo(0, scrolled);
-    refreshTracks(); // their playlists may have been changed in the meantime
+    refresh();
     return;
   }
-  shown = place;
+  shown = left;
   scrollTo(0, 0);
   load = new Loading(values);
   load.next();
-  refreshTracks();
+  load.others().catch((e) => console.error(e));
 }
 
-const refreshTracks = () => load.tracks().catch((e) => console.error(e));
+const refresh = () => load.refresh().catch((e) => console.error(e));
 desk.addEventListener("saved", () => {
-  if (!$("#list").hidden) refreshTracks();
+  if (!$("#list").hidden) refresh();
 });
 
 /** Put the values into the form. */
 function fill(values) {
-  if (document.activeElement !== form.q) form.q.value = values.q ?? "";
-  for (const name of ["genre", "years", "sort"]) {
-    const select = form[name];
-    const value = values[name] || (name === "sort" ? "artist" : "");
-    // A single year is not among the choices, and a genre may be gone.
-    if (![...select.options].some((o) => o.value === value)) select.append(new Option(value, value));
-    select.value = value;
-    select.classList.toggle("on", name !== "sort" && value !== "");
+  const view = VIEWS[values.view];
+  // While somebody is typing, the text in the field is newer than the address.
+  if (!typing && form.q.value !== (values.q ?? "")) form.q.value = values.q ?? "";
+  offer(form.genre, "All genres", choices.genres.map((g) => [g.name, g[view.name]]), values.genre);
+  offer(form.years, "All years", choices.decades.map((d) => [`${d.name}s`, d[view.name]]), values.years);
+  form.sort.replaceChildren(...view.sorts(values.q).map(([name, text]) => new Option(text, name)));
+  form.sort.value = order(view, values.q, values.sort);
+  for (const other of Object.values(VIEWS)) {
+    tab(other).href = address({ ...values, view: other.name });
+    if (other === view) tab(other).setAttribute("aria-current", "true");
+    else tab(other).removeAttribute("aria-current");
   }
 }
 
-function changed(replace) {
-  const values = Object.fromEntries(new FormData(form));
-  if (values.sort === "artist") delete values.sort;
-  const artist = parameters().artist;
-  const place = address({ ...values, artist });
+/** Fill a filter with its choices, each with the number of items it has in the view. */
+function offer(select, all, offered, value = "") {
+  select.replaceChildren(new Option(all, ""), ...offered.filter(([, n]) => n)
+    .map(([name, n]) => new Option(`${name} (${n.toLocaleString("en")})`, name)));
+  // A single year is not among the choices, and a genre may be gone.
+  if (![...select.options].some((o) => o.value === value)) select.append(new Option(value, value));
+  select.value = value;
+  select.classList.toggle("on", value !== "");
+}
+
+/** Go to the address with one value changed. */
+function change(name, value, replace = false) {
+  const place = address({ ...parameters(left), [name]: value });
   // Typing changes the entry in the history instead of adding one per letter.
-  if (replace) history.replaceState(null, "", place);
-  else history.pushState(null, "", place);
-  showList(parameters(), location.hash);
+  if (replace && !$("#list").hidden) location.replace(place);
+  else location.hash = place;
 }
 
-async function choices() {
-  const { genres, decades } = await get("/api/choices");
-  form.genre.replaceChildren(new Option("All genres", ""),
-    ...genres.map((g) => new Option(`${g.name} (${g.albums})`, g.name)));
-  form.years.replaceChildren(new Option("All years", ""),
-    ...decades.map((d) => new Option(`${d.name}s (${d.albums})`, `${d.name}s`)));
-}
+let choices = { genres: [], decades: [] };
 
-/** Albums came in or changed. */
-export async function refresh() {
-  await choices();
+/** Read the choices for the filters, and the list again if it is shown. */
+export async function reload() {
+  try {
+    choices = await get("/api/choices");
+  } catch (e) {
+    console.error(e); // the search works without them
+  }
   shown = null;
-  if (!$("#list").hidden) showList(parameters(), location.hash);
+  if ($("#list").hidden) fill(parameters(left));
+  else show();
 }
 
-/** What the address of the list says about search and filters. */
-export const parameters = () => Object.fromEntries(new URLSearchParams(location.hash.split("?")[1] ?? ""));
-
-let typing;
 form.addEventListener("submit", (e) => e.preventDefault());
 form.q.addEventListener("input", () => {
   clearTimeout(typing);
-  typing = setTimeout(() => changed(true), 200);
+  typing = setTimeout(() => {
+    typing = null;
+    change("q", form.q.value, true);
+  }, 200);
 });
-for (const name of ["genre", "years", "sort"]) form[name].addEventListener("change", () => changed(false));
+for (const name of ["genre", "years", "sort"]) form[name].addEventListener("change", () => change(name, form[name].value));
 addEventListener("scroll", () => {
   if (!$("#list").hidden) scrolled = scrollY;
   if (load && nearEnd()) load.next();
 }, { passive: true });
-
-export const start = () => choices().catch((e) => console.error(e));

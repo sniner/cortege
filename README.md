@@ -324,12 +324,16 @@ the file replaces an existing playlist.
 
 ## The media library
 
-The studio shows the library in the browser. You can search for
-artists, albums and tracks, and choose albums by genre, by year of release or by artist.
-The search ignores case and accents and finds the beginnings of words. The page of an
-album shows how often each track was played, when last and on which channel. A track that
-is in playlists has their names below it, here and in the search. Click a name to open
-that playlist with the track selected.
+The studio shows the library in the browser, as albums with their covers or as a list of
+tracks. The switch between the two is beside the search field and shows how many of each
+were found. You can search for artists, albums and tracks, and filter by genre, by year of
+release or by artist. A track with a genre or a date of its own is found by that one, not
+by that of its album. The search ignores case and accents and finds the beginnings of
+words.
+
+The page of an album shows how often each track was played, when last and on which
+channel. A track that is in playlists has their names below it, here and in the list of
+tracks. Click a name to open that playlist with the track selected.
 
 The library is read when the service starts, once a day and when you press "Read library
 again" in the settings of the studio, behind the gear. Files in it are never changed.

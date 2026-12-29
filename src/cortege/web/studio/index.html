@@ -26,16 +26,12 @@
   <form id="filter" role="search" hidden>
     <input type="search" name="q" placeholder="Artist, album or track" aria-label="Search"
       autocomplete="off" spellcheck="false">
+    <div id="views" role="group" aria-label="What to show">
+      <a data-view="albums">Albums <span></span></a><a data-view="tracks">Tracks <span></span></a>
+    </div>
     <select name="genre" aria-label="Genre"></select>
     <select name="years" aria-label="Year of release"></select>
-    <select name="sort" aria-label="Order">
-      <option value="artist">By artist</option>
-      <option value="title">By title</option>
-      <option value="year">Oldest first</option>
-      <option value="-year">Newest first</option>
-      <option value="-added">Recently added</option>
-      <option value="-plays">Most played</option>
-    </select>
+    <select name="sort" aria-label="Order"></select>
   </form>
   <section id="on-air" hidden>
     <dl id="status" aria-label="State of the service"></dl>
@@ -44,11 +40,8 @@
   <section id="list" hidden>
     <p id="result" role="status"></p>
     <div id="albums"></div>
+    <ol id="tracks" hidden></ol>
     <div id="more"></div>
-    <section id="found" hidden>
-      <h2></h2>
-      <ol></ol>
-    </section>
   </section>
   <article id="album" hidden></article>
   <section id="playlists" hidden></section>

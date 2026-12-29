@@ -23,8 +23,11 @@ def filled(library: Library) -> Library:
     return library
 
 
-def found(library: Library, query: str) -> list[str]:
-    return [r["title"] for r in catalog.find_tracks(library.con, query, 10)[1]]
+def found(
+    library: Library, query: str = "", sort: str | None = None, **wanted: object
+) -> list[str]:
+    chosen = catalog.Filter(query, **wanted)  # pyright: ignore[reportArgumentType]
+    return [r["title"] for r in catalog.find_tracks(library.con, chosen, sort, 0, 10)[1]]
 
 
 def test_order(filled: Library) -> None:
@@ -49,15 +52,50 @@ def test_filters(filled: Library) -> None:
     assert filled.titles(artist="A Guest") == ["Mixed"]
     assert filled.titles(first_year=1980, last_year=1989) == ["Back in Black"]
     assert filled.titles(genre="Rock", query="black") == []
-    assert ("Hard Rock", 1) in catalog.genres(filled.con)
-    assert catalog.decades(filled.con) == [(1970, 1), (1980, 1), (1990, 1)]
+    assert catalog.genres(filled.con)["Hard Rock"] == catalog.Count(1, 1)
+    assert list(catalog.decades(filled.con)) == ["1970", "1980", "1990"]
 
 
 def test_find_tracks(filled: Library) -> None:
     assert found(filled, "shape i'm") == ["The Shape I'm In"]
     assert found(filled, "ac/dc bells") == ["Hells Bells"]
     assert found(filled, "guest song") == ["Song"]
-    assert found(filled, "") == []
+    assert found(filled, "!") == []
+
+
+def test_tracks_without_a_query(filled: Library) -> None:
+    """By artist, where the guest counts and not the name of the compilation."""
+    by_artist = ["Song", "Hells Bells", "The Shape I'm In", "Human Behaviour"]
+    assert found(filled) == by_artist
+    assert found(filled, sort="match") == by_artist
+    assert found(filled, sort="title") == [
+        "Hells Bells", "Human Behaviour", "The Shape I'm In", "Song"
+    ]  # fmt: skip
+
+
+def test_filters_of_tracks(library: Library) -> None:
+    """A track with a genre or a year of its own does not have those of the album."""
+    tracks = [
+        Track("1", "1.flac", "Old", artist=["Band", "Guest"], date="1969-05-01"),
+        Track("2", "2.flac", "Other", genres=["Jazz"]),
+    ]
+    library.add("Band/Album", "a", tracks=tracks, date="1984", genres=["Rock"])
+    library.scan()
+    assert found(library, genre="Rock") == ["Old"]
+    assert found(library, genre="Jazz") == ["Other"]
+    assert found(library, first_year=1960, last_year=1969) == ["Old"]
+    assert found(library, "band", first_year=1980) == ["Other"]
+    assert found(library, sort="-year") == ["Other", "Old"]
+    assert found(library, artist="Guest") == ["Old"]
+    assert found(library, artist="Band") == ["Other", "Old"]
+    assert catalog.genres(library.con) == {
+        "Jazz": catalog.Count(1, 1),
+        "Rock": catalog.Count(1, 1),
+    }
+    assert catalog.decades(library.con) == {
+        "1960": catalog.Count(0, 1),
+        "1980": catalog.Count(1, 1),
+    }
 
 
 def test_other_version_is_refused(tmp_path: Path) -> None:
