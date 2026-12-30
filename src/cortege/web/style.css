@@ -165,6 +165,12 @@ html:has(.large) { scrollbar-gutter: auto; }
   .channel > .icon { width: 84px; height: 84px; }
   #volume { display: none; }
 }
+/* As long as the document is not taller than that, iOS makes the window of an installed page too
+   short by the height of the clock and paints nothing below it (WebKit bug 313800). 100lvh is
+   the height of the screen; without the limit the page could be scrolled. */
+@media (display-mode: standalone) {
+  html { min-height: min(100lvh, 100% + env(safe-area-inset-top)); }
+}
 /* Installed on an iPhone, the page reaches below the clock, which is always white. */
 @media (display-mode: standalone) and (prefers-color-scheme: light) {
   body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 5; height: env(safe-area-inset-top); pointer-events: none;

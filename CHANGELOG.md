@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
+## [Unreleased]
+
+### Fixed
+
+- **Web player as an app**: on an iPhone there was an empty strip at the bottom of the screen
+
 ## [0.4.2] - 2026-12-30
 
 ### Changed
