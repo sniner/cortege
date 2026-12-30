@@ -344,6 +344,13 @@ branch end later or earlier, drag the symbol where it joins to another track. "S
 lets chance choose one way through the branches, as the channel does, and shows its
 tracks and duration.
 
+If the playlist is longer than the window, a bar at its right shows all of it, with a frame
+around the part you see. Click or drag in the bar to get to another place. Each track is a
+small block, and branches are in columns of their own. In a very long playlist a block
+stands for several tracks and has the color of the most important one: orange is on air,
+white (dark in the light design) is a match of the search, yellow is worth a look, and
+green is a playlist.
+
 A long playlist is easier to handle in parts: make a playlist of each part and put them
 one after the other into another playlist. To add a playlist to the open one, drag its
 card from the page Playlists into it. It is played from its start to its end and can

@@ -27,7 +27,7 @@ class Desk extends EventTarget {
   draft = null;
   #drawn = null; // the graph as last seen
   #trail = []; // the playlists this one was opened from: { id, name, node }, node only if known
-  #view = new GraphView($("#graph"));
+  #view = new GraphView($("#graph"), $("#overview"));
   #factor = new FactorPanel(this);
   #drag = new DragControl(this, this.#view, (event) => this.#begin(event));
   #onAir = new OnAir(this);
@@ -48,6 +48,10 @@ class Desk extends EventTarget {
     document.addEventListener("keydown", (event) => this.#key(event));
     document.addEventListener("dragstart", (event) => {
       if (this.visible && event.target.closest?.("[data-ref], [data-album], #graph")) event.preventDefault();
+    });
+    // The keys that scroll go to what has the focus.
+    $("#playlist-view").addEventListener("click", (event) => {
+      if (event.detail && !event.target.closest("#factor")) $("#graph").focus({ preventScroll: true });
     });
     addEventListener("pagehide", () => this.#keep());
   }

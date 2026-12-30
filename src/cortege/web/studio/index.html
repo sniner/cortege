@@ -100,7 +100,7 @@
     <button id="search-up" type="button" class="small" title="Previous match ⇧↵" aria-label="Previous match">↑</button>
     <button id="search-down" type="button" class="small" title="Next match ↵" aria-label="Next match">↓</button>
   </div>
-  <div id="graph"><div id="canvas"><svg id="lines"></svg><div id="rows"></div>
+  <div id="playlist-view"><div id="graph" tabindex="0" role="group" aria-label="Tracks"><div id="canvas"><svg id="lines"></svg><div id="rows"></div>
     <div id="factor" hidden>
       <div id="target"></div>
       <label>Factor <input id="slider" type="range" min="0.05" max="1" step="0.05"></label>
@@ -108,7 +108,7 @@
       <span id="percent"></span>
       <button id="cut" type="button">Remove branch</button>
     </div>
-  </div></div>
+  </div></div><div id="overview" aria-hidden="true" hidden></div></div>
   <details>
     <summary>How it works</summary>
     <ul>
@@ -131,6 +131,8 @@
       <li>A yellow track is worth a look: the artist is the same as before or after it, the song is
         in the playlist more than once, or the file is missing. Point at the track to see which.
         "To check" above goes from one to the next.</li>
+      <li>The bar at the right shows the whole playlist if it is longer than the window. Click or drag in
+        it to get to another place. Orange is on air, yellow is worth a look, green is a playlist.</li>
       <li>The line at the bottom of a track shows how much of the playlist is by this artist. It
         is full at 15%.</li>
       <li>Click the picture beside the name to give the playlist one of its own. The × at its corner

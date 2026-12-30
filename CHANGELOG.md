@@ -7,6 +7,10 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 ### Added
 
 - **Web player**: a "Stop" button beside "Pause" leaves the channel and leads back to the list
+- **Open playlist**: a bar at the right shows all tracks and branches at once, with the track on air
+  in orange, matches of the search in white (dark in the light design), tracks to check in yellow and
+  playlists in green. Click or drag in it to get to another place. It replaces the scroll bar and is
+  there when the playlist is longer than the window
 
 ### Changed
 
@@ -18,6 +22,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Fixed
 
+- **Open playlist**: after a click into the playlist, the arrow keys, Page Up, Page Down, Home and End
+  scroll it and no longer the page on the left
 - **Web player**: Safari went on loading the sound after "Pause", about 115 MB per hour
 - **Web player**: near the end of a track, "Pause" already showed the next one, and "Play" the one
   before again. After a longer pause "Play" briefly showed the track that was paused

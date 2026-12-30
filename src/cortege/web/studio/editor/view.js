@@ -6,6 +6,7 @@ import { length } from "../items.js";
 import { listenButton, transitionButton } from "../listen-button.js";
 import { svg, symbol } from "../svg.js";
 import { END, START } from "./graph.js";
+import { Overview } from "./overview.js";
 
 const COLORS = ["#4a7fb5", "#c0713a", "#5b9a5b", "#a35c9e", "#b59a2e", "#3f9c97", "#b84f5c", "#7b74c4"];
 const ROW = 42;
@@ -53,11 +54,13 @@ export class GraphView {
   #rows;
   #places = []; // where something can be dropped: { kind: "fork" | "row" | "edge", id or edge, element }
   #draft = null;
+  #overview;
   #state = {};
   #top = 0;
 
-  constructor(area) {
+  constructor(area, overview) {
     this.#area = area;
+    this.#overview = new Overview(area, overview);
     this.#canvas = area.querySelector("#canvas");
     this.#lines = area.querySelector("#lines");
     this.#rows = area.querySelector("#rows");
@@ -74,10 +77,12 @@ export class GraphView {
     const { order, edges, width } = graph.layout();
     const chances = graph.chances();
     const steps = new Set(state.path?.slice(1).map((id, i) => `${state.path[i]}>${id}`));
+    const targets = state.from ? new Set(graph.targets(state.from)) : null;
+    const onPath = state.path && new Set(state.path);
     const view = {
       left: `${width * LANE + 4}px`,
-      targets: state.from ? new Set(graph.targets(state.from)) : null,
-      onPath: state.path && new Set(state.path),
+      targets,
+      out: (id) => (targets ? id !== state.from && !targets.has(id) : Boolean(onPath) && !onPath.has(id)),
       off: (e) => Boolean(state.path) && !steps.has(`${e.s}>${e.t}`),
       middle: new Map(), // of the rows
       forks: new Map(), // of the circles below a row
@@ -97,6 +102,19 @@ export class GraphView {
     this.#rows.replaceChildren(...view.elements);
     this.#places = [...view.forkPlaces, ...view.rowPlaces];
     this.#canvas.style.height = `${this.#top}px`;
+    const { lane } = graph.layout();
+    const tracks = order.filter((id) => !isMark(id));
+    const at = new Map([[START, -1], ...tracks.map((id, i) => [id, i]), [END, tracks.length]]);
+    this.#overview.show(
+      tracks.map((id) => ({ lane: lane.get(id), mark: this.#mark(id), off: view.out(id), y: view.middle.get(id) })),
+      edges.map((e) => ({ lane: e.lane, off: view.off(e), from: at.get(e.s) + 1, to: at.get(e.t) })).filter(({ from, to }) => to > from));
+  }
+
+  /** What the overview shows of a track. */
+  #mark(id) {
+    const { playing, found, notes } = this.#state;
+    return id === playing ? "air" : found.has(id) ? "found" : notes.has(id) ? "noted"
+      : this.#draft.item(id)?.opens ? "opens" : null;
   }
 
   #node(view, id, chance) {
@@ -104,8 +122,7 @@ export class GraphView {
     const middle = this.#top + ROW / 2;
     view.middle.set(id, middle);
     const at = { left: `${x(lane)}px`, "--c": color(lane) };
-    const { targets, onPath } = view;
-    const off = targets ? id !== this.#state.from && !targets.has(id) : Boolean(onPath) && !onPath.has(id);
+    const { targets } = view;
 
     const row = styled(this.#row(id, chance), { top: `${this.#top}px`, left: view.left, "--c": color(lane) });
     row.classList.toggle("target", Boolean(targets?.has(id)));
@@ -115,7 +132,7 @@ export class GraphView {
     styled(tile, { ...at, top: `${middle}px` });
     if (!isMark(id)) tile.dataset.id = id;
     if (id === this.#state.playing) tile.append(playingMark());
-    for (const element of [row, tile]) element.classList.toggle("off", off);
+    for (const element of [row, tile]) element.classList.toggle("off", view.out(id));
     view.elements.push(row, tile);
     view.rowPlaces.push({ kind: "row", id, element: row });
 
