@@ -6,6 +6,7 @@ import * as player from "./player.js";
 const POLL = 10_000;
 let offset = 0; // clock of the server minus the clock of this computer, in seconds
 let heard = null; // the channel that was chosen, with its last plays
+let delay = 0; // how far the sound is behind the clock, in seconds
 let polls = 0;
 let drawn = () => {};
 
@@ -14,13 +15,19 @@ export let problem = ""; // why the channels are not known
 
 export const active = (id) => player.state.on && player.state.channel.id === id;
 
-/** The moment to show: that of the sound for the channel being heard. */
-const moment = (id) => (active(id) && player.heard()) || Date.now() / 1000 + offset;
+/** The moment to show for the channel that was chosen: that of its sound. After a pause it
+ * begins as far behind the clock as before, so the delay counts during the pause too. */
+function moment(id) {
+  const now = Date.now() / 1000 + offset;
+  const sound = active(id) && player.heard();
+  if (sound) delay = now - sound;
+  return now - delay;
+}
 
 /** The track of a channel at this moment, as far as it is known. */
 export function current(channel) {
   const latest = channels.find((c) => c.id === channel.id)?.now;
-  if (!active(channel.id) || heard?.id !== channel.id) return latest;
+  if (player.state.channel?.id !== channel.id || heard?.id !== channel.id) return latest;
   const time = moment(channel.id);
   return heard.plays.findLast((p) => p.start <= time) ?? latest;
 }

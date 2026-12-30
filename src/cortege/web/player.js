@@ -13,6 +13,7 @@ let hls = null;
 let library = null; // the loading of hls.js
 let reporting = null;
 let silent = false;
+let sounding = false; // until then, the position is that of the stream before
 
 export const state = { channel: null, on: false, problem: "" };
 export const events = new EventTarget();
@@ -20,7 +21,7 @@ const changed = () => events.dispatchEvent(new Event("change"));
 
 /** Unix time of the sound being heard, or null if it is not known. */
 export function heard() {
-  if (!state.on) return null;
+  if (!state.on || !sounding) return null;
   const start = audio.getStartDate?.().getTime();
   const time = hls ? hls.playingDate?.getTime() : start && start + audio.currentTime * 1000;
   return time ? time / 1000 : null;
@@ -43,6 +44,7 @@ export async function play(channel) {
   release();
   Object.assign(state, { channel, on: true, problem: "" });
   listener = random();
+  sounding = false;
   changed();
   try {
     // Safari plays HLS itself, also in the background of a phone.
@@ -145,6 +147,7 @@ if ("mediaSession" in navigator) {
   navigator.mediaSession.setActionHandler("stop", pause);
 }
 audio.addEventListener("playing", () => {
+  sounding = state.on;
   state.problem = "";
   changed();
 });
