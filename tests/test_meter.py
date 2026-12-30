@@ -189,6 +189,37 @@ def test_missing_file_does_not_stop_it(library: Library, measured: Measured) -> 
     assert run(library, measured).state.done == 1
 
 
+def test_file_that_is_back_is_measured(library: Library, measured: Measured) -> None:
+    folder = library.add("Band/Album", "a")
+    library.add("Band/Other", "b", ["B"], title="Other")
+    library.scan()
+    away = folder.rename(library.data / "away")
+    meter = run(library, measured)
+    assert (meter.state.done, meter.state.failed) == (1, 2)
+    away.rename(folder)
+    assert run(library, measured, meter).state.done == 3
+
+
+def test_library_is_away_for_a_moment(
+    library: Library, measured: Measured, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in "abc":
+        library.add(f"Band/{name}", name, [name] * 3, title=name)
+    library.scan()
+    away = library.root.rename(library.data / "away")
+    library.root.mkdir()
+    monkeypatch.setattr("cortege.meter.BATCH", 2)
+    monkeypatch.setattr("cortege.meter.RETRY", 0.3)
+    meter = Meter(library.data / catalog.NAME, library.root, 1, measured)
+    meter.start()
+    time.sleep(0.15)
+    assert (meter.state.running, meter.state.failed) == (False, 2)
+    library.root.rmdir()
+    away.rename(library.root)
+    wait(meter)
+    assert (meter.state.done, meter.state.failed) == (9, 0)
+
+
 def test_what_is_on_air_comes_first(library: Library, measured: Measured) -> None:
     for name in "abcd":
         library.add(f"Band/{name}", name, [name], title=name)

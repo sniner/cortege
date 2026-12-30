@@ -155,11 +155,20 @@ class Meter:
                         self.state.done += 1
                     else:
                         self.state.failed = len(self._failed) + len(self._skipped)
+                if self._skipped and not self._library_is_there():
+                    raise FileNotFoundError(f"there is nothing in {self.library}")
                 if time.monotonic() - told > TELL_EVERY:
                     self.measured()
                     told = time.monotonic()
             self._count(con, running=False)
         self.measured()
+
+    def _library_is_there(self) -> bool:
+        """The folder of a share that is not mounted is empty."""
+        try:
+            return any(self.library.iterdir())
+        except OSError:
+            return False
 
     def _wanted(self, con: sqlite3.Connection) -> list[sqlite3.Row]:
         rows = con.execute(WANTED, [VERSION])
@@ -175,15 +184,15 @@ class Meter:
             return None
         key = row["album"], row["id"]
         try:
-            if path is None:  # the next scan reports it
-                raise NotMeasured("the file is not there")
+            if path is None:
+                raise FileNotFoundError("it is not there")
             return self._measure(path)
         except NotMeasured as e:
             self._failed[key] = row["stamp"]
-            log.warning("%s cannot be measured: %s", path or "/".join(key), e)
+            log.warning("%s cannot be measured: %s", path, e)
         except OSError as e:
             self._skipped.add(key)
-            log.warning("%s is measured after the next scan: %s", path, e)
+            log.warning("%s is tried again later: %s", path or "/".join(key), e)
         return None
 
     def _count(self, con: sqlite3.Connection, *, running: bool) -> None:
