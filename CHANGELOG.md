@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
+## [0.4.2] - 2026-12-30
+
+### Changed
+
+- **On air**: a click on the card of a channel opens its playlist at the track that plays now, also
+  when that is in a playlist inside the other one
+- **Open playlist**: the whole row of the track that plays now is colored, not only its cover
+
 ## [0.4.1] - 2026-12-30
 
 ### Fixed

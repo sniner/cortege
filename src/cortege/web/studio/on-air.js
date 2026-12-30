@@ -58,9 +58,10 @@ function mark() {
 }
 desk.addEventListener("changed", mark);
 
-async function select(c) {
+/** Open the playlist of a channel at the track that plays now. */
+async function select(c, now) {
   try {
-    if (desk.draft?.id !== c.playlist) await desk.open(c.playlist);
+    await desk.follow(now?.places.length ? now.places : [{ playlist: c.playlist }]);
   } catch (e) {
     toast(`The playlist could not be opened (${e.message}).`);
   }
@@ -73,7 +74,7 @@ function card(c, chart) {
   const [showTimeline, program] = timeline(c, i);
   const [showSharing, access] = sharing(c);
   const node = el("section", { class: "station", "data-playlist": c.playlist },
-    el("div", { class: "head" }, picture(c, "icon"), el("button", { type: "button", class: "name", title: "Show the playlist" }, c.name), c.open ? openMark() : null),
+    el("div", { class: "head" }, picture(c, "icon"), el("button", { type: "button", class: "name", title: "Show the playlist at the current track" }, c.name), c.open ? openMark() : null),
     now ? current(now, c.time) : el("p", { class: "dim" }, "Nothing to play. The playlist is empty, or its files are missing."),
     ...waiting.map((p) => next(c, p)),
     chart,
@@ -81,7 +82,7 @@ function card(c, chart) {
     program,
     access);
   node.addEventListener("click", (e) => {
-    if (!e.target.closest("button:not(.name), a, .program")) select(c);
+    if (!e.target.closest("button:not(.name), a, .program")) select(c, now);
   });
   return node;
 }

@@ -108,6 +108,7 @@ export class GraphView {
 
     const row = styled(this.#row(id, chance), { top: `${this.#top}px`, left: view.left, "--c": color(lane) });
     row.classList.toggle("target", Boolean(targets?.has(id)));
+    row.classList.toggle("on-air", id === this.#state.playing);
     const tile = isMark(id) ? el("div", { class: "end" })
       : this.#draft.item(id)?.picture() ?? el("span", { class: "cover" }, "?");
     styled(tile, { ...at, top: `${middle}px` });

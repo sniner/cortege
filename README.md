@@ -167,8 +167,11 @@ Before you can use them you need an account, see [Accounts](#accounts).
 
 The page On air of the studio shows since when `cortege serve` has been running, and a
 card for every channel: what it plays, how many people listened during the last day, and
-under "Timeline" what it is going to play and has played. Click a card to see its
-playlist.
+under "Timeline" what it is going to play and has played.
+
+Click the card of a channel to open its playlist beside the page, at the track that
+plays now. If that is in a playlist inside the other one, the inner one is opened. The
+track has the color of the switch "On air".
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sniner/cortege/main/docs/assets/studio-on-air-dark.webp">

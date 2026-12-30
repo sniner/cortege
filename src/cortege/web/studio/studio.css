@@ -195,6 +195,13 @@ button.main { border-color: var(--accent); color: var(--accent); }
 .part { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--dim); opacity: .6; pointer-events: none; }
 .row.found { background: color-mix(in srgb, var(--accent) 22%, var(--card)); }
 .row.selected { outline: 2px solid var(--accent); }
+/* What is on air has to be found while scrolling through a long playlist. */
+.row.on-air { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.row.on-air :is(.dim, .num) { color: inherit; opacity: .85; }
+.row.on-air .part { background: currentColor; }
+.row.on-air .small { color: inherit; }
+.row.on-air .small:hover { border-color: currentColor; }
+.row.on-air.selected { outline-offset: 2px; }
 .row.missing .text { text-decoration: line-through; opacity: .6; }
 .row .text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .num { color: var(--dim); font-variant-numeric: tabular-nums; }

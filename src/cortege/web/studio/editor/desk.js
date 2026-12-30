@@ -97,6 +97,22 @@ class Desk extends EventTarget {
     await this.open(Playlist.id(this.draft.graph.nodes[node]), [...this.#trail, { id, name, node }]);
   }
 
+  /** Show a place, which may be in a playlist within others: { playlist, node } for each of
+   * them, the outer one first. In an unsaved version a node can be missing, then the way
+   * ends there. */
+  async follow(places) {
+    const { playlist, node } = places.at(-1);
+    if (this.root !== places[0].playlist || this.draft.id !== playlist) {
+      await this.open(places[0].playlist);
+      for (const [i, inner] of places.slice(1).entries()) {
+        const at = places[i].node;
+        if (this.draft.graph.nodes[at] !== Playlist.ref(inner.playlist)) return this.#view.center(at);
+        await this.#enter(at);
+      }
+    }
+    this.#view.center(node);
+  }
+
   /** Go back to a playlist of the trail. */
   async #leave(depth) {
     const { id, node } = this.#trail[depth];
