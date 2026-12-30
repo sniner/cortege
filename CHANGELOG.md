@@ -14,6 +14,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Changed
 
+- **Open playlist**: it is wider beside the pages On air and Playlists, whose cards had a lot of empty
+  space. Beside the library its width is the same as before
 - **Web player** and **On air**: the channels are sorted by name and no longer in the order in which
   they were first put on air
 - **Playlists**: names with an umlaut or an accent are sorted like those without, `Übermut` before `Zoo`

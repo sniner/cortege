@@ -133,6 +133,10 @@ button.main { border-color: var(--accent); color: var(--accent); }
 #desk { position: sticky; top: var(--above, 0); width: clamp(360px, 42vw, 760px); flex: none; display: flex;
   flex-direction: column; gap: .5rem; height: calc(100dvh - var(--above, 0px) - var(--below, 0px));
   padding: .8rem 0 .5rem; border-left: 1px solid var(--line); }
+/* Beside cards, which need little room, the playlist gets what one column of them leaves. */
+@media (min-width: 901px) {
+  main:has(> :is(#on-air, #playlists):not([hidden])) + #desk { width: clamp(360px, 100vw - 32rem, 58rem); }
+}
 #desk > * { margin: 0 1rem; }
 #desk .bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 #trail { display: block; line-height: 1.8; color: var(--dim); }
