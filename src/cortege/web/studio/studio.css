@@ -190,7 +190,7 @@ button.main { border-color: var(--accent); color: var(--accent); }
 #overview .bars .opens { background: var(--list); }
 #overview .bars .noted { background: var(--note); }
 #overview .bars .found { background: var(--text); }
-#overview .bars .air { left: 0 !important; width: 100% !important; background: var(--accent); }
+#overview .bars .air { z-index: 1; min-height: 6px; background: var(--accent); }
 #overview .frame { left: 0; right: 0; border: 1px solid var(--dim); border-radius: 4px; background: color-mix(in srgb, var(--text) 9%, transparent); }
 #overview:hover .frame { border-color: var(--text); }
 #desk details { color: var(--dim); font-size: .88em; max-height: 40%; overflow: auto; flex: none; }
