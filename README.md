@@ -349,7 +349,8 @@ around the part you see. Click or drag in the bar to get to another place. Each 
 small block, and branches are in columns of their own. In a very long playlist a block
 stands for several tracks and has the color of the most important one: orange is on air,
 white (dark in the light design) is a match of the search, yellow is worth a look, and
-green is a playlist.
+green is a playlist. To move a track over a long distance, drag it onto the bar and up or
+down there. The list scrolls along; drag the track back into the list and drop it.
 
 A long playlist is easier to handle in parts: make a playlist of each part and put them
 one after the other into another playlist. To add a playlist to the open one, drag its

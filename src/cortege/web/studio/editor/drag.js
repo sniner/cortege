@@ -70,6 +70,7 @@ export class Moving extends Adding {
       ? graph.absorb(target.edge.s, target.edge.t)
       : graph.without(ids).insert(target, graph.part(ids))));
     desk.select(ids);
+    desk.reveal();
   }
 }
 
@@ -212,7 +213,9 @@ export class DragControl {
 
   #aim() {
     this.#mark(this.#view.target(this.#drag, ...this.#at) ?? listAt(this.#drag, ...this.#at));
-    const hint = this.#target ? HINTS[this.#target.how](this.#desk.label, this.#target) : this.#drag.nowhere;
+    const hint = this.#target ? HINTS[this.#target.how](this.#desk.label, this.#target)
+      : !this.#drag.refused && this.#view.onOverview(...this.#at) ? "drop it in the list beside this"
+      : this.#drag.nowhere;
     $("#ghost").replaceChildren(this.#drag.text, el("b", {}, hint));
   }
 

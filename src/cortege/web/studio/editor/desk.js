@@ -244,7 +244,7 @@ class Desk extends EventTarget {
     }
     this.#settle();
     this.draw();
-    this.#view.reveal(this.selected);
+    this.reveal();
   }
 
   /** Why an item cannot be part of this playlist, or null if it can. */
@@ -297,6 +297,11 @@ class Desk extends EventTarget {
   select(ids) {
     this.#selection.set(ids);
     this.draw();
+  }
+
+  /** Scroll as far as needed to see the node that was selected last. */
+  reveal() {
+    if (this.selected) this.#view.reveal(this.selected);
   }
 
   /** Select a node and scroll to it. */

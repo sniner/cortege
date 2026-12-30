@@ -115,6 +115,21 @@ export class Overview {
     return a + (b - a) * (at % 1);
   }
 
+  /** Whether a point of the window is on the bar. */
+  covers(px, py) {
+    if (this.#node.hidden) return false;
+    const { left, right, top, bottom } = this.#node.getBoundingClientRect();
+    return px >= left && px <= right && py >= top && py <= bottom;
+  }
+
+  /** Scroll the list so that what the bar has at a height of the window is at the same
+   * height in the list: something that is dragged only has to go sideways from there. */
+  bring(py) {
+    const { top, height } = this.#bars.getBoundingClientRect();
+    const index = ((py - top) / height) * this.#tracks.length;
+    this.#area.scrollTop = this.#height(index) - (py - this.#area.getBoundingClientRect().top);
+  }
+
   #take(event) {
     if (event.button) return;
     event.preventDefault();

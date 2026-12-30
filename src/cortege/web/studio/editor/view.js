@@ -57,6 +57,7 @@ export class GraphView {
   #overview;
   #state = {};
   #top = 0;
+  #arriving = false; // what is dragged comes from the overview and is still near an edge
 
   constructor(area, overview) {
     this.#area = area;
@@ -261,11 +262,24 @@ export class GraphView {
     return end && py > end.element.getBoundingClientRect().bottom ? found(end, drag.onRest()) : null;
   }
 
-  /** Scroll while something is held near the upper or lower edge; return whether it did. */
+  /** Whether a point of the window is on the overview, where nothing can be dropped. */
+  onOverview = (px, py) => this.#overview.covers(px, py);
+
+  /** Scroll while something is held on the overview, or near the upper or lower edge;
+   * return whether it did. */
   scrollAt(px, py) {
+    if (this.onOverview(px, py)) {
+      const before = this.#area.scrollTop;
+      this.#overview.bring(py);
+      this.#arriving = true;
+      return this.#area.scrollTop !== before;
+    }
     const area = this.#area.getBoundingClientRect();
     if (px < area.left || px > area.right) return false;
     const by = py < area.top + 50 ? -14 : py > area.bottom - 50 ? 14 : 0;
+    // The place chosen on the overview would be gone before it is reached.
+    if (this.#arriving && by) return false;
+    this.#arriving = false;
     this.#area.scrollTop += by;
     return by !== 0;
   }

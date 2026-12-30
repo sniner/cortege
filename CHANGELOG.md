@@ -11,6 +11,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   in orange, matches of the search in white (dark in the light design), tracks to check in yellow and
   playlists in green. Click or drag in it to get to another place. It replaces the scroll bar and is
   there when the playlist is longer than the window
+- **Open playlist**: to move a track over a long distance, drag it onto that bar. The list scrolls to
+  the place beside the pointer, and the track can be dropped there. This also works for albums and
+  for new branches
 
 ### Changed
 
