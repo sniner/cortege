@@ -1,7 +1,9 @@
 # <img src="https://raw.githubusercontent.com/sniner/cortege/main/src/cortege/web/icon.svg" alt="" width="40" height="40"> cortege
 
 > [!NOTE]
-> Work in progress. Channels play, playlists can be edited, and there is a login.
+> cortege is ready for everyday use and runs around the clock. It is still being developed:
+> the [changelog](https://github.com/sniner/cortege/blob/main/CHANGELOG.md) lists what is
+> new in each version.
 
 A radio station for your own music library. Each channel plays one or more
 playlists in a loop, around the clock, and you listen in the browser, on the
