@@ -157,7 +157,8 @@ Before you can use them you need an account, see [Accounts](#accounts).
   what they play now. A click on a channel plays it and shows it large. A button there
   opens a list of the tracks before, but not of what comes next. The button with the four
   squares leads back to the channels, while the music goes on.
-  "Stop" leaves the channel.
+  After "Pause" the page still shows what plays, but loads no sound. "Stop" leaves the
+  channel.
 - http://127.0.0.1:8480/studio/ is for you: the channels, the media library, and the
   playlists.
 

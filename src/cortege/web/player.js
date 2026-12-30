@@ -5,9 +5,10 @@ import { $, el } from "./common.js";
 
 const REPORT = 15_000; // how often the player says that somebody listens
 const audio = $("#audio");
-const listener = [...crypto.getRandomValues(new Uint8Array(16))]
+const random = () => [...crypto.getRandomValues(new Uint8Array(16))]
   .map((b) => b.toString(16).padStart(2, "0")).join("");
 
+let listener = ""; // another one each time, because the stream of one who has left is over
 let hls = null;
 let library = null; // the loading of hls.js
 let reporting = null;
@@ -41,10 +42,11 @@ function load() {
 export async function play(channel) {
   release();
   Object.assign(state, { channel, on: true, problem: "" });
+  listener = random();
   changed();
   try {
     // Safari plays HLS itself, also in the background of a phone.
-    if (audio.getStartDate) audio.src = channel.hls;
+    if (audio.getStartDate) audio.src = `${channel.hls}?listener=${listener}`;
     else await attach(channel);
     await audio.play();
     report();
@@ -88,7 +90,9 @@ function fail(problem) {
 }
 
 /** Live sound cannot be continued later, so play() begins anew at the present. The
- * source stays, or a phone would remove the player from its lock screen. */
+ * source stays for the lock screen, but an iPhone suspends an installed page that is paused
+ * and removes the player from there after 10 to 15 seconds. Safari goes on loading a stream
+ * that is paused until the service, told by leave(), declares it over. */
 export function pause() {
   audio.pause();
   hls?.stopLoad();

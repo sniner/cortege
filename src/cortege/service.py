@@ -319,7 +319,8 @@ def database(request: Request) -> Iterator[sqlite3.Connection]:
 
 
 Database = Annotated[sqlite3.Connection, Depends(database)]
-ListenerId = Annotated[str, PathParameter(pattern=r"^[A-Za-z0-9-]{8,64}$")]
+LISTENER = r"^[A-Za-z0-9-]{8,64}$"
+ListenerId = Annotated[str, PathParameter(pattern=LISTENER)]
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -576,8 +577,18 @@ def add_radio_routes(app: FastAPI, radio: Radio, gate: Gate) -> None:
 
     @app.get("/live/{channel}/index.m3u8")
     @allow(Access.STREAM)
-    async def hls(station: OnAir, token: UsedToken) -> Response:
-        if (text := await station.hls.playlist()) is None:
+    async def hls(
+        station: OnAir,
+        token: UsedToken,
+        listener: Annotated[str | None, Query(pattern=LISTENER)] = None,
+    ) -> Response:
+        """The stream is over for a listener who has left: Safari would go on loading it
+        while it is paused."""
+        if listener and station.has_left(listener):
+            text = station.hls.ending()
+        else:
+            text = await station.hls.playlist()
+        if text is None:
             raise HTTPException(503, "the channel has nothing to play")
         if token:
             text = with_token(text, token)

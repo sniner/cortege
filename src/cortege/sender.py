@@ -357,6 +357,13 @@ class Hls(Stream):
             await asyncio.sleep(0.05)
         return None
 
+    def ending(self) -> str | None:
+        """Return the playlist as it is now, but as that of a stream that is over, or None
+        if the stream does not run. Players do not ask again after that."""
+        if (text := self._read()) is None:
+            return None
+        return f"{self._timed(text).rstrip()}\n#EXT-X-ENDLIST\n"
+
     def _read(self) -> str | None:
         try:
             return (self.folder / "index.m3u8").read_text()

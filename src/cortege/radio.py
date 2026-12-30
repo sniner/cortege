@@ -23,6 +23,7 @@ TICK = 5.0  # seconds
 # A player reports every 15 seconds, but a browser may slow down a page in the
 # background to one report a minute.
 LISTENER_GONE = 90.0
+LEFT = 1000  # so many of those who have left are remembered
 
 
 class Station:
@@ -34,6 +35,7 @@ class Station:
         self.mp3 = Mp3(source)
         self.counted = 0  # listeners as stored last
         self._seen: dict[str, float] = {}
+        self._left: dict[str, None] = {}  # the latest last
 
     @property
     def channel(self) -> Channel:
@@ -46,6 +48,12 @@ class Station:
 
     def left(self, listener: str) -> None:
         self._seen.pop(listener, None)
+        self._left[listener] = None
+        for oldest in list(self._left)[:-LEFT]:
+            self._left.pop(oldest, None)
+
+    def has_left(self, listener: str) -> bool:
+        return listener in self._left
 
     def listeners(self) -> int:
         limit = time.time() - LISTENER_GONE

@@ -387,6 +387,18 @@ def test_listeners(client: TestClient) -> None:
     assert client.put("/api/channels/none/listeners/12345678").status_code == 404
 
 
+def test_the_stream_is_over_for_a_listener_who_has_left(client: TestClient) -> None:
+    def playlist(listener: str) -> str:
+        return client.get("/live/test/index.m3u8", params={"listener": listener}).text
+
+    one, other = "12345678-one", "12345678-other"
+    assert "#EXT-X-ENDLIST" not in playlist(one)
+    client.delete(f"/api/channels/test/listeners/{one}")
+    text = playlist(one)
+    assert text.endswith("#EXT-X-ENDLIST\n") and text.count("#EXTINF") >= 3
+    assert "#EXT-X-ENDLIST" not in playlist(other)
+
+
 def test_icy_title() -> None:
     block = icy_title("Band - It's")
     assert len(block) == block[0] * 16 + 1
