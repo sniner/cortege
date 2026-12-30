@@ -76,6 +76,16 @@ def test_next_track_begins_when_this_one_has_faded_away() -> None:
     assert Blend(quiet=10).join(fading(6), SONG).overlap == pytest.approx(3.5)
 
 
+def test_last_step_of_a_file_is_short() -> None:
+    levels = [LOUD] * 100 + [LOUD - 50]
+    one = Piece(10.02, levels=evaluate(levels, 10.02))
+    assert Blend().join(one, SONG) == Joint(10.0, 2)
+    levels = [LOUD] * 100 + [LOUD - 30]
+    one = Piece(10.02, levels=evaluate(levels, 10.02))
+    joint = Blend().join(one, SONG)
+    assert (joint.end, joint.overlap) == (10.02, pytest.approx(0.02))
+
+
 def test_blending_of_a_playlist() -> None:
     song = replace(fading(6), album="a", position=1)
     other = replace(SONG, album="b", position=2)

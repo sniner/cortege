@@ -1,5 +1,6 @@
 """How one track goes over into the next."""
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -94,7 +95,7 @@ def heard_until(piece: Piece) -> float:
     levels = piece.levels
     if levels is None or levels.loudness is None:
         return piece.length
-    return levels.last - steps_before(levels.tail[::-1], levels.loudness - SILENT) / STEPS
+    return back(levels, steps_before(levels.tail[::-1], levels.loudness - SILENT))
 
 
 def loud_until(piece: Piece, quiet: float) -> float:
@@ -103,7 +104,14 @@ def loud_until(piece: Piece, quiet: float) -> float:
         return piece.length
     limit = levels.loudness - quiet
     steps = next((i for i, x in enumerate(levels.tail[::-1]) if x > limit), None)
-    return levels.last - (len(levels.tail) if steps is None else steps) / STEPS
+    return back(levels, len(levels.tail) if steps is None else steps)
+
+
+def back(levels: Levels, steps: int) -> float:
+    """The moment so many steps before the last sound. The last step of a file is shorter
+    than the others, so they are counted from where it would have ended."""
+    end = math.ceil(levels.last * STEPS - 1e-6)
+    return min((end - steps) / STEPS, levels.last)
 
 
 def steps_before(levels: Sequence[float], limit: float) -> int:
