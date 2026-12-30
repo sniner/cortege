@@ -7,6 +7,7 @@ import { inTurn } from "./in-turn.js";
 export class BlendField {
   #desk;
   #field = $("#blend");
+  #latest = null; // stands for the last choice, others may still be on their way
 
   constructor(desk) {
     this.#desk = desk;
@@ -19,14 +20,17 @@ export class BlendField {
 
   async #set(blend) {
     const { draft } = this.#desk;
-    const before = draft.blend;
+    const mine = this.#latest = {};
     draft.blend = blend;
     this.#desk.draw(); // the ▶▶ buttons play it that way now
     try {
       await inTurn(() => send("PUT", `/api/playlists/${draft.id}/blend`, { blend }));
+      draft.storedBlend = blend;
     } catch (e) {
-      draft.blend = before;
-      this.#desk.draw();
+      if (mine === this.#latest) {
+        draft.blend = draft.storedBlend;
+        this.#desk.draw();
+      }
       toast(`Not changed: ${e.message}.`);
     }
   }
