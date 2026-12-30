@@ -322,6 +322,18 @@ def test_a_play_that_is_heard_does_not_move(fading: Library) -> None:
     assert third.start - second.start == 50
 
 
+def test_no_announcement_over_music_when_a_file_is_missing(fading: Library) -> None:
+    timeline = on_air(fading, "a/1", "b/1", "b/2")
+    first, second = timeline.around(NOW, 0, 1)
+    clip = timeline.insert(Clip(1, "News", 5.0, 0.0), second.start + 1)
+    assert clip
+    timeline.finished(second, 2.0, failed=True)
+    assert clip.start == second.end == first.end
+    # Another stream finds the same.
+    timeline.finished(second, 2.0, failed=True)
+    assert clip.start == second.end == first.end
+
+
 def test_overlap_does_not_begin_in_what_was_played(fading: Library) -> None:
     timeline = on_air(fading, "b/1", "b/2")
     start = timeline.around(NOW, 0, 0)[0].start

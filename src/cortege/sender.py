@@ -34,7 +34,7 @@ CHUNK = SECOND // 5
 PART = CHUNK // FRAME  # frames that are passed on at a time
 AHEAD = 2.0  # seconds decoded ahead of the clock
 STUCK = 15.0  # seconds without data after which a file is given up
-FAILED = 2.0  # seconds of silence instead of a track that cannot be played
+FAILED = 2.0  # seconds of silence at least instead of a track that cannot be played
 PCM = ["-f", "s16le", "-ar", str(RATE), "-ac", "2", "-i", "pipe:0"]
 
 SEGMENT = 6  # seconds
@@ -197,9 +197,9 @@ class Source:
         failed = voice.failed
         if failed:
             log.warning("%s: %s cannot be played", self.plays.name, voice.play.label)
-        voice.finish(FAILED if failed else 0.0)
         seconds = voice.place / RATE + (FAILED if failed else 0.0)
         self.plays.finished(voice.play, seconds, failed=failed)
+        voice.finish(voice.play.duration - voice.place / RATE if failed else 0.0)
         return failed
 
     def _decode(self, play: Play, offset: float) -> Generator[bytes]:

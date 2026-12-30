@@ -167,13 +167,18 @@ class Plays:
         return self._plays[i] if i < len(self._plays) else None
 
     def finished(self, play: Play, duration: float, *, failed: bool = False) -> None:
-        """Correct the length of a play, and with it the start of all later ones."""
+        """Correct the length of a play, and with it the start of all later ones. One that
+        has failed is silent, at least until those before it have ended: what follows may
+        be an announcement."""
         with self._lock:
             exact = EXACT if play.measured else ROUNDED
             play.measured = True
             if not failed and abs(duration - play.duration) < exact:
                 return
             following = self._next(play)
+            if failed and play in self._plays[1:]:
+                before = self._plays[self._plays.index(play) - 1]
+                duration = max(duration, before.end - play.start)
             # When the next one is heard already, it cannot begin at another time.
             begun = following and following.start < min(play.end, play.start + duration)
             play.piece = play.as_played(duration)

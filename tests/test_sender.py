@@ -236,7 +236,9 @@ def test_second_track_fails_while_the_first_is_heard(fading: Library) -> None:
     first, second, third = plays_of(s).around(0, 0, 2)
     sound = sound_of(s, first.start, 11)
     assert second.failed and not first.failed
-    assert third.start == pytest.approx(second.start + 2)
+    # What follows does not begin before the first has ended.
+    assert third.start == pytest.approx(first.end)
+    assert first.end - second.start > 3
     assert strength(sound[7 * SECOND :][: SECOND // 10], 441) > 0.01
 
 
