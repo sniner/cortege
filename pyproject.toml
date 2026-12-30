@@ -1,6 +1,6 @@
 [project]
 name = "cortege"
-version = "0.4.2"
+version = "0.5.0"
 description = "Radio station for a personal music library, with playlists that branch"
 readme = "README.md"
 authors = [{ name = "Stefan Schönberger", email = "stefan@sniner.dev" }]
