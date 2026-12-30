@@ -361,11 +361,16 @@ def transaction(con: sqlite3.Connection) -> Iterator[None]:
     con.execute("COMMIT")
 
 
+def plain(name: str) -> str:
+    """Without accents and case. locale.strxfrm() would know more letters, but it depends on
+    the system: with musl, as in the container, it sorts by code point."""
+    parts = unicodedata.normalize("NFKD", name.casefold())
+    return "".join(c for c in parts if not unicodedata.combining(c))
+
+
 def sort_key(name: str) -> str:
     """Without accents, case and a leading article."""
-    plain = unicodedata.normalize("NFKD", name.casefold())
-    plain = "".join(c for c in plain if not unicodedata.combining(c))
-    return ARTICLE_RE.sub("", plain.strip())
+    return ARTICLE_RE.sub("", plain(name).strip())
 
 
 def artist_key(artist: str) -> str:

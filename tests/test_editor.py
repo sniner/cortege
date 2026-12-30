@@ -172,11 +172,12 @@ def test_covers_of_a_playlist(library: Library, client: TestClient) -> None:
 
 
 def test_channels_are_sorted_by_name(client: TestClient) -> None:
-    for name in ["Mix 10", "night", "Evening", "Mix 2"]:
+    for name in ["Mix 10", "Zoo", "night", "Übermut", "Evening", "Mix 2", "Ärger"]:
         id = client.post("/api/playlists", json={"name": name}).json()["id"]
         client.put(f"/api/playlists/{id}/on-air", json={"on": True})
     names = [c["name"] for c in client.get("/api/channels").json()]
-    assert names == ["Evening", "Mix 2", "Mix 10", "night"]
+    assert names == ["Ärger", "Evening", "Mix 2", "Mix 10", "night", "Übermut", "Zoo"]
+    assert [p["name"] for p in client.get("/api/playlists").json()] == names
 
 
 def test_audience(library: Library, client: TestClient) -> None:

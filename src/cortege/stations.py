@@ -4,7 +4,6 @@ import hashlib
 import json
 import re
 import sqlite3
-import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -279,9 +278,7 @@ def set_open(con: sqlite3.Connection, id: str, open: bool) -> None:
 
 
 def slug(name: str) -> str:
-    plain = unicodedata.normalize("NFKD", name.casefold())
-    plain = "".join(c for c in plain if not unicodedata.combining(c))
-    return SLUG_RE.sub("-", plain).strip("-")
+    return SLUG_RE.sub("-", catalog.plain(name)).strip("-")
 
 
 def add_channel(con: sqlite3.Connection, name: str, playlist: int) -> str:

@@ -12,6 +12,7 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 - **Web player** and **On air**: the channels are sorted by name and no longer in the order in which
   they were first put on air
+- **Playlists**: names with an umlaut or an accent are sorted like those without, `Übermut` before `Zoo`
 - **Open playlist**: the track that plays now has a small transmitter in the corner of its cover. The
   symbol before it covered the whole picture
 

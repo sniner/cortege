@@ -826,8 +826,8 @@ class Sound(StreamingResponse):
 
 
 def natural(name: str) -> list[tuple[int, str]]:
-    """A key that sorts Part 2 before Part 10."""
-    parts = re.split(r"([0-9]+)", name.casefold())
+    """A key that sorts Part 2 before Part 10, and Ü like U."""
+    parts = re.split(r"([0-9]+)", catalog.plain(name))
     return [(int(p), "") if i % 2 else (0, p) for i, p in enumerate(parts)]
 
 
