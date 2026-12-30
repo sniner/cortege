@@ -339,10 +339,11 @@ Try it with the ▶▶ button.
 Every track has its cover on a line. Between two tracks there is a symbol for a new
 branch: drop a track on it, or click it and choose one. The circle at the beginning of a
 branch shows how often it is chosen. Click the circle to change its factor, a number up
-to 1: a branch with the factor 0.5 is chosen half as often as one with 1. To let a
-branch end later or earlier, drag the symbol where it joins to another track. "Simulate"
-lets chance choose one way through the branches, as the channel does, and shows its
-tracks and duration.
+to 1: a branch with the factor 0.5 is chosen half as often as one with 1. Drop a track on
+the circle to put it at the beginning of the branch, also when the branch is empty. To let
+a branch end later or earlier, drag the symbol where it joins to another track.
+"Simulate" lets chance choose one way through the branches, as the channel does, and
+shows its tracks and duration.
 
 If the playlist is longer than the window, a bar at its right shows all of it, with a frame
 around the part you see. Click or drag in the bar to get to another place. Each track is a

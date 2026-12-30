@@ -27,6 +27,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Fixed
 
+- **Open playlist**: when the first track of a branch was moved or removed, or the end of a branch was
+  changed, the branch changed places with those beside it. A track dragged into another branch
+  seemed to stay where it was
 - **Open playlist**: after a click into the playlist, the arrow keys, Page Up, Page Down, Home and End
   scroll it and no longer the page on the left
 - **Web player**: Safari went on loading the sound after "Pause", about 115 MB per hour

@@ -219,18 +219,16 @@ export class Graph {
   remove(id) {
     const outs = this.after(id);
     const edges = this.edges.filter((e) => e.s !== id && e.t !== id);
-    const healed = [];
-    for (const i of this.before(id)) {
+    const heal = (i) => {
       const otherWays = edges.some((e) => e.s === i.s);
       // Without another way the weight of this one has no meaning any more.
-      for (const o of share(otherWays ? i.w : 1, !otherWays, outs)) {
-        const otherOrigins = edges.some((e) => e.t === o.t);
-        if (otherWays && otherOrigins) continue;
-        healed.push({ s: i.s, t: o.t, w: o.w });
-      }
-    }
+      return share(otherWays ? i.w : 1, !otherWays, outs)
+        .filter((o) => !otherWays || !edges.some((e) => e.t === o.t))
+        .map((o) => ({ s: i.s, t: o.t, w: o.w }));
+    };
     const { [id]: _, ...nodes } = this.nodes;
-    return new Graph(nodes, [...edges, ...healed]);
+    // The order of the edges is that of the lanes, so a branch without its first node stays where it is.
+    return new Graph(nodes, this.edges.flatMap((e) => (e.t === id ? heal(e) : e.s === id ? [] : [e])));
   }
 
   /** The nodes that connect() accepts as t. */
@@ -255,9 +253,8 @@ export class Graph {
   /** Let a branch end at another node. The node it led to so far needs a second way in. */
   redirect(s, t, to) {
     if (this.before(t).length < 2) throw new Error("Nothing else would lead there any more.");
-    const { w } = this.edge(s, t);
-    const edges = this.connect(s, to).edges.filter((e) => e.s !== s || e.t !== t);
-    return new Graph(this.nodes, edges.map((e) => (e.s === s && e.t === to ? { ...e, w } : e)));
+    this.connect(s, to); // throws an Error if that is not possible
+    return new Graph(this.nodes, this.edges.map((e) => (e.s === s && e.t === t ? { ...e, t: to } : e)));
   }
 
   /** Remove an edge and everything that can no longer be reached without it. */
