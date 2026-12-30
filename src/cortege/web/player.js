@@ -48,8 +48,10 @@ export async function play(channel) {
   changed();
   try {
     // Safari plays HLS itself, also in the background of a phone.
-    if (audio.getStartDate) audio.src = `${channel.hls}?listener=${listener}`;
-    else await attach(channel);
+    if (audio.getStartDate) {
+      audio.pause(); // or an iPhone plays a moment of the channel before again
+      audio.src = `${channel.hls}?listener=${listener}`;
+    } else await attach(channel);
     await audio.play();
     report();
     clearInterval(reporting);

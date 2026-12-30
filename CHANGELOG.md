@@ -13,6 +13,7 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 - **Web player**: Safari went on loading the sound after "Pause", about 115 MB per hour
 - **Web player**: near the end of a track, "Pause" already showed the next one, and "Play" the one
   before again. After a longer pause "Play" briefly showed the track that was paused
+- **Web player**: on an iPhone, changing to another channel played a moment of the one before again
 - **Web player as an app**: on an iPhone there was an empty strip at the bottom of the screen
 
 ## [0.4.2] - 2026-12-30
