@@ -14,6 +14,9 @@ successors, each with a weight, and chance decides which one follows. A branch
 can hold several tracks before it joins the others again, so tracks that belong
 together stay together. The same playlist sounds different on every round.
 
+There are no gaps between the tracks: the next one begins while the one before fades
+away. Tracks that follow each other on their album are played as they are there.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sniner/cortege/main/docs/assets/studio-playlist-dark.webp">
   <img src="https://raw.githubusercontent.com/sniner/cortege/main/docs/assets/studio-playlist-light.webp" alt="The studio: albums of the library on the left, on the right a playlist with branches and how often each of them is chosen">
