@@ -225,12 +225,15 @@ button.main { border-color: var(--accent); color: var(--accent); }
   #desk-close { justify-self: end; margin-left: 0; }
 }
 #conflict { padding: .6rem .8rem; border: 1px solid var(--accent); border-radius: 6px; color: var(--accent); }
-#playlist-view { flex: 1; min-height: 0; display: flex; margin: -.5rem 0 0 !important; }
+#playlist-view { position: relative; flex: 1; min-height: 0; display: flex; margin: -.5rem 0 0 !important; }
 #graph { flex: 1; min-width: 0; overflow: auto; padding: .7rem 1rem 1rem; }
 /* The overview takes the place of the scroll bar. */
 #overview { --list: light-dark(#2f7f4a, #5fb878); }
 #graph:has(+ #overview:not([hidden])) { scrollbar-width: none; padding-right: .6rem; }
-#graph:focus-visible { outline-offset: -2px; }
+/* Above the tracks and lines, which would cover the outline of #graph itself. */
+#graph:focus-visible { outline: 0; }
+#playlist-view:has(> #graph:focus-visible)::after { content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none;
+  border: 2px solid var(--accent); }
 #overview { position: relative; flex: none; width: max(30px, var(--lanes) + 8px); margin: .7rem .5rem 1rem 0; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 #overview > * { position: absolute; }
 #overview .bars { inset: 0 4px; }
