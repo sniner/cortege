@@ -24,10 +24,11 @@ const same = (a, b) => Boolean(a && b) && a.s === b.s && a.t === b.t;
 
 export const percent = (p) => (p > 0 && p < 0.01 ? "<1%" : `${Math.round(p * 100)}%`);
 
-/** Three bars. They are on the cover, where they take no room from the title. */
+/** A transmitter in the corner of the cover, where it takes no room from the title. With it,
+ * the row does not depend on the color alone. */
 function playingMark() {
   const mark = el("span", { class: "playing", role: "img", title: "On air now", "aria-label": "On air now" });
-  mark.append(symbol("M3 12V7M7 12V2M11 12V5"));
+  mark.append(symbol("M7 5.2v.1M7 8v5M4.7 2.9a3.4 3.4 0 0 0 0 4.7M9.3 2.9a3.4 3.4 0 0 1 0 4.7M2.6 1a6.1 6.1 0 0 0 0 8.5M11.4 1a6.1 6.1 0 0 1 0 8.5"));
   return mark;
 }
 

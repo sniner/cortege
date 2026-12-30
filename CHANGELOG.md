@@ -8,6 +8,11 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 - **Web player**: a "Stop" button beside "Pause" leaves the channel and leads back to the list
 
+### Changed
+
+- **Open playlist**: the track that plays now has a small transmitter in the corner of its cover. The
+  symbol before it covered the whole picture
+
 ### Fixed
 
 - **Web player**: Safari went on loading the sound after "Pause", about 115 MB per hour
