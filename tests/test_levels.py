@@ -11,12 +11,14 @@ from cortege.levels import (
     FLOOR,
     LEVEL,
     SAMPLES,
+    Levels,
     NotMeasured,
     Silence,
     evaluate,
     measure,
     pack,
     unpack,
+    without_rest,
 )
 
 NOTHING = -math.inf
@@ -78,6 +80,37 @@ def test_measuring(tmp_path: Path, rate: int, channels: int) -> None:
     assert found.duration == pytest.approx(3.5, abs=0.0001)
     assert (found.first, found.last) == (pytest.approx(1.0), pytest.approx(3.0, abs=0.11))
     assert found.loudness == pytest.approx(-15.05, abs=0.3)
+
+
+def ending(pause: float, rest: float, level: float) -> Levels:
+    """A minute of music, a fade of 4 seconds, a pause and a rest."""
+    fade = [-10.0 - i for i in range(40)]
+    after = [NOTHING] * round(pause * 10) + [level] * round(rest * 10)
+    levels = [-10.0] * 600 + fade + after
+    return evaluate(levels, len(levels) / 10)
+
+
+@pytest.mark.parametrize("pause", [3.0, 10.0, 200.0])
+def test_click_after_the_end_is_not_a_part_of_the_track(pause: float) -> None:
+    found = ending(pause, 0.3, -52)
+    assert found.silence == Silence(64.0, pause)
+    cut = without_rest(found)
+    assert (cut.last, cut.silence, cut.duration) == (64.0, None, found.duration)
+    whole = ending(0, 0, 0)
+    assert cut.tail == whole.tail[len(whole.tail) - len(cut.tail) :]
+    assert len(cut.tail) == max(300 - round(pause * 10) - 3, 0)
+
+
+def test_what_is_heard_after_a_silence_is_a_part_of_the_track() -> None:
+    for levels in (
+        ending(10, 0.5, -10),  # a last chord
+        ending(10, 20, -36),  # a quiet hidden track
+        ending(10, 40, -52),  # too long to know all of it
+        ending(1, 0.3, -52),  # only a dip while it fades away
+        ending(0, 0, 0),
+        evaluate([NOTHING] * 5, 0.5),
+    ):
+        assert without_rest(levels) == levels
 
 
 @pytest.mark.parametrize(

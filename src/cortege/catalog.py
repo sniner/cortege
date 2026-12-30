@@ -284,10 +284,10 @@ TRACK_SORTS = {
 # What was measured of a track (t), if its file is still the same. Without that, all of these
 # columns are NULL.
 LEVELS = "LEFT JOIN level l ON l.album = t.album AND l.track = t.id AND l.stamp = t.stamp"
-LEVEL_COLUMNS = "l.silence_start, l.silence"
-# The other ones that levels.stored() needs.
-LEVEL_DETAILS = (
-    "l.duration AS exact_duration, l.loudness, l.first, l.last, l.head, l.tail"
+# Those that levels.stored() needs.
+LEVEL_COLUMNS = (
+    "l.duration AS exact_duration, l.loudness, l.first, l.last, l.head, l.tail, "
+    "l.silence_start, l.silence"
 )
 
 ARTICLE_RE = re.compile(r"^(?:the|die|der|das)\s+(?=\S)")

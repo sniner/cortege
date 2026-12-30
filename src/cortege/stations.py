@@ -426,7 +426,7 @@ def track_rows(con: sqlite3.Connection, tracks: Sequence[str]) -> dict[str, sqli
     rows: dict[str, sqlite3.Row] = {}
     for track in set(tracks):
         row = con.execute(
-            f"SELECT t.*, {catalog.LEVEL_COLUMNS}, {catalog.LEVEL_DETAILS}, a.title AS album_title, a.artist AS album_artist, "
+            f"SELECT t.*, {catalog.LEVEL_COLUMNS}, a.title AS album_title, a.artist AS album_artist, "
             "a.year AS album_year, a.cover_stamp, a.folder, a.gone "
             f"FROM track t JOIN album a ON a.id = t.album {catalog.LEVELS} "
             "WHERE t.album = ? AND t.id = ?",

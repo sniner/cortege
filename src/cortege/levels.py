@@ -10,7 +10,7 @@ import sqlite3
 import subprocess
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .pcm import FFMPEG, RATE
@@ -21,6 +21,8 @@ EDGE = 30 * STEPS  # steps that are kept of the beginning and of the end
 FLOOR = -70.0  # dB; below this there is nothing but noise
 LOUD = 10.0  # dB below the average; what is quieter does not count for the loudness
 SILENT = 45.0  # dB below the loudness of the track
+FAINT = 35.0  # the same; nobody misses a sound like that after a pause
+PAUSE = 2.0  # seconds
 PATIENCE = 900.0  # seconds
 LOOK = 0.2  # seconds between two looks whether it is still wanted
 
@@ -168,7 +170,7 @@ def stored(row: sqlite3.Row) -> Levels | None:
     """For the rows of stations.track_rows()."""
     if row["first"] is None:
         return None
-    return Levels(
+    levels = Levels(
         row["exact_duration"],
         row["loudness"],
         row["first"],
@@ -177,3 +179,18 @@ def stored(row: sqlite3.Row) -> Levels | None:
         unpack(row["tail"]),
         Silence(row["silence_start"], row["silence"]) if row["silence"] else None,
     )
+    return without_rest(levels)
+
+
+def without_rest(levels: Levels) -> Levels:
+    """If there is nothing but a faint noise after the silence, such as a click at the end
+    of the file, the track ends before the silence."""
+    silence, tail = levels.silence, levels.tail
+    if levels.loudness is None or silence is None or silence.length < PAUSE:
+        return levels
+    end = math.ceil(levels.last * STEPS - 1e-6)
+    rest = end - round((silence.start + silence.length) * STEPS)
+    if rest > len(tail) or max(tail[-rest:]) > levels.loudness - FAINT:
+        return levels
+    kept = max(len(tail) - rest - round(silence.length * STEPS), 0)
+    return replace(levels, last=silence.start, tail=tail[:kept], silence=None)

@@ -34,6 +34,7 @@ from . import catalog, clips, stations
 from .access import Access, Caller, Gate, UsedToken, allow, from_elsewhere
 from .account_routes import account_routes
 from .covers import SIZES, CoverError, icon, thumbnail
+from .levels import stored
 from .listen import Excerpt, NotPlayable, excerpt
 from .meter import Meter, MeterState
 from .playlist import START, Edge, Node, Playlist, PlaylistError
@@ -1042,8 +1043,9 @@ def found_track(row: sqlite3.Row) -> FoundTrack:
 
 
 def silence(row: sqlite3.Row) -> Silence | None:
-    length = row["silence"]
-    return Silence(start=row["silence_start"], length=length) if length else None
+    levels = stored(row) if row["silence"] else None
+    found = levels and levels.silence
+    return Silence(start=found.start, length=found.length) if found else None
 
 
 def used_track(row: sqlite3.Row) -> UsedTrack:

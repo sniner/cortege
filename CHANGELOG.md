@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
+## [Unreleased]
+
+### Fixed
+
+- **Transitions**: when there is nothing but a very faint noise after a silence at the end of a track,
+  the track ends before the silence. The next one began too late, and the track was yellow because
+  of a silence in the middle of it. The files are not measured again for this
+
 ## [0.4.0] - 2026-12-30
 
 ### Added
