@@ -22,6 +22,7 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   tracks to check, "Simulate" and "Transitions". "Save" is orange when there is something to save
 - **Open playlist**: it is wider beside the pages On air and Playlists, whose cards had a lot of empty
   space. Beside the library its width is the same as before
+- **Playlists**: the symbols for duplicating and deleting have no frame until you point at them
 - **Web player** and **On air**: the channels are sorted by name and no longer in the order in which
   they were first put on air
 - **Playlists**: names with an umlaut or an accent are sorted like those without, `Übermut` before `Zoo`
