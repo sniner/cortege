@@ -1,3 +1,4 @@
+import sqlite3
 import threading
 import time
 from pathlib import Path
@@ -6,6 +7,7 @@ import pytest
 from conftest import Library
 
 from cortege import catalog, stations
+from cortege import levels as levels_module
 from cortege.albumfile import NAME
 from cortege.levels import Levels, NotMeasured, Silence, unpack
 from cortege.meter import Meter
@@ -18,11 +20,14 @@ class Measured:
     def __init__(self) -> None:
         self.files: list[str] = []
         self.broken: set[str] = set()
+        self.refused: set[str] = set()
 
     def __call__(self, path: Path) -> Levels:
         self.files.append(path.name)
         if path.name in self.broken:
             raise NotMeasured("broken")
+        if path.name in self.refused:
+            raise BlockingIOError("no process can be started")
         return LEVELS
 
 
@@ -41,7 +46,7 @@ def run(library: Library, measured: Measured, meter: Meter | None = None) -> Met
 
 def wait(meter: Meter) -> None:
     for _ in range(500):
-        if meter._thread is None:  # pyright: ignore[reportPrivateUsage]
+        if meter._thread is None:
             return
         time.sleep(0.01)
     raise AssertionError("the meter does not end")
@@ -128,6 +133,53 @@ def test_broken_file_is_tried_once(library: Library, measured: Measured) -> None
     library.scan()
     run(library, measured, meter)
     assert measured.files == ["01 One.flac"]
+
+
+def test_goes_on_after_an_error_of_the_system(
+    library: Library, measured: Measured
+) -> None:
+    library.add("Band/Album", "a")
+    library.scan()
+    measured.refused = {"01 One.flac"}
+    meter = run(library, measured)
+    assert (meter.state.done, meter.state.failed) == (1, 1)
+    measured.refused = set()
+    state = run(library, measured, meter).state
+    assert measured.files == ["01 One.flac"]
+    assert (state.done, state.failed) == (2, 0)
+
+
+def test_goes_on_when_the_database_was_busy(
+    library: Library, measured: Measured, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    library.add("Band/Album", "a")
+    library.scan()
+    errors = [sqlite3.OperationalError("database is locked")]
+
+    def store(con: sqlite3.Connection, row: sqlite3.Row, levels: Levels) -> None:
+        if errors:
+            raise errors.pop()
+        levels_module.store(con, row, levels)
+
+    monkeypatch.setattr("cortege.meter.store", store)
+    monkeypatch.setattr("cortege.meter.RETRY", 0.01)
+    assert run(library, measured).state.done == 2
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+def test_can_be_started_again_after_a_bug(library: Library, measured: Measured) -> None:
+    library.add("Band/Album", "a")
+    library.scan()
+    meter = Meter(library.data / catalog.NAME, library.root, 1, measured)
+    work = meter._work
+
+    def bug() -> None:
+        raise RuntimeError
+
+    meter._work = bug
+    run(library, measured, meter)
+    meter._work = work
+    assert run(library, measured, meter).state.done == 2
 
 
 def test_missing_file_does_not_stop_it(library: Library, measured: Measured) -> None:

@@ -24,6 +24,7 @@ log = logging.getLogger(__name__)
 
 BATCH = 50  # tracks that are looked up at a time
 TELL_EVERY = 60.0  # seconds
+RETRY = 300.0  # seconds until the next try after an interruption
 
 # What is on air comes first, then what is in a playlist.
 WANTED = """
@@ -79,16 +80,18 @@ class Meter:
         self._measure = measure
         # Tried without success: by album and track, with the stamp of the file.
         self._failed: dict[tuple[str, str], str] = {}
+        # Tried without success for a reason that may be gone the next time.
+        self._skipped: set[tuple[str, str]] = set()
         self._lock = threading.Lock()
         self._again = False
-        self._stop = False
+        self._stopped = threading.Event()
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
         """Measure what is missing. While that goes on, look again at the end of it."""
         with self._lock:
             self._again = True
-            if self._thread is None and not self._stop:
+            if self._thread is None and not self._stopped.is_set():
                 self._thread = threading.Thread(
                     target=self._run, name="meter", daemon=True
                 )
@@ -97,24 +100,39 @@ class Meter:
     def stop(self) -> None:
         """Return when the files that are being read are done."""
         with self._lock:
-            self._stop = True
+            self._stopped.set()
             thread = self._thread
         if thread:
             thread.join(timeout=5)
 
     def _run(self) -> None:
-        while True:
+        try:
+            while self._goes_on():
+                self._skipped.clear()
+                try:
+                    self._work()
+                except (sqlite3.Error, OSError) as e:
+                    log.error("measuring is interrupted for %.0f s: %s", RETRY, e)
+                    self._pause()
+                    self._stopped.wait(RETRY)
+                    self._again = True
+                finally:
+                    self._pause()
+        except BaseException:
             with self._lock:
-                if self._stop or not self._again:
-                    self._thread = None
-                    return
-                self._again = False
-            try:
-                self._work()
-            except sqlite3.Error as e:
-                log.error("measuring stopped: %s", e)
-            finally:
-                self.state = self.state.model_copy(update={"running": False})
+                self._thread = None
+            raise
+
+    def _goes_on(self) -> bool:
+        with self._lock:
+            if self._stopped.is_set() or not self._again:
+                self._thread = None
+                return False
+            self._again = False
+            return True
+
+    def _pause(self) -> None:
+        self.state = self.state.model_copy(update={"running": False})
 
     def _work(self) -> None:
         with (
@@ -127,15 +145,16 @@ class Meter:
                 paths = [
                     find_file(con, self.library, row["album"], row["id"]) for row in rows
                 ]
-                for row, levels in zip(rows, pool.map(self._try, paths), strict=True):
-                    if self._stop:
+                for row, levels in zip(
+                    rows, pool.map(self._try, rows, paths), strict=True
+                ):
+                    if self._stopped.is_set():
                         return
                     if levels:
                         store(con, row, levels)
                         self.state.done += 1
                     else:
-                        self._failed[row["album"], row["id"]] = row["stamp"]
-                        self.state.failed = len(self._failed)
+                        self.state.failed = len(self._failed) + len(self._skipped)
                 if time.monotonic() - told > TELL_EVERY:
                     self.measured()
                     told = time.monotonic()
@@ -147,20 +166,31 @@ class Meter:
         return list(islice((r for r in rows if not self._has_failed(r)), BATCH))
 
     def _has_failed(self, row: sqlite3.Row) -> bool:
-        return self._failed.get((row["album"], row["id"])) == row["stamp"]
+        key = row["album"], row["id"]
+        return key in self._skipped or self._failed.get(key) == row["stamp"]
 
-    def _try(self, path: Path | None) -> Levels | None:
-        # The next scan reports a file that is not there.
-        if path is None or self._stop:
+    def _try(self, row: sqlite3.Row, path: Path | None) -> Levels | None:
+        """The levels, or None after making a note that there are none."""
+        if self._stopped.is_set():
             return None
+        key = row["album"], row["id"]
         try:
+            if path is None:  # the next scan reports it
+                raise NotMeasured("the file is not there")
             return self._measure(path)
         except NotMeasured as e:
-            log.warning("%s cannot be measured: %s", path, e)
-            return None
+            self._failed[key] = row["stamp"]
+            log.warning("%s cannot be measured: %s", path or "/".join(key), e)
+        except OSError as e:
+            self._skipped.add(key)
+            log.warning("%s is measured after the next scan: %s", path, e)
+        return None
 
     def _count(self, con: sqlite3.Connection, *, running: bool) -> None:
         total, done = con.execute(COUNTS, [VERSION]).fetchone()
         self.state = MeterState(
-            running=running, done=done, total=total, failed=len(self._failed)
+            running=running,
+            done=done,
+            total=total,
+            failed=len(self._failed) + len(self._skipped),
         )
