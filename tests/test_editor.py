@@ -112,8 +112,8 @@ def test_addresses_of_channels_differ(client: TestClient) -> None:
     for name in ["Früh", "Fruh", "!!"]:
         id = client.post("/api/playlists", json={"name": name}).json()["id"]
         client.put(f"/api/playlists/{id}/on-air", json={"on": True})
-    channels = [c["id"] for c in client.get("/api/channels").json()]
-    assert channels == ["fruh", "fruh-2", f"playlist-{id}"]
+    channels = {c["name"]: c["id"] for c in client.get("/api/channels").json()}
+    assert channels == {"Früh": "fruh", "Fruh": "fruh-2", "!!": f"playlist-{id}"}
 
 
 def test_picture_of_a_playlist(client: TestClient) -> None:
@@ -169,6 +169,14 @@ def test_covers_of_a_playlist(library: Library, client: TestClient) -> None:
     client.put(f"/api/playlists/{id}/on-air", json={"on": True})
     assert client.get("/api/channels").json()[0]["covers"] == covers
     assert client.get("/api/playlists").json()[0]["covers"] == covers
+
+
+def test_channels_are_sorted_by_name(client: TestClient) -> None:
+    for name in ["Mix 10", "night", "Evening", "Mix 2"]:
+        id = client.post("/api/playlists", json={"name": name}).json()["id"]
+        client.put(f"/api/playlists/{id}/on-air", json={"on": True})
+    names = [c["name"] for c in client.get("/api/channels").json()]
+    assert names == ["Evening", "Mix 2", "Mix 10", "night"]
 
 
 def test_audience(library: Library, client: TestClient) -> None:

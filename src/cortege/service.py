@@ -518,11 +518,12 @@ def add_radio_routes(app: FastAPI, radio: Radio, gate: Gate) -> None:
     @allow(Access.LISTENER)
     def channels(con: Database, caller: Caller) -> list[ChannelItem]:
         now = clock.time()
-        return [
+        found = [
             channel_item(con, s, now)
             for s in radio.stations.values()
             if caller or s.channel.open
         ]
+        return sorted(found, key=lambda item: natural(item.name))
 
     @app.get("/api/channels/{channel}")
     @allow(Access.CHANNEL)
