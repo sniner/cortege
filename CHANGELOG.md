@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
-## [Unreleased]
+## [0.4.0] - 2026-12-30
 
 ### Added
 
@@ -20,13 +20,13 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Changed
 
-- **Open playlist**: the line above the tracks is shorter. The shortest and the longest duration are
-  shown when you point at it
 - **Channels**: the next track begins when the one before has faded away, up to 8 seconds before its
   end, and silence between two tracks is left out. This works as soon as the files have been
   measured. Tracks that follow each other on their album are played as they are there, and inserted
   files do not overlap with the music. The ▶▶ button plays the transition the same way, ▶ still plays
   the whole file
+- **Open playlist**: the line above the tracks is shorter. The shortest and the longest duration are
+  shown when you point at it
 
 ## [0.3.1] - 2026-12-29
 
