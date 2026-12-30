@@ -345,8 +345,9 @@ def create_app(settings: Settings) -> FastAPI:
         yield
         if daily:
             daily.cancel()
-        await asyncio.to_thread(meter.stop)
+        # The channels first: what was played has to be stored in any case.
         await asyncio.to_thread(radio.stop)
+        await asyncio.to_thread(meter.stop)
 
     gate = Gate(radio)
     app = FastAPI(

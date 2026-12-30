@@ -1,6 +1,7 @@
 import sqlite3
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -22,7 +23,7 @@ class Measured:
         self.broken: set[str] = set()
         self.refused: set[str] = set()
 
-    def __call__(self, path: Path) -> Levels:
+    def __call__(self, path: Path, wanted: Callable[[], bool]) -> Levels:
         self.files.append(path.name)
         if path.name in self.broken:
             raise NotMeasured("broken")
@@ -236,16 +237,30 @@ def test_what_is_on_air_comes_first(library: Library, measured: Measured) -> Non
     assert measured.files == ["01 d.flac", "01 c.flac", "01 a.flac", "01 b.flac"]
 
 
+def test_ends_at_once(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    library.add("Band/Album", "a")
+    library.scan()
+    monkeypatch.setattr("cortege.levels.measuring", lambda _: ["sleep", "20"])
+    meter = Meter(library.data / catalog.NAME, library.root, 2)
+    meter.start()
+    time.sleep(0.3)
+    begin = time.monotonic()
+    meter.stop()
+    assert time.monotonic() - begin < 2
+    wait(meter)
+    assert (meter.state.running, meter.state.failed) == (False, 0)
+
+
 def test_goes_on_after_a_restart(library: Library, measured: Measured) -> None:
     library.add("Band/Album", "a", ["One", "Two", "Three"])
     library.scan()
     second, stopped = threading.Event(), threading.Event()
 
-    def slow(path: Path) -> Levels:
+    def slow(path: Path, wanted: Callable[[], bool]) -> Levels:
         if path.name == "02 Two.flac":
             second.set()
             stopped.wait(5)
-        return measured(path)
+        return measured(path, wanted)
 
     meter = Meter(library.data / catalog.NAME, library.root, 1, slow)
     meter.start()

@@ -8,7 +8,8 @@ import math
 import re
 import sqlite3
 import subprocess
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,6 +22,7 @@ FLOOR = -70.0  # dB; below this there is nothing but noise
 LOUD = 10.0  # dB below the average; what is quieter does not count for the loudness
 SILENT = 45.0  # dB below the loudness of the track
 PATIENCE = 900.0  # seconds
+LOOK = 0.2  # seconds between two looks whether it is still wanted
 
 LEVEL = "lavfi.astats.Overall.RMS_level"
 SAMPLES = "lavfi.astats.Overall.Number_of_samples"
@@ -62,22 +64,41 @@ def measuring(path: Path) -> list[str]:
     return [*command, "-af", sound, "-f", "null", "-"]
 
 
-def measure(path: Path) -> Levels:
+def measure(path: Path, wanted: Callable[[], bool] = lambda: True) -> Levels:
     """Raises NotMeasured because of the file, or OSError if it could not be read to its
-    end."""
+    end, also because it is no longer wanted."""
     # Playing goes first when the computer is busy.
     command = ["nice", "-n", "10", *measuring(path)]
-    try:
-        done = subprocess.run(command, capture_output=True, timeout=PATIENCE)
-    except subprocess.TimeoutExpired:
-        raise NotMeasured("reading the file takes too long") from None
-    levels, samples = values(done.stdout.decode(errors="replace"))
-    said = done.stderr.decode(errors="replace").strip()
+    code, printed, said = run(command, wanted)
+    levels, samples = values(printed)
     if UNREAD_RE.search(said) or not path.is_file():
         raise OSError(said or "the file is gone")
-    if done.returncode or not samples:
+    if code or not samples:
         raise NotMeasured(said.splitlines()[0] if said else "the file has no sound")
     return evaluate(levels, samples / RATE)
+
+
+def run(command: list[str], wanted: Callable[[], bool]) -> tuple[int, str, str]:
+    """The exit code and what was written to stdout and stderr."""
+    until = time.monotonic() + PATIENCE
+    pipe = subprocess.PIPE
+    with subprocess.Popen(command, stdout=pipe, stderr=pipe) as process:
+        while True:
+            try:
+                printed, said = process.communicate(timeout=LOOK)
+                break
+            except subprocess.TimeoutExpired:
+                if wanted() and time.monotonic() < until:
+                    continue
+                process.kill()
+                if not wanted():
+                    raise InterruptedError("it is not wanted any more") from None
+                raise NotMeasured("reading the file takes too long") from None
+    return (
+        process.returncode,
+        printed.decode(errors="replace"),
+        said.decode(errors="replace").strip(),
+    )
 
 
 def values(printed: str) -> tuple[list[float], int]:

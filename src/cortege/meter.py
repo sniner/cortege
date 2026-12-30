@@ -69,7 +69,7 @@ class Meter:
         database: Path,
         library: Path,
         jobs: int,
-        measure: Callable[[Path], Levels] = measure,
+        measure: Callable[[Path, Callable[[], bool]], Levels] = measure,
     ) -> None:
         self.database = database
         self.library = library
@@ -98,7 +98,7 @@ class Meter:
                 self._thread.start()
 
     def stop(self) -> None:
-        """Return when the files that are being read are done."""
+        """Return when the files that are being read have been given up."""
         with self._lock:
             self._stopped.set()
             thread = self._thread
@@ -186,11 +186,13 @@ class Meter:
         try:
             if path is None:
                 raise FileNotFoundError("it is not there")
-            return self._measure(path)
+            return self._measure(path, lambda: not self._stopped.is_set())
         except NotMeasured as e:
             self._failed[key] = row["stamp"]
             log.warning("%s cannot be measured: %s", path, e)
         except OSError as e:
+            if self._stopped.is_set():
+                return None
             self._skipped.add(key)
             log.warning("%s is tried again later: %s", path or "/".join(key), e)
         return None
