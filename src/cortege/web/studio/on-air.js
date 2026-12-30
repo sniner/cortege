@@ -74,8 +74,9 @@ function card(c, chart) {
   const [showTimeline, program] = timeline(c, i);
   const [showSharing, access] = sharing(c);
   const node = el("section", { class: "station", "data-playlist": c.playlist },
-    el("div", { class: "head" }, picture(c, "icon"), el("button", { type: "button", class: "name", title: "Show the playlist at the current track" }, c.name), c.open ? openMark() : null),
-    now ? current(now, c.time) : el("p", { class: "dim" }, "Nothing to play. The playlist is empty, or its files are missing."),
+    el("div", { class: now ? "now" : null }, now ? cover(now.album, 320) : null,
+      el("div", { class: "head" }, picture(c, "icon"), el("button", { type: "button", class: "name", title: "Show the playlist at the current track" }, c.name), c.open ? openMark() : null),
+      now ? current(now, c.time) : el("p", { class: "dim" }, "Nothing to play. The playlist is empty, or its files are missing.")),
     ...waiting.map((p) => next(c, p)),
     chart,
     el("div", { class: "foot" }, el("div", { class: "folds" }, showTimeline, showSharing), now ? insertButton(c) : null, channelButton(c)),
@@ -210,8 +211,7 @@ function current(play, time) {
   const left = el("span", { class: "time", "data-end": here(play.start + play.duration, time) });
   countDown(left);
   const title = play.clip ? play.title : el("a", { href: `#/album/${play.album.id}`, title: "Show the album" }, play.title);
-  return el("div", { class: "now" }, cover(play.album, 96),
-    el("span", { class: "text" }, title, el("span", { class: "sub" }, origin(play))), left);
+  return el("div", { class: "text" }, el("div", { class: "title" }, title), el("div", { class: "sub" }, origin(play)), left);
 }
 
 function countDown(left) {
