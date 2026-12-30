@@ -17,7 +17,7 @@ export async function facts(channels) {
     ["Running since", moment(Date.now() / 1000 - age), lasting(age)],
     ["On air", count(channels.length, "channel")],
     ["Listening now", count(listeners, "listener")],
-    ["Library", count(library.tracks, "track"), scanned(library.scan)],
+    ["Library", count(library.tracks, "track"), doing(library)],
   ].map(([name, value, more]) => el("div", {}, el("dt", {}, name),
     el("dd", {}, value, more ? el("span", { class: "dim" }, more) : null)));
 }
@@ -38,9 +38,10 @@ function lasting(seconds) {
   return days ? `${count(days, "day")} ${hours} h` : `${hours} h ${Math.floor(seconds / MINUTE) % 60} min`;
 }
 
-function scanned(scan) {
+function doing({ scan, measuring }) {
   if (scan.running) return "being read";
   if (scan.error) return "could not be read";
+  if (measuring.running) return `measuring the loudness, ${Math.floor((100 * measuring.done) / measuring.total)}%`;
   if (scan.problem_count) return count(scan.problem_count, "problem");
   return scan.finished ? `read ${moment(Date.parse(scan.finished) / 1000)}` : null;
 }

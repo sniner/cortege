@@ -359,6 +359,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.middleware("http")(secure)
     app.state.settings = settings
     app.state.radio = radio
+    app.state.meter = meter
     add_routes(app, settings, scanner, meter)
     account_routes(app, settings.database)
     add_radio_routes(app, radio, gate)

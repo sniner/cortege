@@ -6,9 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Added
 
-- **Loudness of the tracks**: after reading the library, the service measures once how loud each track
-  is at its beginning and its end, and whether there is a long silence in it. The settings show how
-  far it is. A large library takes hours, and the database grows by about 700 bytes per track
+- **Loudness of the tracks**: after reading the library, the service measures once how loud each
+  track is at its beginning and its end, and whether there is a long silence in it. The page On air
+  and the settings show how far it is. A large library takes hours, and the database grows by about
+  700 bytes per track
 - **Open playlist**: a track with 5 seconds or more of silence in the middle of it is yellow, with
   the length and the place. The page of its album says it too
 - **Open playlist**: "Transitions" sets how early the next track begins: `tight`, `normal`, `loose`, or

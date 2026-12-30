@@ -419,7 +419,7 @@ and whether there is a long silence in it. For this it has to decode every file 
 large library takes hours: for 1,500 hours of music on a NAS, expect two to three with
 the four files that are read in parallel by default. Tracks that are on air come first,
 then those in other playlists. Everything works in the meantime, and after a restart it
-goes on where it was. The settings show how far it is.
+goes on where it was. The page On air and the settings show how far it is.
 
 If you rename or move an album folder, cortege recognizes the album by its `album.toml`.
 An album that is gone from the library is no longer shown, but it is not forgotten: when
