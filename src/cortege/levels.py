@@ -25,6 +25,9 @@ PATIENCE = 900.0  # seconds
 LEVEL = "lavfi.astats.Overall.RMS_level"
 SAMPLES = "lavfi.astats.Overall.Number_of_samples"
 VALUE_RE = re.compile(rf"^({re.escape(LEVEL)}|{re.escape(SAMPLES)})=(\S+)$", re.M)
+# ffmpeg stops at an error of the disk or the network as at the end of the file, and the
+# exit code is 0. In a file that is damaged itself it finds invalid data instead.
+UNREAD_RE = re.compile(r"Error during demuxing: (?!Invalid data)|Input/output error")
 
 
 class NotMeasured(Exception):
@@ -60,7 +63,8 @@ def measuring(path: Path) -> list[str]:
 
 
 def measure(path: Path) -> Levels:
-    """Raises NotMeasured."""
+    """Raises NotMeasured because of the file, or OSError if it could not be read to its
+    end."""
     # Playing goes first when the computer is busy.
     command = ["nice", "-n", "10", *measuring(path)]
     try:
@@ -68,9 +72,11 @@ def measure(path: Path) -> Levels:
     except subprocess.TimeoutExpired:
         raise NotMeasured("reading the file takes too long") from None
     levels, samples = values(done.stdout.decode(errors="replace"))
+    said = done.stderr.decode(errors="replace").strip()
+    if UNREAD_RE.search(said) or not path.is_file():
+        raise OSError(said or "the file is gone")
     if done.returncode or not samples:
-        said = done.stderr.decode(errors="replace").strip().splitlines()
-        raise NotMeasured(said[0] if said else "the file has no sound")
+        raise NotMeasured(said.splitlines()[0] if said else "the file has no sound")
     return evaluate(levels, samples / RATE)
 
 

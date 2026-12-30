@@ -6,7 +6,18 @@ from pathlib import Path
 
 import pytest
 
-from cortege.levels import EDGE, FLOOR, Silence, evaluate, measure, pack, unpack
+from cortege.levels import (
+    EDGE,
+    FLOOR,
+    LEVEL,
+    SAMPLES,
+    NotMeasured,
+    Silence,
+    evaluate,
+    measure,
+    pack,
+    unpack,
+)
 
 NOTHING = -math.inf
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
@@ -67,3 +78,34 @@ def test_measuring(tmp_path: Path, rate: int, channels: int) -> None:
     assert found.duration == pytest.approx(3.5, abs=0.0001)
     assert (found.first, found.last) == (pytest.approx(1.0), pytest.approx(3.0, abs=0.11))
     assert found.loudness == pytest.approx(-15.05, abs=0.3)
+
+
+@pytest.mark.parametrize(
+    ("said", "code", "error"),
+    [
+        ("[in#0] Error during demuxing: Input/output error", 0, OSError),
+        ("[in#0] Error during demuxing: Stale file handle", 0, OSError),
+        ("x.flac: Input/output error", 1, OSError),
+        ("x.flac: Invalid data found when processing input", 1, NotMeasured),
+        ("[in#0] Error during demuxing: Invalid data found", 0, None),
+        ("[mp3] Header missing", 0, None),
+    ],
+)
+def test_file_that_was_not_read_to_its_end(
+    said: str,
+    code: int,
+    error: type[Exception] | None,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = tmp_path / "x.flac"
+    path.touch()
+    script = (
+        f"echo '{LEVEL}=-12.0'; echo '{SAMPLES}=4410'; echo '{said}' >&2; exit {code}"
+    )
+    monkeypatch.setattr("cortege.levels.measuring", lambda _: ["sh", "-c", script])
+    if error:
+        with pytest.raises(error):
+            measure(path)
+    else:
+        assert measure(path).duration == pytest.approx(0.1)
