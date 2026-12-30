@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ## [Unreleased]
 
+### Added
+
+- **Web player**: a "Stop" button beside "Pause" leaves the channel and leads back to the list
+
 ### Fixed
 
 - **Web player as an app**: on an iPhone there was an empty strip at the bottom of the screen

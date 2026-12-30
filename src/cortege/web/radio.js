@@ -155,6 +155,11 @@ addEventListener("keydown", (e) => e.key === "Escape" && listed() && history.bac
 wide.addEventListener("change", draw);
 $("#open").addEventListener("click", open);
 $("#back").addEventListener("click", () => history.go(listed() ? -2 : -1));
+$("#stop").addEventListener("click", () => {
+  const entries = listed() ? 2 : 1;
+  player.stop();
+  history.go(-entries); // or the next channel would open in the large view at once
+});
 $("#before").addEventListener("click", list);
 for (const id of ["#close", "#shade"]) $(id).addEventListener("click", () => history.back());
 $("#toggle").addEventListener("click", () => player.toggle(player.state.channel));

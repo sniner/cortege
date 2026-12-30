@@ -98,6 +98,16 @@ export function pause() {
   changed();
 }
 
+/** Forget the channel. A phone also removes the player from its lock screen then. */
+export function stop() {
+  release();
+  clearInterval(reporting);
+  Object.assign(state, { channel: null, on: false, problem: "" });
+  audio.removeAttribute("src");
+  audio.load();
+  changed();
+}
+
 function release() {
   if (state.on && state.channel) leave();
   hls?.destroy();
