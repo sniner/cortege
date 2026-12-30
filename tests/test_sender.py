@@ -215,6 +215,21 @@ def test_beginning_while_two_tracks_are_heard(fading: Library) -> None:
     assert sound_of(s, first.start + 8, 4) == whole[8 * SECOND :]
 
 
+def test_file_is_longer_than_it_was_when_measured(fading: Library) -> None:
+    path = fading.root / "Band/One/01 A.flac"
+    command = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i"]
+    longer = "sine=441:r=44100:d=25"
+    subprocess.run([*command, longer, "-ac", "2", path], check=True)
+    s = source(fading, [])
+    first, second = plays_of(s).around(0, 0, 1)
+    planned = (first.end, second.start)
+    for start in (first.start, second.start + 1):
+        sound = sound_of(s, start, first.end + 2 - start)
+        assert strength(sound[-3 * SECOND :][: SECOND // 10], 441) > 0.1
+        assert strength(sound[-SECOND:][: SECOND // 10], 441) < 0.01
+    assert (first.end, second.start) == planned
+
+
 def test_second_track_fails_while_the_first_is_heard(fading: Library) -> None:
     (fading.root / "Band/One/03 C.flac").unlink()
     s = source(fading, [])

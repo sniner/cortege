@@ -89,12 +89,13 @@ class Voice:
         self.begin = begin
         self.place = begin
         self.finished = False
+        self.followed = False  # whether the next one has begun, which settles the end
         self._sound = sound
         self._rest = b""
 
     def take(self, frames: int) -> bytes:
         """The next part of the sound. It is only shorter if the sound ends with it."""
-        if self.play.cut and not self.finished:
+        if (self.play.cut or self.followed) and not self.finished:
             # That can still change while the track is playing.
             frames = min(frames, max(round(self.play.duration * RATE) - self.place, 0))
         while len(self._rest) < frames * FRAME and (more := next(self._sound, b"")):
@@ -166,9 +167,12 @@ class Source:
             return [self._voice(play, 0)] if (play := self.plays.at(start)) else []
         first = plays[0].start
         place = round((start - first) * RATE)
-        return [
+        voices = [
             self._voice(p, max(place - round((p.start - first) * RATE), 0)) for p in plays
         ]
+        for voice in voices[:-1]:
+            voice.followed = True
+        return voices
 
     def _voice(self, play: Play, begin: int) -> Voice:
         return Voice(play, begin, self._decode(play, begin / RATE))
@@ -184,6 +188,7 @@ class Source:
     def _add_next(self, voices: list[Voice]) -> bool:
         play = self.plays.after(voices[-1].play, time.time())
         if play:
+            voices[-1].followed = True
             voices.append(self._voice(play, 0))
         return play is not None
 
