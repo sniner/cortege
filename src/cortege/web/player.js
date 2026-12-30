@@ -106,7 +106,7 @@ export function pause() {
   changed();
 }
 
-/** Forget the channel. A phone also removes the player from its lock screen then. */
+/** Forget the channel. An iPhone may still keep the player on its lock screen. */
 export function stop() {
   release();
   clearInterval(reporting);
