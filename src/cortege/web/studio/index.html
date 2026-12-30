@@ -69,36 +69,41 @@
   </section>
 </main>
 <aside id="desk" aria-label="Playlist" hidden>
-  <nav id="trail" aria-label="Opened from" hidden></nav>
-  <div class="bar">
-    <span id="desk-picture"></span>
-    <h2 id="desk-title"><button id="rename" type="button" title="Click to rename"></button></h2>
-    <input id="desk-name" aria-label="Name of the playlist" maxlength="80" autocomplete="off" hidden>
-    <span id="air"></span>
-    <button id="desk-close" type="button" aria-label="Close the playlist" title="Close">×</button>
-  </div>
-  <div class="bar">
-    <button id="undo" type="button" class="step" title="Undo ⌘Z" aria-label="Undo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 2.5 2 6l3.5 3.5M2.5 6H10a3.75 3.75 0 0 1 0 7.5H6.5"/></svg></button>
-    <button id="redo" type="button" class="step" title="Redo ⇧⌘Z" aria-label="Redo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 2.5 2 6l3.5 3.5M2.5 6H10a3.75 3.75 0 0 1 0 7.5H6.5"/></svg></button>
-    <button id="roll" type="button" title="Let chance choose one way through the branches, as the channel does">Simulate</button>
-    <button id="unroll" type="button" hidden>Show all</button>
-    <button id="save" type="button" class="main" title="⌘S">Save</button>
-  </div>
-  <div class="bar">
-    <p id="stats" class="dim"></p>
-    <button id="to-check" type="button" title="Go to the next place that is worth a look" hidden></button>
-    <label id="transitions" class="dim" title="How early the next track begins while one fades away">Transitions
-      <select id="blend"><option>tight</option><option>normal</option><option>loose</option><option>off</option></select></label>
-  </div>
-  <p id="conflict" hidden>This playlist has been changed elsewhere in the meantime.
-    <button id="keep" type="button">Save mine over it</button>
-    <button id="discard" type="button">Drop mine</button></p>
-  <div id="search" class="bar" role="search">
-    <input type="search" placeholder="Find in this playlist" aria-label="Find in this playlist" title="⌘F"
-      autocomplete="off" spellcheck="false">
-    <span class="dim" role="status"></span>
-    <button id="search-up" type="button" class="small" title="Previous match ⇧↵" aria-label="Previous match">↑</button>
-    <button id="search-down" type="button" class="small" title="Next match ↵" aria-label="Next match">↓</button>
+  <div id="desk-head">
+    <nav id="trail" aria-label="Opened from" hidden></nav>
+    <div class="identity">
+      <span id="desk-picture"></span>
+      <h2 id="desk-title"><button id="rename" type="button" title="Click to rename"></button></h2>
+      <input id="desk-name" aria-label="Name of the playlist" maxlength="80" autocomplete="off" hidden>
+      <p id="stats" class="dim"></p>
+      <span id="air"></span>
+      <button id="save" type="button" title="⌘S">Save</button>
+      <button id="desk-close" type="button" aria-label="Close the playlist" title="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9"/></svg></button>
+    </div>
+    <p id="conflict" hidden>This playlist has been changed elsewhere in the meantime.
+      <button id="keep" type="button">Save mine over it</button>
+      <button id="discard" type="button">Drop mine</button></p>
+    <div class="tools-bar">
+      <div class="steps">
+        <button id="undo" type="button" title="Undo ⌘Z" aria-label="Undo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 2.5 2 6l3.5 3.5M2.5 6H10a3.75 3.75 0 0 1 0 7.5H6.5"/></svg></button>
+        <button id="redo" type="button" title="Redo ⇧⌘Z" aria-label="Redo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 2.5 2 6l3.5 3.5M2.5 6H10a3.75 3.75 0 0 1 0 7.5H6.5"/></svg></button>
+      </div>
+      <div id="search" role="search">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9Zm3.3 7.8 3.2 3.2"/></svg>
+        <input type="search" placeholder="Find in this playlist" aria-label="Find in this playlist" title="⌘F"
+          autocomplete="off" spellcheck="false">
+        <span class="dim" role="status"></span>
+        <button id="search-up" type="button" class="small" title="Previous match ⇧↵" aria-label="Previous match">↑</button>
+        <button id="search-down" type="button" class="small" title="Next match ↵" aria-label="Next match">↓</button>
+      </div>
+      <div class="extras">
+        <button id="to-check" type="button" title="Go to the next place that is worth a look" hidden><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2 12.7 12H1.3ZM7 5.8v2.6M7 10.2v.1"/></svg><span></span></button>
+        <button id="roll" type="button" title="Let chance choose one way through the branches, as the channel does">Simulate</button>
+        <button id="unroll" type="button" hidden>Show all</button>
+        <label id="transitions" title="How early the next track begins while one fades away">Transitions
+          <select id="blend"><option>tight</option><option>normal</option><option>loose</option><option>off</option></select></label>
+      </div>
+    </div>
   </div>
   <div id="playlist-view"><div id="graph" tabindex="0" role="group" aria-label="Tracks"><div id="canvas"><svg id="lines"></svg><div id="rows"></div>
     <div id="factor" hidden>

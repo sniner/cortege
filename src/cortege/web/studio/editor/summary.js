@@ -10,7 +10,7 @@ const lengthOf = (draft) => (id) => (draft.item(id) ?? NONE).length;
 /** For a simulated round, the ids of its nodes. */
 export function round(draft, path) {
   const seconds = path.map(lengthOf(draft)).reduce((sum, { average }) => sum + average, 0);
-  return `Simulated: ${path.length - 2} of ${draft.graph.size} · about ${duration(seconds)}`;
+  return `Simulated: ${path.length - 2} of ${draft.graph.size} · ~${duration(seconds)}`;
 }
 
 /** For the whole playlist. from is the name of the one it was opened from, if any. */

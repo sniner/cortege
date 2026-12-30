@@ -132,32 +132,49 @@ button.main { border-color: var(--accent); color: var(--accent); }
 
 #desk { position: sticky; top: var(--above, 0); width: clamp(360px, 42vw, 760px); flex: none; display: flex;
   flex-direction: column; gap: .5rem; height: calc(100dvh - var(--above, 0px) - var(--below, 0px));
-  padding: .8rem 0 .5rem; border-left: 1px solid var(--line); }
+  padding: 0 0 .5rem; border-left: 1px solid var(--line); }
 /* Beside cards, which need little room, the playlist gets what one column of them leaves. */
 @media (min-width: 901px) {
   main:has(> :is(#on-air, #playlists):not([hidden])) + #desk { width: clamp(360px, 100vw - 32rem, 58rem); }
 }
 #desk > * { margin: 0 1rem; }
-#desk .bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-#trail { display: block; line-height: 1.8; color: var(--dim); }
-#trail button { border: 0; background: none; padding: 0; color: var(--accent); }
-#desk-title, #desk-name { flex: 1; min-width: 6rem; font-size: 1.05rem; font-weight: 600; }
+/* What the playlist is and what is done with all of it, then what helps to work in the list. */
+#desk #desk-head { flex: none; display: grid; gap: .8rem; margin: 0; padding: .9rem 1rem .8rem; container-type: inline-size;
+  background: var(--card); border-bottom: 1px solid var(--line); }
+#desk-head p { margin: 0; }
+#desk-head :is(button, select) { min-height: 2.1rem; }
+#desk-head select { appearance: none; height: 2.1rem; padding-right: 1.5rem; background-color: var(--bg);
+  background-image: linear-gradient(45deg, transparent 50%, var(--dim) 50%), linear-gradient(-45deg, transparent 50%, var(--dim) 50%);
+  background-position: right .85rem center, right .55rem center; background-size: .3rem .3rem; background-repeat: no-repeat; }
+#desk-head svg { display: block; width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.6;
+  stroke-linecap: round; stroke-linejoin: round; }
+#trail { margin-bottom: -.3rem; font-size: .9em; color: var(--dim); }
+#trail button { min-height: 0; border: 0; background: none; padding: 0; color: var(--accent); }
+.identity { display: grid; grid-template: "picture name air save close" auto "picture stats air save close" auto / auto minmax(0, 1fr) auto auto auto;
+  column-gap: .9rem; align-items: center; }
+#desk-title, #desk-name { grid-area: name; align-self: end; min-width: 0; font-size: 1.3rem; line-height: 1.25; font-weight: 650; }
 #desk-title { margin: 0; }
-#desk-picture { position: relative; flex: none; }
+#desk-name { padding: 0 .4rem; margin-left: calc(-.4rem - 1px); background: var(--bg); }
+/* The same height for both, so nothing moves when the name is changed. */
+#desk-title, #desk-name { height: 1.9rem; }
+#desk-title #rename { height: 100%; }
+#stats { grid-area: stats; align-self: start; font-size: .9em; font-variant-numeric: tabular-nums; }
+#air { grid-area: air; display: flex; }
+#save { grid-area: save; min-width: 4.4rem; }
+#save:enabled { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 600; }
+#desk-close { grid-area: close; display: grid; place-items: center; width: 2.1rem; margin: 0 -.4rem 0 -.5rem; padding: 0;
+  border-color: transparent; background: none; color: var(--dim); }
+#desk-close:hover { color: var(--text); background: var(--bg); }
+#desk-picture { grid-area: picture; position: relative; }
 #desk-picture .choose { display: block; padding: 0; border: 0; background: none; }
-#desk-picture .cover { width: 2.6rem; border-radius: 5px; font-size: 1.2rem; }
-#desk-picture .choose:hover { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 5px; }
-#desk-picture .remove { position: absolute; top: -.45rem; right: -.45rem; display: grid; place-items: center;
+#desk-picture .cover { width: 3.4rem; border-radius: 6px; font-size: 1.5rem; }
+#desk-picture .choose:hover { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 6px; }
+#desk-head #desk-picture .remove { min-height: 0; position: absolute; top: -.45rem; right: -.45rem; display: grid; place-items: center;
   width: 1.15rem; height: 1.15rem; padding: 0; border-radius: 50%; font-size: .85rem; line-height: 1; }
 #desk-picture .remove:hover { border-color: var(--accent); color: var(--accent); }
-#rename { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text;
-  margin-left: calc(-.7rem - 1px); border-color: transparent; background: none; }
-#rename:hover { border-color: var(--line); background: var(--card); }
-#save { margin-left: auto; }
-.step { width: 2.4rem; padding-left: 0; padding-right: 0; }
-.step svg { display: block; width: 1rem; height: 1.4em; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.6;
-  stroke-linecap: round; stroke-linejoin: round; }
-#redo svg { scale: -1 1; }
+#rename { display: block; min-height: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text;
+  margin-left: calc(-.4rem - 1px); padding: 0 .4rem; border-color: transparent; background: none; }
+#rename:hover { border-color: var(--line); background: var(--bg); }
 .switch { display: inline-flex; align-items: center; gap: .45rem; color: var(--dim); white-space: nowrap; cursor: pointer; }
 .switch input { appearance: none; width: 2.3rem; height: 1.3rem; margin: 0; border-radius: 1rem; background: var(--line, #555);
   position: relative; transition: background .15s; cursor: pointer; }
@@ -166,23 +183,50 @@ button.main { border-color: var(--accent); color: var(--accent); }
 .switch input:checked { background: var(--accent); }
 .switch input:checked::before { translate: 1rem; }
 .switch.on { color: var(--accent); }
-#air { align-self: center; }
-#to-check { margin-left: auto; padding: .1rem .6rem; border-color: var(--note); color: var(--note); font-size: .9em;
-  font-variant-numeric: tabular-nums; }
-#stats { flex: 1; margin: 0; font-size: .9em; font-variant-numeric: tabular-nums; }
-#transitions { font-size: .9em; white-space: nowrap; }
-#desk #search { flex-wrap: nowrap; }
-#search input { flex: 1; min-width: 0; }
+.tools-bar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.tools-bar button { background: var(--bg); }
+.steps { flex: none; display: flex; }
+.steps button { width: 2.3rem; padding: 0; }
+.steps svg { margin: auto; }
+.steps button:first-child { border-radius: 6px 0 0 6px; }
+.steps button:last-child { margin-left: -1px; border-radius: 0 6px 6px 0; }
+.steps button:disabled { opacity: 1; }
+.steps button:disabled svg { opacity: .4; }
+#redo svg { scale: -1 1; }
+#search { flex: 1 1 12rem; min-width: 0; height: 2.1rem; display: flex; align-items: center; gap: .3rem; padding: 0 .2rem 0 .6rem;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+#search:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; }
+#search > svg { flex: none; color: var(--dim); }
+#search input { flex: 1; min-width: 0; padding: 0 .2rem; border: 0; outline: 0; background: none; }
 #search .dim { white-space: nowrap; font-size: .9em; font-variant-numeric: tabular-nums; }
-#search .small { flex: none; }
-#conflict { color: var(--accent); }
-#playlist-view { flex: 1; min-height: 0; display: flex; margin: 0 !important; }
-#graph { flex: 1; min-width: 0; overflow: auto; padding: .4rem 1rem 1rem; }
+#search .small { flex: none; width: 1.7rem; min-height: 0; height: 1.6rem; border-color: transparent; background: none; }
+.extras { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+/* Simulate is clicked several times in a row, so it must not move when "Show all" appears: that one is
+   on the side where there is room. */
+#to-check, #unroll { order: -1; }
+#to-check { display: flex; align-items: center; gap: .4rem; border-color: transparent; background: var(--noted); color: var(--note);
+  font-variant-numeric: tabular-nums; }
+#to-check:hover { border-color: var(--note); }
+#transitions { display: flex; align-items: center; gap: .5rem; white-space: nowrap; color: var(--dim); }
+#transitions select { color: var(--text); }
+/* Too narrow for one line: the search stays beside undo, the rest goes below. */
+@container (max-width: 46rem) {
+  .extras { flex-basis: 100%; }
+  #unroll { order: 0; }
+  #transitions { margin-left: auto; }
+}
+@container (max-width: 32rem) {
+  .identity { grid-template: "picture name name close" auto "picture stats air save" auto / auto minmax(0, 1fr) auto auto; row-gap: .15rem; }
+  #desk-close { justify-self: end; margin-left: 0; }
+}
+#conflict { padding: .6rem .8rem; border: 1px solid var(--accent); border-radius: 6px; color: var(--accent); }
+#playlist-view { flex: 1; min-height: 0; display: flex; margin: -.5rem 0 0 !important; }
+#graph { flex: 1; min-width: 0; overflow: auto; padding: .7rem 1rem 1rem; }
 /* The overview takes the place of the scroll bar. */
 #overview { --list: light-dark(#2f7f4a, #5fb878); }
 #graph:has(+ #overview:not([hidden])) { scrollbar-width: none; padding-right: .6rem; }
 #graph:focus-visible { outline-offset: -2px; }
-#overview { position: relative; flex: none; width: max(30px, var(--lanes) + 8px); margin: .4rem .5rem 1rem 0; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+#overview { position: relative; flex: none; width: max(30px, var(--lanes) + 8px); margin: .7rem .5rem 1rem 0; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 #overview > * { position: absolute; }
 #overview .bars { inset: 0 4px; }
 #overview .bars div { position: absolute; border-radius: 1px; background: color-mix(in srgb, var(--dim) 55%, var(--bg)); }
@@ -328,8 +372,6 @@ header nav { margin-right: auto; }
 @media (max-width: 900px) {
   /* One below the other. The playlist stays in view while the page above it is scrolled. */
   #work { flex-direction: column; align-items: stretch; }
-  #stats { flex-basis: auto; }
-  #desk .bar:has(#stats) { justify-content: end; }
   #desk { width: 100%; top: auto; bottom: var(--below, 0); z-index: 1; height: 52dvh; background: var(--bg);
     border-left: 0; border-top: 1px solid var(--accent); }
 }

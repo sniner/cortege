@@ -20,7 +20,7 @@ export class Checks {
     this.#places = places(graph, notes);
     const at = [...this.#places].indexOf(this.#desk.selected) + 1;
     $("#to-check").hidden = !this.#places.size;
-    $("#to-check").textContent = `${at ? `${at} of ` : ""}${this.#places.size} to check`;
+    $("#to-check span").textContent = `${at ? `${at} of ` : ""}${this.#places.size} to check`;
     return { notes, shares: shares(graph, item) };
   }
 }

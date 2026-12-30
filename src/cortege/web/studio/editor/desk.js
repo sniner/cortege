@@ -364,6 +364,8 @@ class Desk extends EventTarget {
       factoring: this.#factor.edge,
     });
     this.#factor.draw(this.#view);
+    // As high as before, so that "Simulate" stays below the pointer.
+    $("#stats").style.minHeight = this.#path ? $("#stats").style.minHeight || `${$("#stats").getBoundingClientRect().height}px` : "";
     $("#stats").textContent = this.#path ? round(draft, this.#path) : summary(draft, this.#trail.at(-1)?.name);
     $("#stats").title = this.#path ? "" : range(draft);
     $("#undo").disabled = !draft.canUndo;

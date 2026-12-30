@@ -17,6 +17,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Changed
 
+- **Open playlist**: the part above the tracks has a new layout and a color of its own. The name, "On air"
+  and "Save" are at the top, and below them is what helps to work in the list: undo, search, the
+  tracks to check, "Simulate" and "Transitions". "Save" is orange when there is something to save
 - **Open playlist**: it is wider beside the pages On air and Playlists, whose cards had a lot of empty
   space. Beside the library its width is the same as before
 - **Web player** and **On air**: the channels are sorted by name and no longer in the order in which
