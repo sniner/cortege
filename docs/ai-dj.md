@@ -32,8 +32,9 @@ CLI. If yours can only chat, there is [another way](#if-your-ai-can-only-chat).
 2. **Copy the instructions.** Put [AGENTS.md](../examples/ai-dj/AGENTS.md) into an empty
    folder. It tells the AI how to use the API, how to build a playlist and what it may do
    without asking you. Enter the address of your cortege, what you like, and what your
-   playlists are for. Claude Code needs the file under the name `CLAUDE.md`, Gemini CLI
-   under `GEMINI.md`.
+   playlists are for. Codex and Claude Code read this file by themselves. For Gemini CLI,
+   rename it to `GEMINI.md`. Claude Code ignores it if there is a `CLAUDE.md` in the same
+   folder or in one above; rename it to `CLAUDE.md` then.
 3. **Start the AI in this folder.** Before that, put the token into an environment variable,
    so that it is neither in the chat nor in a file. In bash or zsh, enter this, paste the
    token and press Enter:
