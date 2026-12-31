@@ -38,11 +38,21 @@ cortege has to know its address, or it cannot tell your listeners apart: start i
 Otherwise all visitors seem to have the same address, and after five wrong passwords of one
 of them all have to wait.
 
-Without Docker, `cortege serve` also needs a `--host` that the web server can reach.
+Without Docker, there is one more thing to do. cortege then only accepts connections from
+the computer it runs on, so the web server cannot reach it. With `--host` you give the
+address of this computer at which cortege is to be reached, for example its address in your
+home network or in Tailscale:
+
+```
+cortege --library /mnt/music serve --host 192.0.2.10 --proxy 192.0.2.7
+```
+
+Here, `192.0.2.10` is the computer with cortege and `192.0.2.7` the one with the web server.
+With `--host 0.0.0.0`, cortege can be reached at all addresses of its computer.
 
 ## An example: NAS, Tailscale and nginx
 
-The author's station is set up like this:
+The author's station is set up like this, with an Unraid server as the NAS:
 
 ```
 listener ── HTTPS ──> small server on the internet: nginx, radio.example.org
@@ -56,9 +66,10 @@ No port of the router at home is open, and it does not matter whether the addres
 internet connection changes or can be reached from outside at all. The small server only
 passes the music on, so it does not need to be fast.
 
-1. **cortege on the NAS.** It is an Unraid server with [this
-   template](../examples/unraid/cortege.xml), see [Unraid](installation.md#unraid). Any
-   other computer with Docker works the same way.
+1. **cortege on the NAS.** If yours runs Unraid too, use [this
+   template](../examples/unraid/cortege.xml), see [Unraid](installation.md#unraid). On any
+   other computer with Docker, use [compose.yaml](../examples/compose.yaml), see
+   [Docker](installation.md#docker).
 2. **Tailscale on both,** the NAS and the server. The server only has to reach port 8480 of
    the NAS. If others use it too, or if you want to be careful, allow only that in the
    access rules of Tailscale.

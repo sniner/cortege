@@ -20,11 +20,13 @@ shows that it is open. The other channels stay hidden from people without an acc
 
 Each channel is encoded once for each format, no matter how many people listen. What grows
 with their number is the traffic: a hundred listeners need about 26 Mbit/s of upload with
-the web player, and 19 Mbit/s with MP3. A connection at home does not have that for long.
+the web player, and 19 Mbit/s with MP3. This can be too much for your internet connection,
+so check how much upload speed you have.
 
-[Icecast](https://icecast.org/) solves this. It is a server for internet radio that runs on
-a computer with a good connection. It fetches the MP3 stream from cortege once and passes it
-on to everyone who listens there. This is called a relay. In `icecast.xml`:
+If it is not enough, [Icecast](https://icecast.org/) can help. It is a server for internet
+radio, and you run it on a computer with a faster connection, for example a rented server.
+It fetches the MP3 stream from cortege once and passes it on to everyone who listens there.
+This is called a relay. In `icecast.xml`:
 
 ```xml
 <relay>

@@ -2,7 +2,7 @@
 
 cortege finds the albums by the folders of the library. Titles, artists, dates and covers
 come from a file named `album.toml` in every album folder, which `cortege describe` writes
-from the tags of the audio files. The audio files are never changed.
+from the tags of the audio files. **The audio files are never changed.**
 
 - [How to lay out the folders](#how-to-lay-out-the-folders)
 - [Names, years and covers](#names-years-and-covers)
@@ -150,9 +150,17 @@ as they are, because the playlists find the tracks by them. A track can have its
 `artist`, `date` and `genres` where they differ from those of the album, and `composer`,
 `performer`, `conductor` and `disc`.
 
-Run the command again after adding albums or tracks. It adds what is new and does not change
-what is there. Run it as well after renaming an audio file: cortege recognizes the track by
-the disc and track number in its tags, and it stays in your playlists.
+Whenever you add albums or tracks, two steps are needed:
+
+1. Run `cortege describe` again. It adds what is new to the `album.toml` files and does not
+   change what is there.
+2. Press "Read library again" in the settings of the studio, or wait until cortege does it
+   by itself at night.
+
+The button alone is not enough: it only reads the `album.toml` files and does not write any.
+
+Do the same after renaming an audio file. cortege recognizes the track by the disc and track
+number in its tags, and it stays in your playlists.
 
 `date` is the date the music was first released, `edition_date` that of a later edition,
 such as a remaster. [The year](#the-year) describes where cortege gets them from.
@@ -171,8 +179,8 @@ cortege reads the library when the service starts, once a day at 4:00, and when 
 few minutes, because cortege has to open every audio file. After that only new and changed
 files are read.
 
-**New albums** need an `album.toml`, so run `cortege describe` again after adding some. The
-settings of the studio list the folders that have none.
+**New albums and tracks** have to be entered in an `album.toml` first, see [Describing the
+albums](#describing-the-albums). The settings of the studio list the folders that have none.
 
 **If you rename or move an album folder,** cortege recognizes the album by its `album.toml`,
 and the playlists go on as before.
@@ -198,9 +206,47 @@ settings show how far it is.
 ## The volume
 
 Some recordings are much louder than others. ReplayGain tags in the audio files say how loud
-each track is, and cortege uses them to play all tracks about equally loud. It does not
-write these tags itself. Programs such as [rsgain](https://github.com/complexlogic/rsgain)
-add them to a whole library.
-
+each track and each album is, and cortege uses them to play all tracks about equally loud.
 Files without the tags are all turned down by the same amount, so some of them are louder or
 quieter than the rest.
+
+cortege does not write these tags itself. A program that does is
+[rsgain](https://github.com/complexlogic/rsgain). Unlike cortege, it changes your audio
+files: it adds the tags to them, the music stays the same.
+
+### Every folder is an album
+
+This is the usual case. Save these settings as `cortege.ini`. They keep a track from being
+distorted when it is made louder:
+
+```ini
+[Global]
+ClipMode=a
+MaxPeakLevel=-1.0
+TruePeak=true
+```
+
+This command goes through the whole library and takes each folder as an album of its own.
+`-m 4` works on four folders at the same time:
+
+```
+rsgain easy -m 4 -p ./cortege.ini /mnt/music
+```
+
+With `-S`, it skips albums that have the tags already. This is useful when you have added new
+ones.
+
+### Several folders are one album
+
+If each disc of an album has a folder of its own, the command above takes each disc for an
+album, and one disc can become louder than the other. This command measures all files below
+a folder together, with the same settings:
+
+```
+find "/mnt/music/The Band/The Double Album" -type f \
+  \( -name '*.flac' -o -name '*.mp3' -o -name '*.m4a' \) \
+  -exec rsgain custom --album --clip-mode=a --max-peak=-1 --true-peak --tagmode=i {} +
+```
+
+Run it after the first one, for each of these albums. Then press "Read library again" in the
+settings of the studio, so that cortege reads the new values.

@@ -87,8 +87,8 @@ cortege --library /mnt/music serve
 ```
 
 At the start, `cortege serve` tries out whether ffmpeg can do everything that cortege needs.
-If not, it says what is missing and ends. It can only be reached from the same computer,
-unless you start it with `--host`.
+If not, it says what is missing and ends. It can only be reached from the same computer. To
+reach it from others in your network, start it with `--host 0.0.0.0`.
 
 ## New versions
 
@@ -118,7 +118,7 @@ These belong to `cortege serve`:
 
 | Option | Variable | |
 |---|---|---|
-| `--host ADDRESS` | `CORTEGE_HOST` | where to listen, default `127.0.0.1`, in the container `0.0.0.0` |
+| `--host ADDRESS` | `CORTEGE_HOST` | the address of this computer at which cortege can be reached. Default `127.0.0.1`: only from this computer. `0.0.0.0`: at all its addresses, as in the container |
 | `--port PORT` | `CORTEGE_PORT` | default 8480 |
 | `--data DIR` | `CORTEGE_DATA` | folder for the database |
 | `--cache DIR` | `CORTEGE_CACHE` | folder for scaled covers |
