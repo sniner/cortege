@@ -162,7 +162,9 @@ you need licenses in most countries, for example from the collecting societies, 
 cost money for as long as you broadcast. What counts as public differs from country to
 country. Family and close friends usually do not, but a club may, even if every member has
 an account. Find out what applies where you live before you invite others or open a channel.
-You are responsible for what your station plays.
+You are responsible for what your station plays, and for any license fees. cortege comes
+without warranty, and its author is not liable for damages, see sections 7 and 8 of the
+[license](https://github.com/sniner/cortege/blob/main/LICENSE).
 
 ## License
 
