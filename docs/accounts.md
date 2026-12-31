@@ -49,10 +49,10 @@ account. Click the eye beside a token to see it, together with the finished addr
 channels. Such a token can only be used to listen. If you delete it, the player that uses it
 stops after about ten seconds. If you change your password, your tokens stay valid.
 
-A program that works with the API, or an AI that helps with your playlists, needs a token
-that can edit. It can do everything the role `edit` can, but not manage accounts. Copy it
-when you create it, because it is not shown again. The program sends it in a header, not in
-the address:
+A program that works with the API, or an [AI that makes playlists for you](ai-dj.md), needs
+a token that can edit. It can do everything the role `edit` can, but not manage accounts.
+Copy it when you create it, because it is not shown again. The program sends it in a header,
+not in the address:
 
 ```
 curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8480/api/playlists

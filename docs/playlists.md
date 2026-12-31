@@ -2,7 +2,8 @@
 
 A channel plays its playlist for days and weeks, and nobody skips a track. So it is worth
 taking some care. This page has advice from practice; how to use the editor is described in
-[The studio](studio.md#playlists).
+[The studio](studio.md#playlists). If you do not want to do all of this yourself, you can
+use [an AI as DJ](ai-dj.md).
 
 The short version:
 

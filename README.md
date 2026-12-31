@@ -29,6 +29,10 @@ playlist together once, and it sounds different on every round.**
   and listen to the transition between two tracks before anybody else does. cortege points
   out what is easy to miss: the same artist twice in a row, a song that is in the playlist
   twice, a long silence before a hidden track.
+- **An AI as DJ, if you like.** Tell an AI such as Claude Code, Codex or Gemini CLI what you
+  want to hear, and it makes the playlist from your library. You can change everything in
+  the studio afterwards. See [An AI as
+  DJ](https://github.com/sniner/cortege/blob/main/docs/ai-dj.md).
 - **Accounts for your listeners.** You choose who only listens and who also works on the
   playlists.
 - **Announcements.** Insert an audio file, and it is played after the current track.
@@ -139,6 +143,8 @@ public](https://github.com/sniner/cortege/blob/main/docs/broadcasting.md), and f
   folders have to look, `album.toml`, new and moved albums
 - [Making good playlists](https://github.com/sniner/cortege/blob/main/docs/playlists.md):
   how long, how to divide them, and what to do with branches
+- [An AI as DJ](https://github.com/sniner/cortege/blob/main/docs/ai-dj.md): let an AI make
+  playlists for you, with a file of instructions for it
 - [The studio](https://github.com/sniner/cortege/blob/main/docs/studio.md): everything you
   can do there
 - [Listening](https://github.com/sniner/cortege/blob/main/docs/listening.md): the web
