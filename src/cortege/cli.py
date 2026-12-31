@@ -40,8 +40,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         type=Path,
         default=os.environ.get("CORTEGE_LIBRARY") or None,
         metavar="DIR",
-        help="the music library: a folder per artist with a folder per album in it; "
-        "needed by every command except 'user'",
+        help="the music library, with a folder for each album; needed by every command "
+        "except 'user'",
     )
     parser.add_argument("-q", "--quiet", action="store_true", help="log only problems")
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")

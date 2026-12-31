@@ -1,0 +1,136 @@
+# Installing cortege
+
+cortege needs a library with a folder for each album, see [The music library](library.md),
+and one of these:
+
+- [Docker](#docker). Python and ffmpeg are already in the image
+- [Unraid](#unraid), with a template for the container
+- [uv](#without-docker), on Linux or macOS with Python and ffmpeg
+
+## Docker
+
+The image `ghcr.io/sniner/cortege` is available for amd64 and arm64. The file
+[compose.yaml](../examples/compose.yaml) is a complete example for Docker Compose:
+
+```
+curl -O https://raw.githubusercontent.com/sniner/cortege/main/examples/compose.yaml
+mkdir data cache
+```
+
+Enter your own values in it:
+
+- **The user** the container runs as. It has to be able to read the music, and the folders
+  `data` and `cache` have to belong to it. `ls -ln` in a folder of your music shows the
+  numbers of the owner and the group.
+- **The folder of the music,** on the left side of `/mnt/music:/music:ro`.
+- **The name and the password** of the [first account](accounts.md). It is an admin. Remove
+  the two lines after the first start if the password should not stay in the file.
+- **The time zone.** It decides when it is 4:00 and the library is read.
+
+The library needs a file `album.toml` in every album folder. `cortege describe` writes them.
+To do this, it has to be able to write to the library, so there is no `:ro` in this command.
+Use your own user and folder in it:
+
+```
+docker run --rm --user 1000:1000 -v /mnt/music:/music ghcr.io/sniner/cortege describe
+```
+
+Then start cortege with `docker compose up -d` and open <http://localhost:8480/studio/>.
+
+To run other commands in the container, put `docker compose exec` before them, for example
+`docker compose exec cortege cortege user list`.
+
+## Unraid
+
+[cortege.xml](../examples/unraid/cortege.xml) is a template for the container. In a terminal
+on the server:
+
+```
+curl -o /boot/config/plugins/dockerMan/templates-user/my-cortege.xml \
+  https://raw.githubusercontent.com/sniner/cortege/main/examples/unraid/cortege.xml
+```
+
+Then choose it on the page Docker under "Add Container", in the list "Template". Check these
+before you start it:
+
+- **The user** is `99:100` in "Extra Parameters", which you see in the advanced view. Look
+  at the owner of your music files with `ls -ln`: if only the owner can read them, use that
+  one, for example `1000:100`. The folders for the data and the cache have to belong to the
+  same user.
+- **The paths.** For the data, use the path of a pool, such as `/mnt/cache/…`, and not
+  `/mnt/user`. The data is an SQLite database, and it should not be used through the file
+  system behind `/mnt/user`. If all of your music is on one pool, use the path of the pool
+  for it too. The other disks can then stay asleep.
+
+Every album folder needs a file `album.toml` here too. This command writes them; use the
+user and the folder you have chosen:
+
+```
+docker run --rm --user 99:100 -v /mnt/user/music:/music ghcr.io/sniner/cortege describe
+```
+
+## Without Docker
+
+cortege needs Python 3.12 or later and [ffmpeg](https://ffmpeg.org/). Install ffmpeg with
+the package manager of your system, and cortege with [uv](https://docs.astral.sh/uv/):
+
+```
+uv tool install cortege
+```
+
+Write the `album.toml` files, add an account and start the service:
+
+```
+cortege --library /mnt/music describe
+cortege user add ada --role admin
+cortege --library /mnt/music serve
+```
+
+At the start, `cortege serve` tries out whether ffmpeg can do everything that cortege needs.
+If not, it says what is missing and ends. It can only be reached from the same computer,
+unless you start it with `--host`.
+
+## New versions
+
+- Docker Compose: `docker compose pull`, then `docker compose up -d`
+- Unraid: "Check for Updates" on the page Docker
+- uv: `uv tool upgrade cortege`
+
+The [changelog](../CHANGELOG.md) lists what is new. A channel goes on where it was when the
+service was stopped.
+
+## Where cortege keeps its files
+
+| | In the container | Without Docker |
+|---|---|---|
+| Database, belongs in your backup | `/data` | `~/.local/share/cortege` |
+| Scaled covers, can be deleted at any time | `/cache` | `~/.cache/cortege` |
+| The last minute of sound of each channel | `/tmp` | the folder for temporary files, often `/tmp` |
+
+While somebody listens, the sound is written to short files all the time, and old ones are
+deleted. This takes only about 2 MB for each channel, but it never stops. On a server this
+folder should therefore be in memory (`tmpfs`) and not on a disk, as it is in both examples.
+To use another folder, set the environment variable `TMPDIR`.
+
+## Options
+
+These belong to `cortege serve`:
+
+| Option | Variable | |
+|---|---|---|
+| `--host ADDRESS` | `CORTEGE_HOST` | where to listen, default `127.0.0.1`, in the container `0.0.0.0` |
+| `--port PORT` | `CORTEGE_PORT` | default 8480 |
+| `--data DIR` | `CORTEGE_DATA` | folder for the database |
+| `--cache DIR` | `CORTEGE_CACHE` | folder for scaled covers |
+| `--proxy ADDRESS` | `CORTEGE_PROXY` | a reverse proxy on another computer, see [Listening away from home](internet.md) |
+| `--scan-at HH:MM` | `CORTEGE_SCAN_AT` | when to read the library every day, default 04:00; `never` turns it off |
+| `--jobs JOBS` | | files that are read at the same time, default 4 |
+
+`--library DIR` (`CORTEGE_LIBRARY`) comes before the command: `cortege --library DIR serve`.
+If you use `--data` with `serve`, use the same with `cortege user`, `cortege scan` and
+`cortege import`.
+
+`CORTEGE_ADMIN_NAME` and `CORTEGE_ADMIN_PASSWORD` add an account at the start, or
+`CORTEGE_ADMIN_PASSWORD_FILE` with the path of a file that has the password in it. The
+account is an admin. If there is an account of that name already, nothing is changed, not
+even its password.

@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<!-- Template for Unraid, see docs/installation.md. Copy it to
+     /boot/config/plugins/dockerMan/templates-user/my-cortege.xml -->
+<Container version="2">
+  <Name>cortege</Name>
+  <Repository>ghcr.io/sniner/cortege:latest</Repository>
+  <Registry>https://github.com/sniner/cortege/pkgs/container/cortege</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/sniner/cortege/issues</Support>
+  <Project>https://github.com/sniner/cortege</Project>
+  <Overview>A radio station for your own music library. The user in Extra Parameters (advanced view) has to be able to read the music. /tmp is kept in memory, because the streams are written there while somebody listens.</Overview>
+  <Category>MediaApp:Music MediaServer:Music</Category>
+  <WebUI>http://[IP]:[PORT:8480]/studio/</WebUI>
+  <Icon>https://raw.githubusercontent.com/sniner/cortege/main/src/cortege/web/icons/app-192.png</Icon>
+  <ExtraParams>--user 99:100 --tmpfs /tmp:size=1g --restart unless-stopped</ExtraParams>
+  <Config Name="Port" Target="8480" Default="8480" Mode="tcp" Description="Web player, studio and streams" Type="Port" Display="always" Required="true" Mask="false">8480</Config>
+  <Config Name="Music" Target="/music" Default="/mnt/user/music" Mode="ro" Description="The music library, read only. If all of it is on one pool, use the path of the pool, such as /mnt/cache/music: then the other disks can stay asleep" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/music</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/cache/appdata/cortege/data" Mode="rw" Description="The database, belongs in your backup. Use the path of the pool and not /mnt/user, because it is an SQLite database" Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/appdata/cortege/data</Config>
+  <Config Name="Cache" Target="/cache" Default="/mnt/cache/appdata/cortege/cache" Mode="rw" Description="Scaled covers, can be deleted at any time" Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/appdata/cortege/cache</Config>
+  <Config Name="Name of the first account" Target="CORTEGE_ADMIN_NAME" Default="" Mode="" Description="Added at the first start as an admin. Clear this field and the password afterwards" Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Password of the first account" Target="CORTEGE_ADMIN_PASSWORD" Default="" Mode="" Description="" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Reverse proxy" Target="CORTEGE_PROXY" Default="" Mode="" Description="Address of a reverse proxy on another computer, as the container sees it. If it comes in through Tailscale on this server, that is the gateway of the Docker network, usually 172.17.0.1" Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Time zone" Target="TZ" Default="Europe/Berlin" Mode="" Description="Decides when it is 4:00 and the library is read" Type="Variable" Display="always" Required="false" Mask="false">Europe/Berlin</Config>
+</Container>
