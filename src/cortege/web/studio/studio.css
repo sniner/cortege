@@ -3,10 +3,12 @@ nav a { padding: .3rem 0; color: var(--dim); border-bottom: 2px solid transparen
 nav a[aria-current] { color: var(--text); border-color: var(--accent); }
 #filter { position: sticky; top: var(--above, 0); z-index: 1; display: flex; flex-wrap: wrap; gap: .5rem; background: var(--bg);
   margin: -1rem -1.2rem 0; padding: 1rem 1.2rem .8rem; }
+/* The same height for all, also if they are on several lines. */
+#filter > * { height: 2.3rem; }
 #filter input { flex: 4 1 9rem; min-width: 7rem; }
 #filter select { flex: 1 1 7rem; min-width: 4.5rem; max-width: 13rem; text-overflow: ellipsis; }
 #views { flex: none; display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--card); }
-#views a { padding: .4rem .7rem; white-space: nowrap; color: var(--dim); }
+#views a { display: flex; align-items: center; gap: .4rem; padding: 0 .7rem; white-space: nowrap; color: var(--dim); }
 #views a + a { border-left: 1px solid var(--line); }
 #views a[aria-current] { color: var(--accent); }
 #views span { margin-left: .2rem; font-size: .85em; font-variant-numeric: tabular-nums; }
@@ -101,10 +103,10 @@ td.buttons { width: 4.8rem; padding-top: .3rem; }
 .dim { color: var(--dim); }
 button.main { border-color: var(--accent); color: var(--accent); }
 #seek { width: min(26vw, 20rem); padding: 0; accent-color: var(--accent); }
-.listen svg { display: block; width: 1rem; height: 1rem; margin: auto; fill: currentColor; }
-.listen.on { color: var(--accent); }
 .keys { display: flex; align-items: center; gap: .6rem; }
 #stop-channel svg { fill: currentColor; }
+.listen svg { display: block; width: 1rem; height: 1rem; margin: auto; fill: currentColor; }
+.listen.on { color: var(--accent); }
 .preview { border-top-color: var(--accent) !important; }
 
 .adding { display: flex; gap: .5rem; margin-bottom: 1rem; }
