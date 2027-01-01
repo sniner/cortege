@@ -76,7 +76,7 @@ How albums get into the library is described in [The music library](library.md).
 On the page Playlists you create a playlist, or click one to open it. It stays open at the
 side while you search and browse in the library. Drag tracks or whole albums into it, or use
 their + button. To see the album of a track in the playlist, double-click the track while the
-library is open.
+library is open. On a touchscreen, press and hold it.
 
 Your changes are only in your browser until you press "Save". If the playlist is on air, the
 channel uses the saved version as soon as the current track is over. To rename the open

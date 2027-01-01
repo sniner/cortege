@@ -55,6 +55,10 @@ class Desk extends EventTarget {
     $("#playlist-view").addEventListener("click", (event) => {
       if (event.detail && !event.target.closest("#factor")) $("#graph").focus({ preventScroll: true });
     });
+    // On Android, a long press would open the menu of the browser as well.
+    $("#rows").addEventListener("contextmenu", (event) => {
+      if (event.pointerType === "touch") event.preventDefault();
+    });
     addEventListener("pagehide", () => this.#keep());
   }
 
@@ -318,7 +322,6 @@ class Desk extends EventTarget {
     const { graph } = this.draft;
     this.#selection.choose(id, how, graph.layout().order.filter(graph.has));
     this.draw();
-    if (this.#isSecond(id, how)) this.#showAlbum(id);
   }
 
   /** Whether this click makes a double-click. The browser cannot tell: every click draws the
@@ -331,10 +334,17 @@ class Desk extends EventTarget {
     return second;
   }
 
-  /** Show the album of a track beside the playlist, if the library is open there. */
+  /** The address of the album of a track, or null if the library is not open beside the
+   * playlist. */
+  #albumPage(id) {
+    return $("#list").hidden && $("#album").hidden ? null : this.draft.item(id)?.page ?? null;
+  }
+
   #showAlbum(id) {
-    const page = this.draft.item(id)?.page;
-    if (page && !($("#list").hidden && $("#album").hidden)) location.hash = page;
+    const page = this.#albumPage(id);
+    if (!page) return;
+    this.select([id]);
+    location.hash = page;
   }
 
   async #open(action) {
@@ -431,8 +441,13 @@ class Desk extends EventTarget {
     if (fork) return new Linking(`After ${this.label(fork)}`, fork);
     const how = event.shiftKey ? "range" : event.metaKey || event.ctrlKey ? "toggle" : "only";
     if (this.draft.graph.has(id)) {
-      const click = () => this.#activate(id, how);
-      if (touch && !event.target.closest(".cover")) return new Tapping(click);
+      const click = () => {
+        this.#activate(id, how);
+        if (!touch && this.#isSecond(id, how)) this.#showAlbum(id);
+      };
+      if (touch && !event.target.closest(".cover")) {
+        return new Tapping(click, this.#albumPage(id) && (() => this.#showAlbum(id)));
+      }
       return new Moving(this.draft, this.#selection.has(id) ? this.#selection.ids : new Set([id]), click);
     }
     if (this.#selection.size && how === "only") this.select([]);

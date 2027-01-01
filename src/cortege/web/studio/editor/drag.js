@@ -5,6 +5,8 @@ import { Playlist, find } from "../items.js";
 import { END, START } from "./graph.js";
 import { fits } from "./move.js";
 
+const HOLD = 500; // milliseconds until a press is a long one
+
 /** Something that is dragged. The on... methods return how it would be dropped there, or null. */
 class Drag {
   static movable = true;
@@ -20,6 +22,7 @@ class Drag {
   onList = () => null; // another playlist, on the page Playlists
   /** It was not moved. */
   click() {}
+  hold = null; // what a long press does instead of a click
   drop() {}
 }
 
@@ -83,9 +86,10 @@ function fateOf({ branches, lined }) {
 /** A finger on a row scrolls; it only moves the cover. */
 export class Tapping extends Drag {
   static movable = false;
-  constructor(click) {
+  constructor(click, hold) {
     super("");
     this.click = click;
+    this.hold = hold;
   }
 }
 
@@ -171,6 +175,7 @@ export class DragControl {
       this.#moved = false;
       this.#start = [e.clientX, e.clientY];
       this.#drag = e.button ? null : begin(e);
+      if (this.#drag?.hold) this.#wait(this.#drag);
     });
     document.addEventListener("pointermove", (e) => this.#move(e));
     document.addEventListener("pointerup", () => this.#end(true));
@@ -189,6 +194,15 @@ export class DragControl {
 
   get active() {
     return this.#drag !== null;
+  }
+
+  /** See whether it becomes a long press. */
+  #wait(drag) {
+    setTimeout(() => {
+      if (this.#drag !== drag) return; // released or moved
+      this.#end(false);
+      drag.hold();
+    }, HOLD);
   }
 
   #move(event) {
