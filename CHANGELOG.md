@@ -24,6 +24,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 - **Reading the library**: while the covers inside the audio files were checked, pages could hang, and
   saving a playlist failed if that took longer than 30 seconds. This happened mainly when a library
   without separate image files was read for the first time
+- **Database**: after an error while something was being stored, such as a full disk, later changes could
+  be lost without a message, and the log did not name the actual error
 
 ## [0.5.0] - 2026-12-30
 

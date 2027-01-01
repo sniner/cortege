@@ -1,6 +1,6 @@
 import sqlite3
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 import pytest
@@ -98,6 +98,33 @@ def test_filters_of_tracks(library: Library) -> None:
         "1960": catalog.Count(0, 1),
         "1980": catalog.Count(1, 1),
     }
+
+
+def test_failed_commit_does_not_lose_what_is_stored_later(library: Library) -> None:
+    con = library.con
+    with (
+        pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"),
+        catalog.transaction(con),
+    ):
+        con.execute("PRAGMA defer_foreign_keys = ON")  # checked by COMMIT
+        con.execute("INSERT INTO album_genre VALUES ('none', 'Rock')")
+    assert not con.in_transaction
+    library.add("Band/Album", "a")
+    library.scan()
+    with closing(catalog.connect(library.data / catalog.NAME)) as other:
+        assert catalog.album(other, "a")
+        assert not other.execute("SELECT * FROM album_genre").fetchall()
+
+
+def test_full_disk_is_named(library: Library) -> None:
+    con = library.con
+    pages = con.execute("PRAGMA page_count").fetchone()[0]
+    con.execute(f"PRAGMA max_page_count = {pages + 5}")
+    with (
+        pytest.raises(sqlite3.OperationalError, match="full"),
+        catalog.transaction(con),
+    ):
+        con.execute("INSERT INTO audience VALUES (hex(zeroblob(500000)), 0, 0)")
 
 
 def test_other_version_is_refused(tmp_path: Path) -> None:

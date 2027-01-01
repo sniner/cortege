@@ -355,10 +355,13 @@ def transaction(con: sqlite3.Connection) -> Iterator[None]:
     con.execute("BEGIN IMMEDIATE")
     try:
         yield
+        con.execute("COMMIT")
     except BaseException:
-        con.execute("ROLLBACK")
+        # After some errors, such as a full disk, SQLite has done that already. After
+        # others the transaction is still open, also if it was COMMIT that failed.
+        if con.in_transaction:
+            con.execute("ROLLBACK")
         raise
-    con.execute("COMMIT")
 
 
 def plain(name: str) -> str:
