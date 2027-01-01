@@ -241,6 +241,16 @@ class BlendChoice(BaseModel):
     blend: Blending
 
 
+class ImportResult(BaseModel):
+    """The names of the playlists."""
+
+    new: list[str]
+    changed: list[str]  # those that are replaced
+    same: list[str]  # there already as in the file
+    unknown: list[str]  # tracks that are no longer in the library
+    outer: list[int]  # ids of those that are in no other one of the file, once stored
+
+
 class ChangedNotes(BaseModel):
     notes: Annotated[
         str, StringConstraints(strip_whitespace=True, max_length=stations.MAX_NOTES)

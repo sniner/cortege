@@ -106,6 +106,10 @@ button.main { border-color: var(--accent); color: var(--accent); }
 .preview { border-top-color: var(--accent) !important; }
 
 .adding { display: flex; gap: .5rem; margin-bottom: 1rem; }
+.above { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.above .adding { flex: 0 1 auto; margin: 0 auto 0 0; min-width: 0; }
+.above input { min-width: 0; }
+.button { border: 1px solid var(--line); border-radius: 6px; padding: .35rem .7rem; background: var(--card); }
 .manage { list-style: none; margin: 0; padding: 0; }
 .manage > li { grid-template-columns: 72px minmax(0, 1fr); gap: .4rem 1rem; }
 .manage > li > .cover { grid-row: 1 / 3; align-self: center; border-radius: 4px; }
@@ -325,11 +329,15 @@ button.main { border-color: var(--accent); color: var(--accent); }
 #toast { position: fixed; z-index: 9; bottom: calc(var(--below, 0px) + 1rem); left: 50%; translate: -50%;
   max-width: min(90vw, 44rem); background: var(--text); color: var(--bg); border-radius: 6px; padding: .5rem 1rem; }
 
-#notes { width: min(100vw - 1.6rem, 38rem); max-width: none; max-height: calc(100dvh - 1.6rem); padding: 1.1rem 1.2rem; color: inherit;
+.box { width: min(100vw - 1.6rem, 38rem); max-width: none; max-height: calc(100dvh - 1.6rem); padding: 1.1rem 1.2rem; color: inherit;
   background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
-#notes::backdrop { background: rgb(0 0 0 / .45); }
-#notes form { display: grid; gap: .8rem; }
-#notes :is(h2, p) { margin: 0; overflow-wrap: anywhere; }
+.box::backdrop { background: rgb(0 0 0 / .45); }
+.box form { display: grid; gap: .8rem; }
+.box :is(h2, p, dl, dd) { margin: 0; overflow-wrap: anywhere; }
+.box dt { color: var(--dim); font-size: .9em; }
+.box dd + dt { margin-top: .6rem; }
+.box .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .6rem; }
+.box .do { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 600; }
 /* With a smaller font, an iPhone would zoom in. */
 #notes textarea { width: 100%; min-height: 6rem; max-height: 60dvh; resize: vertical; padding: .6rem .7rem; font: inherit; font-size: 16px;
   color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
@@ -338,8 +346,6 @@ button.main { border-color: var(--accent); color: var(--accent); }
   background: var(--bg); border-radius: 6px; }
 #notes-problem { color: var(--accent); }
 #notes-problem:empty { display: none; }
-#notes .buttons { display: flex; justify-content: flex-end; gap: .6rem; }
-#notes-save { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 600; }
 
 #album { max-width: 64rem; }
 #album .top { display: grid; grid-template-columns: minmax(180px, 320px) 1fr; gap: 1.6rem;

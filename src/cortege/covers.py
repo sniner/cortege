@@ -126,6 +126,16 @@ def icon(data: bytes) -> bytes:
     return out.getvalue()
 
 
+def is_icon(data: bytes) -> bool:
+    """Whether this is a picture as icon() returns it."""
+    try:
+        with Image.open(io.BytesIO(data), formats=["PNG"]) as image:
+            image.load()
+            return image.size == (ICON, ICON)
+    except UNREADABLE:
+        return False
+
+
 def open_source(source: Path) -> Path | io.BytesIO:
     is_image = source.suffix.lower() in Image.registered_extensions()
     return source if is_image else io.BytesIO(embedded(source))

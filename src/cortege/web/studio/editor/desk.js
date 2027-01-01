@@ -103,6 +103,11 @@ class Desk extends EventTarget {
     this.dispatchEvent(new Event("changed"));
   }
 
+  /** Read the open playlist again. Unsaved changes stay. */
+  async reload() {
+    if (this.draft) await this.open(this.draft.id, this.#trail);
+  }
+
   /** Open a playlist that is in this one. */
   async #enter(node) {
     const { id, name } = this.draft;

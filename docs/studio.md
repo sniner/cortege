@@ -206,7 +206,36 @@ version and opens it, for example to try something without changing the original
 same notes and is not on air. If there are other playlists inside it, these are not copied:
 the original and the copy use the same ones, and a change to them applies to both.
 
-### Importing a playlist
+### Keeping a version in a file
+
+The symbol with the arrow on the card of a playlist exports its saved version to a file, with
+the playlists inside it. "Export all" at the top of the page puts all of your playlists into
+one file. Do this before you try something you may want to take back, or before an AI works on
+a playlist: cortege itself keeps no older versions.
+
+"Import" brings the playlists back from such a file. What is here already as in the file stays
+as it is. If a playlist is different now, you are asked first:
+
+- "Replace" brings back the version in the file. If the playlist is on air, its channel goes
+  on with that version after the current track.
+- "Keep both" gives the one from the file another name, such as "Evening copy".
+
+The file has the tracks and branches, the notes, the transitions and the picture. It does not
+have the music, and not whether a playlist was on air. A track that is no longer in the library
+is marked as missing. The file is only for the library it comes from, because the tracks have
+other ids in another one.
+
+It is a text file with a line for each track, so you can keep it in Git and compare versions.
+A script gets it with a [token](accounts.md#tokens) that can edit, here with all playlists:
+
+```
+curl -s -H "Authorization: Bearer $CORTEGE_TOKEN" http://localhost:8480/api/playlists/export > playlists.json
+```
+
+This does not replace a [backup of the database](installation.md#where-cortege-keeps-its-files), which also has the
+accounts and the statistics.
+
+### Making a playlist from an M3U file
 
 You can also make a playlist from an M3U file, or a text file with one path per line,
 absolute or relative to the library:

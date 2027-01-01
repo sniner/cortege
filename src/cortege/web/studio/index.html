@@ -165,7 +165,16 @@
   </details>
 </aside>
 </div>
-<dialog id="notes" aria-labelledby="notes-title">
+<dialog id="import" class="box" aria-labelledby="import-title">
+  <form method="dialog">
+    <h2 id="import-title"></h2>
+    <dl id="import-facts"></dl>
+    <p id="import-about" class="dim">"Replace" brings back the version in the file, and the one that is here now is lost. With "Keep both",
+      the one from the file gets another name.</p>
+    <div class="buttons"><button value="">Cancel</button><button id="import-copy" value="copy">Keep both</button><button id="import-replace" class="do" value="replace">Replace</button></div>
+  </form>
+</dialog>
+<dialog id="notes" class="box" aria-labelledby="notes-title">
   <form>
     <h2 id="notes-title"></h2>
     <p class="dim">What is this playlist for? What belongs in it, and what does not? An AI that works on your
@@ -173,7 +182,7 @@
     <textarea id="notes-text" rows="12" maxlength="5000" aria-labelledby="notes-title"></textarea>
     <div id="notes-other" role="alert" hidden>The notes have been changed elsewhere in the meantime. They are now:<p></p></div>
     <p id="notes-problem" role="alert"></p>
-    <div class="buttons"><button id="notes-cancel" type="button">Cancel</button><button id="notes-save" title="⌘S">Save</button></div>
+    <div class="buttons"><button id="notes-cancel" type="button">Cancel</button><button id="notes-save" class="do" title="⌘S">Save</button></div>
   </form>
 </dialog>
 <section id="player" aria-label="Player" hidden>

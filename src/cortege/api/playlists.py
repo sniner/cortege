@@ -1,11 +1,14 @@
 """The playlists, and which of them are on air."""
 
 import sqlite3
+from dataclasses import asdict
+from datetime import date
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
-from .. import stations
+from .. import backup, stations
 from ..access import Access, allow
 from ..covers import CoverError, icon
 from ..playlist import START, Edge, Node, Playlist
@@ -16,6 +19,7 @@ from .models import (
     ChangedNotes,
     ChangedPlaylist,
     EdgeItem,
+    ImportResult,
     NewPlaylist,
     NodeItem,
     PlaylistDetail,
@@ -52,6 +56,39 @@ def add_playlist(con: Database, new: NewPlaylist) -> PlaylistDetail:
     """Make an empty playlist, to be filled with PUT."""
     id = stations.save_playlist(con, new.name, stations.empty())
     return playlist_detail(con, id)
+
+
+# Before the routes with {id}, which would take "export" for one.
+@router.get("/api/playlists/export")
+def export_playlists(con: Database, id: int | None = None) -> Response:
+    """A text file with the playlist and those in it, or with all playlists."""
+    if id is None:
+        stored = sorted(stations.playlists(con), key=lambda p: natural(p.name))
+        name = f"cortege-playlists-{date.today()}"
+        made = backup.save(con, [p.id for p in stored])
+    else:
+        name = stations.playlist(con, id).name
+        made = backup.save(con, [id])
+    file = quote(f"{name.replace('/', '_')}.json", safe="")
+    headers = {"Content-Disposition": f"attachment; filename*=UTF-8''{file}"}
+    return Response(backup.to_text(made), media_type="application/json", headers=headers)
+
+
+@router.post("/api/playlists/import")
+def import_playlists(
+    con: Database,
+    radio: AppRadio,
+    file: backup.Backup,
+    existing: backup.Existing | None = None,
+) -> ImportResult:
+    """Store the playlists of an exported file, all of them or none. A playlist that is
+    there already, but not as in the file, is replaced, or with `copy` the one from the file
+    gets another name. Without `existing` nothing is stored, and the answer says what
+    `replace` would do."""
+    done = backup.restore(con, file, existing)
+    if existing is not None:
+        radio.update_now()
+    return ImportResult(**asdict(done))
 
 
 @router.get("/api/playlists/{id}")

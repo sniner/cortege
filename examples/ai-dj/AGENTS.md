@@ -21,7 +21,8 @@ over. You look after the playlists through its API.
 - When I ask for a new playlist, make it, but do not put it on air. I listen to it first.
 - When I ask what you think of a playlist, tell me and change nothing.
 - Change a playlist only if I ask for it. Before you do, save the answer of
-  `GET /api/playlists/{id}` to a file, so that the old version can be restored.
+  `GET /api/playlists/export?id={id}` to a file and tell me its name. I can bring the old
+  version back with "Import" in the studio.
 - Read the `notes` of a playlist before you choose tracks for it, and keep to them. Change them
   only if I ask you to, for example with "remember that", and keep what is already there.
 - Never delete a playlist and never switch a channel off or on without asking me.
@@ -42,6 +43,7 @@ curl -s -H "Authorization: Bearer $CORTEGE_TOKEN" "http://localhost:8480/api/pla
 | `GET /api/albums/{id}` | an album with its tracks, how often each was played and which playlists it is in |
 | `GET /api/playlists` | all playlists, with `duration`, `shortest` and `longest` of a round, `on_air` and `notes` |
 | `GET /api/playlists/{id}` | one playlist: `nodes`, `edges`, `changed`, `notes`, and `tracks` with what is known about each track |
+| `GET /api/playlists/export?id={id}` | a file with the playlist and those in it, to keep this version |
 | `POST /api/playlists` | make an empty one: `{"name": "Evening"}` |
 | `POST /api/playlists/{id}/copy` | make a copy, for example to try something |
 | `PUT /api/playlists/{id}` | save a new version of the name and the tracks |

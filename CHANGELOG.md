@@ -12,6 +12,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   cannot, the button is disabled and the reason is shown
 - **Removed albums**: if many albums are gone from the library at once, an admin can confirm in the
   settings that they were removed. Until now this needed `cortege scan --allow-missing`
+- **Export and import of playlists**: on the page Playlists you can save a playlist with those inside it, or
+  all of them, in a file and bring them back later, also after you have deleted them. The file is for the
+  same library. In the API these are `GET /api/playlists/export` and `POST /api/playlists/import`
 - **Notes on a playlist**: with the new button "Notes" you write down what a playlist is for, what belongs
   in it and what does not. An AI that works on your playlists can read them too: they are in the answers
   for playlists as `notes` and are changed with `PUT /api/playlists/{id}/notes`. The instructions in

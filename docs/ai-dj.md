@@ -65,8 +65,8 @@ The AI knows a lot about music, but nothing about you:
   at least to the transitions with ▶▶.
 - **With this token, the AI can change and delete playlists,** and put them on air or take
   them off. It cannot manage accounts, change your password or open a channel to everyone.
-  cortege keeps no older versions of a playlist, so let it work on a copy if the playlist is
-  important to you.
+  cortege keeps no older versions of a playlist, so [export it to a
+  file](studio.md#keeping-a-version-in-a-file) first if it is important to you.
 - **What the AI reads goes to its provider,** unless it runs on your own computer: the
   titles in your library, your playlists and the notes on them, and how often each track was
   played.

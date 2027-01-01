@@ -149,7 +149,7 @@ def _stored(row: sqlite3.Row) -> StoredPlaylist:
     )
 
 
-def _named(con: sqlite3.Connection, name: str) -> int | None:
+def named(con: sqlite3.Connection, name: str) -> int | None:
     """The id of the playlist with a name in NFC. In an older database, names can be in
     another form."""
     rows = con.execute("SELECT id, name FROM playlist")
@@ -162,7 +162,7 @@ def save_playlist(
     now = datetime.now(UTC).isoformat()
     name = nfc(name)
     with catalog.transaction(con):
-        known = _named(con, name)
+        known = named(con, name)
         if known is None:
             cursor = con.execute(
                 "INSERT INTO playlist (name, graph, changed) VALUES (?, ?, ?)",
@@ -185,22 +185,27 @@ def save_playlist(
 def copy_playlist(con: sqlite3.Connection, id: int) -> int:
     """Store a copy under a name of its own. The playlists in it are the same as in the
     original, not copies."""
-    playlist = load_playlist(con, id)
-    names = {r["id"]: r["name"] for r in con.execute("SELECT id, name FROM playlist")}
-    original = COPY_RE.sub("", names[id])
-    taken = set(names.values())
-    ending = " copy"
-    number = 1
-    while (name := original[: MAX_NAME - len(ending)] + ending) in taken:
-        number += 1
-        ending = f" copy {number}"
-    copy = save_playlist(con, name, playlist)
+    original = playlist(con, id)
+    copy = save_playlist(con, free_name(con, original.name), from_json(original.graph))
     con.execute(
         "UPDATE playlist SET (blend, notes) = "
         "(SELECT blend, notes FROM playlist WHERE id = ?) WHERE id = ?",
         [id, copy],
     )
     return copy
+
+
+def free_name(con: sqlite3.Connection, name: str) -> str:
+    """The name if no playlist has it, or else one for a copy."""
+    taken = {nfc(r["name"]) for r in con.execute("SELECT name FROM playlist")}
+    original, free = COPY_RE.sub("", name), name
+    ending = " copy"
+    number = 1
+    while free in taken:
+        free = original[: MAX_NAME - len(ending)] + ending
+        number += 1
+        ending = f" copy {number}"
+    return free
 
 
 def _store_parts(con: sqlite3.Connection, id: int, playlist: Playlist) -> None:
@@ -282,7 +287,7 @@ def change_playlist(
             raise NotFound("the playlist has been deleted")
         if row["changed"] != base:
             raise Conflict("the playlist has been changed elsewhere in the meantime")
-        if _named(con, name) not in (None, id):
+        if named(con, name) not in (None, id):
             raise Conflict(f"there is a playlist {name!r} already")
         con.execute(
             "UPDATE playlist SET name = ?, graph = ?, changed = ? WHERE id = ?",
@@ -377,12 +382,16 @@ def change_channel(con: sqlite3.Connection, id: str, name: str, playlist: int) -
         raise NotFound("there is no such channel")
 
 
+def stamp(png: bytes | None) -> str | None:
+    """What is stored as the stamp of a picture."""
+    return hashlib.sha256(png).hexdigest()[:16] if png else None
+
+
 def set_icon(con: sqlite3.Connection, playlist: int, png: bytes | None) -> None:
     """Give the playlist a picture of its own, or remove that with None."""
-    stamp = hashlib.sha256(png).hexdigest()[:16] if png else None
     if not con.execute(
         "UPDATE playlist SET icon = ?, icon_stamp = ? WHERE id = ?",
-        [png, stamp, playlist],
+        [png, stamp(png), playlist],
     ).rowcount:
         raise NotFound("there is no such playlist")
 

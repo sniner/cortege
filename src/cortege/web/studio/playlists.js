@@ -4,6 +4,7 @@
 import { $, count, deleting, duration, el, get, send, toast } from "./common.js";
 import { desk } from "./editor/desk.js";
 import { Draft } from "./editor/draft.js";
+import { importing } from "./import.js";
 import { Playlist, find, remember } from "./items.js";
 import { OnAirSwitch, air } from "./on-air-switch.js";
 import { symbol } from "./svg.js";
@@ -33,12 +34,16 @@ export async function show() {
   }
   const all = new Map(lists.map((p) => [p.id, p]));
   const inside = new Set(lists.flatMap((p) => p.contains));
+  const read = el("button", { type: "button", title: "Bring back playlists from an exported file" }, "Import");
+  read.addEventListener("click", () => importing(refresh));
   page.replaceChildren(
-    adding("New playlist", async (name) => {
-      const { id } = await send("POST", "/api/playlists", { name });
-      await desk.open(id);
-      location.hash = "#/library";
-    }),
+    el("div", { class: "above" },
+      adding("New playlist", async (name) => {
+        const { id } = await send("POST", "/api/playlists", { name });
+        await desk.open(id);
+        location.hash = "#/library";
+      }),
+      read, lists.length ? exporting(null, lists.map((p) => p.id)) : null),
     el("ul", { class: "manage" }, ...lists.filter((p) => !inside.has(p.id)).map((p) => playlist(p, all))));
   mark();
 }
@@ -67,6 +72,7 @@ function adding(label, add) {
 }
 
 const COPY = "M5.5 5.5h8v8h-8zM3 10.5h-.5v-8h8V3";
+const SAVE = "M8 2.5v7.5M5 7l3 3 3-3M2.5 10.5v3h11v-3";
 const BIN = "M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.6 9h6.8l.6-9M6.7 7v4M9.3 7v4";
 
 /** The copy is opened, as it is made to be changed. */
@@ -85,6 +91,17 @@ function duplicating({ id, name }) {
   return button;
 }
 
+/** Download a playlist with those in it, or all if p is null. ids are those in the file. */
+function exporting(p, ids) {
+  const title = p ? "Export to a file" : "Save all playlists in a file";
+  const link = el("a", { class: p ? "symbol" : "button", href: `/api/playlists/export${p ? `?id=${p.id}` : ""}`, download: "", title,
+    "aria-label": p && `Export ${p.name} to a file` }, p ? symbol(SAVE, 16) : "Export all");
+  link.addEventListener("click", () => {
+    if (ids.some(Draft.isKept)) toast("Changes that are not saved yet are not in the file.");
+  });
+  return link;
+}
+
 const facts = (p) => [count(p.tracks, "track"), p.tracks ? `about ${duration(p.duration)}` : null].filter(Boolean).join(" · ");
 
 const nameButton = (p) => el("button", { type: "button", class: "name" }, p.name);
@@ -92,7 +109,7 @@ const nameButton = (p) => el("button", { type: "button", class: "name" }, p.name
 /** Open the playlist with a click on its card or row, but not on what else is in there. */
 function opening(node, id, trail = []) {
   node.addEventListener("click", (e) => {
-    if (e.target.closest("li") !== node || e.target.closest("button:not(.name), .switch") || e.target.matches(".parts")) return;
+    if (e.target.closest("li") !== node || e.target.closest("button:not(.name), a, .switch") || e.target.matches(".parts")) return;
     attempt(() => desk.open(id, trail));
   });
   return node;
@@ -141,6 +158,7 @@ function playlist(p, all) {
     el("div", { class: "head" }, nameButton(p), el("span", { class: "dim" }, facts(p))),
     el("div", { class: "foot" }, fold, el("div", { class: "actions" },
       duplicating(p),
+      exporting(p, p.parts),
       deleting(p.name, () => attempt(async () => {
         await send("DELETE", `/api/playlists/${p.id}`);
         desk.forget(p.id);
