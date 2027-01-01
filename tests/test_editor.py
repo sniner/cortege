@@ -12,6 +12,7 @@ from PIL import Image
 
 from cortege import stations
 from cortege.accounts import Role
+from cortege.playlist import END, START, Edge, Node, Playlist
 from cortege.service import Settings, create_app
 
 
@@ -79,6 +80,29 @@ def test_circle_is_refused(client: TestClient) -> None:
     response = client.put(f"/api/playlists/{new['id']}", json=body)
     assert response.status_code == 422
     assert "circle" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("weight", [0, 1.5, 1e308])
+def test_weight_out_of_range_is_refused(client: TestClient, weight: float) -> None:
+    new = client.post("/api/playlists", json={"name": "Evening"}).json()
+    edges = [
+        {"source": "start", "target": "x", "weight": weight},
+        {"source": "x", "target": "y"},
+        {"source": "y", "target": "end"},
+    ]
+    body = branched(new["changed"], edges=edges)
+    response = client.put(f"/api/playlists/{new['id']}", json=body)
+    assert response.status_code == 422
+
+
+def test_stored_weight_above_the_limit_can_be_read(
+    library: Library, client: TestClient
+) -> None:
+    edges = [Edge(START, "1", 5.0), Edge("1", END)]
+    playlist = Playlist([Node("1", "a/1")], edges)
+    id = stations.save_playlist(library.con, "Old", playlist)
+    found = client.get(f"/api/playlists/{id}").json()
+    assert [e["weight"] for e in found["edges"]] == [5, 1]
 
 
 def test_on_air(client: TestClient) -> None:

@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ## [Unreleased]
 
+### Changed
+
+- **API**: a `weight` above 1 is refused when a playlist is saved. The description has always named this
+  limit, but it was not checked. Playlists that are stored with a larger one are played as before
+
 ### Fixed
 
 - **Channels**: if ffmpeg could not be started or the database could not be opened, even if only once,

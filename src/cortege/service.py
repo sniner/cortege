@@ -261,6 +261,12 @@ class EdgeItem(BaseModel):
     weight: float = 1.0
 
 
+# A limit in EdgeItem would also apply to what is read, and playlists that were stored before
+# there was one may have larger weights.
+class NewEdge(EdgeItem):
+    weight: float = Field(1.0, gt=0, le=1)
+
+
 class PlaylistItem(BaseModel):
     id: int
     name: str
@@ -297,7 +303,7 @@ class ChangedPlaylist(BaseModel):
     name: Name
     changed: str  # of the version this one was made from
     nodes: list[NodeItem]
-    edges: list[EdgeItem]
+    edges: list[NewEdge]
 
 
 class Switch(BaseModel):
