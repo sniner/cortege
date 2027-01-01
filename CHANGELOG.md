@@ -2,6 +2,16 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
+## [Unreleased]
+
+### Fixed
+
+- **Channels**: if ffmpeg could not be started or the database could not be opened, even if only once,
+  the HLS or MP3 stream of a channel was gone until the service was restarted. Now it is tried again
+  after a second
+- **Channels**: an unexpected error in one channel stopped all channels from taking over changes and from
+  storing what they played. Now only that channel is affected
+
 ## [0.5.0] - 2026-12-30
 
 ### Added

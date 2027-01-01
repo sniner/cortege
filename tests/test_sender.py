@@ -4,6 +4,7 @@ import contextlib
 import math
 import re
 import shutil
+import sqlite3
 import struct
 import subprocess
 import time
@@ -277,6 +278,29 @@ def test_hls(client: TestClient) -> None:
     assert client.get("/live/test/index.m3u8.tmp").status_code == 404
     # A second request gets the same stream with the same times.
     assert times[0] in client.get(channel["hls"]).text
+
+
+@pytest.mark.parametrize("where", ["encoder", "locate"])
+def test_stream_goes_on_after_an_error(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    monkeypatch.setattr("cortege.worker.PAUSE", 0.01)
+    station = client.app.state.radio.stations["test"]  # pyright: ignore
+    errors = {
+        "encoder": OSError("too many open files"),
+        "locate": sqlite3.OperationalError("unable to open database file"),
+    }
+    owner = station.hls if where == "encoder" else station.hls.source
+    works = getattr(owner, where)
+
+    def fails_once(*values: object) -> object:
+        if error := errors.pop(where, None):
+            raise error
+        return works(*values)
+
+    monkeypatch.setattr(owner, where, fails_once)
+    assert client.get("/live/test/index.m3u8").status_code == 200
+    assert where not in errors
 
 
 def test_transition(client: TestClient, radio: Library) -> None:

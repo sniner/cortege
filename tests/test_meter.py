@@ -47,7 +47,7 @@ def run(library: Library, measured: Measured, meter: Meter | None = None) -> Met
 
 def wait(meter: Meter) -> None:
     for _ in range(500):
-        if meter._thread is None:
+        if not meter._worker.running:
             return
         time.sleep(0.01)
     raise AssertionError("the meter does not end")
@@ -167,8 +167,10 @@ def test_goes_on_when_the_database_was_busy(
     assert run(library, measured).state.done == 2
 
 
-@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
-def test_can_be_started_again_after_a_bug(library: Library, measured: Measured) -> None:
+def test_can_be_started_again_after_a_bug(
+    library: Library, measured: Measured, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("cortege.worker.PAUSE", 0.01)
     library.add("Band/Album", "a")
     library.scan()
     meter = Meter(library.data / catalog.NAME, library.root, 1, measured)

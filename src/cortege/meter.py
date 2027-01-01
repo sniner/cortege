@@ -7,7 +7,6 @@ gave to the file, so it is no longer valid when the file is replaced.
 import contextlib
 import logging
 import sqlite3
-import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -19,6 +18,7 @@ from pydantic import BaseModel
 from . import catalog
 from .levels import VERSION, Levels, NotMeasured, measure, store
 from .radio import find_file
+from .worker import Worker
 
 log = logging.getLogger(__name__)
 
@@ -82,57 +82,30 @@ class Meter:
         self._failed: dict[tuple[str, str], str] = {}
         # Tried without success for a reason that may be gone the next time.
         self._skipped: set[tuple[str, str]] = set()
-        self._lock = threading.Lock()
         self._again = False
-        self._stopped = threading.Event()
-        self._thread: threading.Thread | None = None
+        self._worker = Worker("meter", self._run, lambda: self._again)
 
     def start(self) -> None:
         """Measure what is missing. While that goes on, look again at the end of it."""
-        with self._lock:
-            self._again = True
-            if self._thread is None and not self._stopped.is_set():
-                self._thread = threading.Thread(
-                    target=self._run, name="meter", daemon=True
-                )
-                self._thread.start()
+        self._again = True
+        self._worker.start()
 
     def stop(self) -> None:
         """Return when the files that are being read have been given up."""
-        with self._lock:
-            self._stopped.set()
-            thread = self._thread
-        if thread:
-            thread.join(timeout=5)
+        self._worker.stop()
 
     def _run(self) -> None:
+        self._again = False
+        self._skipped.clear()
         try:
-            while self._goes_on():
-                self._skipped.clear()
-                try:
-                    self._work()
-                except (sqlite3.Error, OSError) as e:
-                    log.error("measuring is interrupted for %.0f s: %s", RETRY, e)
-                    self._pause()
-                    self._stopped.wait(RETRY)
-                    self._again = True
-                finally:
-                    self._pause()
-        except BaseException:
-            with self._lock:
-                self._thread = None
-            raise
-
-    def _goes_on(self) -> bool:
-        with self._lock:
-            if self._stopped.is_set() or not self._again:
-                self._thread = None
-                return False
-            self._again = False
-            return True
-
-    def _pause(self) -> None:
-        self.state = self.state.model_copy(update={"running": False})
+            self._work()
+            return
+        except (sqlite3.Error, OSError) as e:
+            log.error("measuring is interrupted for %.0f s: %s", RETRY, e)
+        finally:
+            self.state = self.state.model_copy(update={"running": False})
+        self._again = True
+        self._worker.pause(RETRY)
 
     def _work(self) -> None:
         with (
@@ -148,7 +121,7 @@ class Meter:
                 for row, levels in zip(
                     rows, pool.map(self._try, rows, paths), strict=True
                 ):
-                    if self._stopped.is_set():
+                    if self._worker.stopping:
                         return
                     if levels:
                         store(con, row, levels)
@@ -180,18 +153,18 @@ class Meter:
 
     def _try(self, row: sqlite3.Row, path: Path | None) -> Levels | None:
         """The levels, or None after making a note that there are none."""
-        if self._stopped.is_set():
+        if self._worker.stopping:
             return None
         key = row["album"], row["id"]
         try:
             if path is None:
                 raise FileNotFoundError("it is not there")
-            return self._measure(path, lambda: not self._stopped.is_set())
+            return self._measure(path, lambda: not self._worker.stopping)
         except NotMeasured as e:
             self._failed[key] = row["stamp"]
             log.warning("%s cannot be measured: %s", path, e)
         except OSError as e:
-            if self._stopped.is_set():
+            if self._worker.stopping:
                 return None
             self._skipped.add(key)
             log.warning("%s is tried again later: %s", path or "/".join(key), e)

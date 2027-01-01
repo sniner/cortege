@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from . import catalog
 from .scan import Progress, Result, ScanRefused, scan
+from .worker import Worker
 
 log = logging.getLogger(__name__)
 
@@ -46,16 +47,22 @@ class Scanner:
         self.state = ScanState()
         self.finished: Callable[[], None] = lambda: None
         self._lock = threading.Lock()
+        self._worker = Worker("scan", self._run, lambda: self.state.running)
 
     def start(self) -> bool:
         """Return False if a scan is running already."""
         with self._lock:
             if self.state.running:
                 return False
-            self.state = self.state.model_copy(
+            before = self.state
+            self.state = before.model_copy(
                 update={"running": True, "step": "starting", "done": 0, "total": 0}
             )
-        threading.Thread(target=self._run, name="scan", daemon=True).start()
+            try:
+                self._worker.start()
+            except RuntimeError:  # there is no room for another thread
+                self.state = before
+                raise
         return True
 
     def _progress(self, step: str, done: int, total: int) -> None:

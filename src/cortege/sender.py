@@ -27,6 +27,7 @@ from typing import IO
 
 from .pcm import FFMPEG, FRAME, RATE, SECOND
 from .timeline import ROUNDED, Play, Plays
+from .worker import Worker
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +36,7 @@ PART = CHUNK // FRAME  # frames that are passed on at a time
 AHEAD = 2.0  # seconds decoded ahead of the clock
 STUCK = 15.0  # seconds without data after which a file is given up
 FAILED = 2.0  # seconds of silence at least instead of a track that cannot be played
+AGAIN = 1.0  # seconds until an encoder that has ended is started again
 PCM = ["-f", "s16le", "-ar", str(RATE), "-ac", "2", "-i", "pipe:0"]
 
 SEGMENT = 6  # seconds
@@ -252,13 +254,11 @@ class Stream:
         self.name = source.plays.name
         self.start = 0.0  # moment of the timeline at which the stream begins
         self._backlog = backlog
-        self._lock = threading.Lock()
-        self._thread: threading.Thread | None = None
-        self._stopped = False
+        self._worker = Worker(f"stream {self.name}", self._work, self.wanted)
 
     @property
     def running(self) -> bool:
-        return self._thread is not None
+        return self._worker.running
 
     def wanted(self) -> bool:
         raise NotImplementedError
@@ -267,27 +267,16 @@ class Stream:
         raise NotImplementedError
 
     def wake(self) -> None:
-        with self._lock:
-            if self._thread is None and not self._stopped:
-                self._thread = threading.Thread(
-                    target=self._run, name=f"stream {self.name}", daemon=True
-                )
-                self._thread.start()
+        self._worker.start()
 
     def stop(self) -> None:
-        self._stopped = True
-        if thread := self._thread:
-            thread.join(timeout=5)
+        self._worker.stop()
 
-    def _run(self) -> None:
-        while True:
-            self._encode()
-            # The encoder has ended although somebody listens: begin again.
-            with self._lock:
-                if self._stopped or not self.wanted():
-                    self._thread = None
-                    return
-            time.sleep(1)
+    def _work(self) -> None:
+        self._encode()
+        # The encoder has ended although somebody listens: begin again.
+        if self.wanted():
+            self._worker.pause(AGAIN)
 
     def _encode(self) -> None:
         self.start = time.time() - self._backlog
@@ -303,7 +292,7 @@ class Stream:
                 early = self.start + written / SECOND - AHEAD - time.time()
                 if early > 0:
                     time.sleep(early)
-                if self._stopped or not self.wanted():
+                if self._worker.stopping or not self.wanted():
                     break
         except OSError as e:
             log.error("%s: the encoder has ended: %s", self.name, e)
@@ -436,6 +425,7 @@ class Mp3(Stream):
 
     def __init__(self, source: Source) -> None:
         super().__init__(source, MP3_BACKLOG)
+        self._lock = threading.Lock()  # for the listeners and what is sent to them
         self.listeners: set[Listener] = set()
         self._recent: deque[tuple[float, bytes]] = deque()
         self._left = 0.0  # when the last listener left

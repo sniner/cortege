@@ -7,7 +7,7 @@ import sqlite3
 import tempfile
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from . import catalog, clips
@@ -16,6 +16,7 @@ from .playlist import PlaylistError
 from .sender import Hls, Mp3, Source
 from .stations import Channel, StationError, channels, split
 from .timeline import Play, Timeline
+from .worker import Worker
 
 log = logging.getLogger(__name__)
 
@@ -75,11 +76,10 @@ class Radio:
         self.stations: dict[str, Station] = {}
         self._missing = missing
         self._folder = Path()
-        self._stop = False
         self._asked = 0  # calls of update_now()
         self._done = 0  # those answered
         self._changed = threading.Condition()
-        self._thread = threading.Thread(target=self._run, name="radio", daemon=True)
+        self._worker = Worker("radio", self._run)
 
     def start(self) -> None:
         self._folder = Path(tempfile.mkdtemp(prefix="cortege-"))
@@ -92,14 +92,13 @@ class Radio:
                     "INSERT OR REPLACE INTO audience VALUES (?, ?, 0)", [channel.id, now]
                 )
             self.tick(con)
-        self._thread.start()
+        self._worker.start()
 
     def stop(self) -> None:
+        self._worker.end()
         with self._changed:
-            self._stop = True
             self._changed.notify_all()
-        if self._thread.is_alive():
-            self._thread.join(timeout=5)
+        self._worker.stop()
         for station in self.stations.values():
             station.stop()
         shutil.rmtree(self._folder, ignore_errors=True)
@@ -109,18 +108,19 @@ class Radio:
             while True:
                 with self._changed:
                     self._changed.wait_for(
-                        lambda: self._stop or self._asked > self._done, TICK
+                        lambda: self._worker.stopping or self._asked > self._done, TICK
                     )
-                    if self._stop:
+                    if self._worker.stopping:
                         break
                     asked = self._asked
                 try:
                     self.tick(con)
                 except sqlite3.Error as e:
                     log.error("radio: %s", e)
-                with self._changed:
-                    self._done = asked
-                    self._changed.notify_all()
+                finally:
+                    with self._changed:
+                        self._done = asked
+                        self._changed.notify_all()
             for station in self.stations.values():
                 with contextlib.suppress(sqlite3.Error):
                     station.timeline.store(con, time.time())
@@ -139,18 +139,30 @@ class Radio:
         for id in self.stations.keys() - wanted.keys():
             self._remove(id)
         for channel in wanted.values():
-            try:
+            with self._apart(channel.id):
                 self._update(con, channel)
-            except (PlaylistError, StationError, KeyError, ValueError) as e:
-                log.error("channel %s: the playlist cannot be used: %s", channel.id, e)
         # Requests go through this dictionary in other threads, so it is replaced.
         order = [id for id in wanted if id in self.stations]
         self.stations = {id: self.stations[id] for id in order}
         for station in self.stations.values():
-            now = time.time()
-            station.timeline.fill(now)
-            station.timeline.store(con, now)
-            self._count(con, station, now)
+            with self._apart(station.channel.id):
+                now = time.time()
+                station.timeline.fill(now)
+                station.timeline.store(con, now)
+                self._count(con, station, now)
+
+    @contextlib.contextmanager
+    def _apart(self, channel: str) -> Iterator[None]:
+        """Log what goes wrong with one channel, so that the others go on. An error of the
+        database concerns all of them."""
+        try:
+            yield
+        except sqlite3.Error:
+            raise
+        except (PlaylistError, StationError) as e:
+            log.error("channel %s: the playlist cannot be used: %s", channel, e)
+        except Exception as e:  # whatever it is, the other channels have to go on
+            self._worker.report(f"channel {channel}", e)
 
     def _update(self, con: sqlite3.Connection, channel: Channel) -> None:
         now = time.time()
