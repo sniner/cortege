@@ -38,7 +38,7 @@ def test_order(filled: Library) -> None:
     assert filled.titles("-year") == ["Debut", "Back in Black", "Stage Fright", "Mixed"]
 
 
-@pytest.mark.parametrize("query", ["bjork", "BJÖRK deb", "debut"])
+@pytest.mark.parametrize("query", ["bjork", "BJÖRK deb", "Bjo\u0308rk", "debut"])
 def test_search_ignores_case_and_accents(filled: Library, query: str) -> None:
     assert filled.titles(query=query) == ["Debut"]
 

@@ -384,7 +384,8 @@ def artist_key(artist: str) -> str:
 def match(query: str) -> str | None:
     """Turn what a user types into an FTS5 query: every word has to occur, as the
     start of a word."""
-    words = WORD_RE.findall(query)
+    # File names from macOS have accents as characters of their own, which would end a word.
+    words = WORD_RE.findall(unicodedata.normalize("NFC", query))
     return " ".join(f'"{w}"*' for w in words) or None
 
 

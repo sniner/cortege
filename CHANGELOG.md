@@ -34,6 +34,7 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   it is reported as a problem when the library is read
 - **Pictures**: some damaged files, mainly AVIF, caused an internal error as the picture of a playlist or as
   a cover. Now they are treated like any other picture that cannot be read
+- **Search**: text copied from a file name on a Mac was not found if it had umlauts or accents
 
 ## [0.5.0] - 2026-12-30
 
