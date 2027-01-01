@@ -16,6 +16,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   after a second
 - **Channels**: an unexpected error in one channel stopped all channels from taking over changes and from
   storing what they played. Now only that channel is affected
+- **Volume**: new ReplayGain tags only had an effect from the next round of the playlist on, which can be
+  days later. Now they apply from the next track on, once the library has been read again. The same is
+  true of corrected titles in players that show those of the MP3 stream
 
 ## [0.5.0] - 2026-12-30
 

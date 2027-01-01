@@ -110,6 +110,39 @@ def test_gain(filled: Library) -> None:
     assert on_air(filled, "a/1", "b/1").around(NOW, 0, 0)[0].gain == -6.0
 
 
+def test_planned_plays_take_over_new_tags(filled: Library) -> None:
+    timeline = on_air(filled, "a/1", "a/2", "b/1", "a/3", "b/2")
+    planned = timeline.around(NOW, 0, 4)
+    before = [(p.label, p.gain) for p in planned]
+    timeline.refresh(filled.con, NOW)
+    assert [(p.label, p.gain) for p in planned] == before
+    filled.con.execute(
+        "UPDATE track SET title = 'New ' || title, track_gain = -9, album_gain = -8"
+    )
+    timeline.refresh(filled.con, NOW)
+    # The first one is heard already. The second one is still beside it on the album.
+    assert [p.gain for p in planned] == [-4, -8, -9, -9, -9]
+    labels = [p.label for p in planned]
+    assert labels[0] == "Band - A1"
+    assert labels[1:] == [
+        "Band - New A2",
+        "Band - New B1",
+        "Band - New A3",
+        "Band - New B2",
+    ]
+
+
+def test_clip_does_not_change_the_gain_of_the_tracks_beside_it(filled: Library) -> None:
+    timeline = on_air(filled, "a/1", "a/2", "b/1")
+    timeline.insert(Clip(1, "News", 10.0, 3.0), NOW)
+    plays = timeline.around(NOW, 0, 3)
+    assert [p.track for p in plays] == ["a/1", "/1", "a/2", "b/1"]
+    timeline.refresh(filled.con, NOW)
+    assert [(p.label, p.gain) for p in plays] == [
+        ("Band - A1", -4), ("News", 3), ("Band - A2", -4), ("Band - B1", -5)
+    ]  # fmt: skip
+
+
 def test_changed_playlist_goes_on_after_the_current_track(filled: Library) -> None:
     timeline = on_air(filled, "a/1", "a/2", "a/3")
     nodes = [Node("1", "a/1"), Node("9", "b/2")]

@@ -100,15 +100,15 @@ class Plays:
 
     def _append(self, steps: list[Step], start: float | None = None) -> None:
         """Add plays for the tracks that can be played, as _add() does."""
-        tracks = [(s.node, s.track) for s in steps if playable(self._tracks.get(s.track))]
-        before = split(self._plays[-1].track)[0] if self._plays else None
+        steps = [s for s in steps if playable(self._tracks.get(s.track))]
+        before = [p.track for p in self._plays[-1:]]
+        whole = beside_their_album([*before, *(s.track for s in steps)])[len(before) :]
         plays = []
-        for i, (id, track) in enumerate(tracks):
-            row = self._tracks[track]
-            after = split(tracks[i + 1][1])[0] if i + 1 < len(tracks) else None
-            whole = row["album"] in (before, after)
-            before = row["album"]
-            plays.append(Play(id, track, label(row), piece(row), gain(row, whole)))
+        for step, album in zip(steps, whole, strict=True):
+            row = self._tracks[step.track]
+            plays.append(
+                Play(step.node, step.track, label(row), piece(row), gain(row, album))
+            )
         self._add(plays, start)
 
     def _add(self, plays: list[Play], start: float | None = None) -> None:
@@ -246,10 +246,16 @@ class Timeline(Plays):
                 return
             self._tracks = track_rows(con, self._playlist.tracks())
             begun = self._begun(now)
-            for play in self._plays[begun:]:
+            # A clip between two tracks does not change how loud they are.
+            before = [p for p in self._plays[:begun] if not is_clip(p.track)][-1:]
+            planned = [p for p in self._plays[begun:] if not is_clip(p.track)]
+            whole = beside_their_album([p.track for p in before + planned])
+            for play, album in zip(planned, whole[len(before) :], strict=True):
                 row = self._tracks.get(play.track)
                 if row and playable(row):
+                    play.label = label(row)
                     play.piece = piece(row)
+                    play.gain = gain(row, album)
             self._connect(begun)
 
     def replace(self, con: sqlite3.Connection, channel: Channel, now: float) -> None:
@@ -449,6 +455,14 @@ def piece(row: sqlite3.Row) -> Piece:
 def label(row: sqlite3.Row) -> str:
     artist = catalog.names(row["artist"]) or catalog.names(row["album_artist"])
     return f"{', '.join(artist)} - {row['title']}"
+
+
+def beside_their_album(tracks: Sequence[str]) -> list[bool]:
+    """Whether each of the tracks has one of the same album right before or after it."""
+    albums = [None, *(split(track)[0] for track in tracks), None]
+    return [
+        albums[i] in (albums[i - 1], albums[i + 1]) for i in range(1, len(albums) - 1)
+    ]
 
 
 def gain(row: sqlite3.Row, whole: bool) -> float:
