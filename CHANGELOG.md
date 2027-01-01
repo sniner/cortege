@@ -33,6 +33,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Fixed
 
+- **Names of playlists**: two playlists could have names that look the same, if one of them had been typed
+  and the other one copied from a file name on a Mac, with umlauts or accents in them
 - **Renamed files**: if the track numbers were changed as well, files could take the place of other tracks
   of the album, and playlists played the wrong music. A new file that has the number of a missing track but
   another title is now entered as a new track, and a note says so

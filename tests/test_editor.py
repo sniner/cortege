@@ -214,6 +214,26 @@ def test_notes_are_stored_in_one_form(client: TestClient) -> None:
     assert client.put(address, json={"notes": "", "before": two}).status_code == 200
 
 
+def test_names_are_stored_in_one_form(library: Library, client: TestClient) -> None:
+    one, two = "Bj\u00f6rk", "Bjo\u0308rk"
+    first = client.post("/api/playlists", json={"name": two}).json()
+    assert first["name"] == one
+    assert client.post("/api/playlists", json={"name": one}).status_code == 409
+    other = client.post("/api/playlists", json={"name": "Night"}).json()
+    address = f"/api/playlists/{other['id']}"
+    body = branched(other["changed"], name=two)
+    assert client.put(address, json=body).status_code == 409
+
+    # As an older version has stored it.
+    library.con.execute("UPDATE playlist SET name = ? WHERE id = ?", [two, first["id"]])
+    library.con.commit()
+    assert client.post("/api/playlists", json={"name": two}).status_code == 409
+    assert client.put(address, json=body).status_code == 409
+    own = f"/api/playlists/{first['id']}"
+    saved = client.put(own, json=branched(first["changed"], name=two))
+    assert saved.json()["name"] == one
+
+
 def test_covers_of_a_playlist(library: Library, client: TestClient) -> None:
     for n in range(5):
         folder = library.add(f"Band/{n}", f"c{n}", ["Song"], cover="cover.png")
