@@ -24,6 +24,9 @@ Click a card to open its playlist beside the page. The track that is playing now
 there in orange. If it belongs to a [playlist inside this
 one](#a-playlist-inside-another-one), the inner playlist is opened.
 
+"Listen" on a card plays the channel in a bar at the bottom of the page. "Pause" there keeps
+the bar, so that you can go on listening later. "Stop", there or on the card, closes it.
+
 "Insert file…" plays an audio file from your computer once, for example an announcement. It
 comes after the current track, or after the next one if the current track is about to end.
 Its volume is adjusted to that of the music. Listeners see the title from the tags of the

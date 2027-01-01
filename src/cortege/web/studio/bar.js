@@ -10,6 +10,7 @@ function draw() {
   const other = options.instead();
   const { channel, on } = player.state;
   $("#player").hidden = !channel && !other;
+  $("#stop-channel").hidden = Boolean(other); // the other button stops a track on its own
   if (other) return title(other, `other ${other.album.id} ${other.id}`);
   if (!channel) return;
   const track = current(channel);
@@ -41,5 +42,6 @@ export async function start(settings) {
   $("#toggle").addEventListener("click", () => {
     if (!options.instead()) player.toggle(player.state.channel);
   });
+  $("#stop-channel").addEventListener("click", () => player.stop());
   await watch(draw);
 }

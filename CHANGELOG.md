@@ -36,6 +36,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ### Fixed
 
+- **Listening in the studio**: "Stop" on the card of a channel only paused it, and the bar at the bottom
+  stayed until the page was loaded again. Now it stops the channel, and the bar has such a button too
 - **Names of playlists**: two playlists could have names that look the same, if one of them had been typed
   and the other one copied from a file name on a Mac, with umlauts or accents in them
 - **Renamed files**: if the track numbers were changed as well, files could take the place of other tracks

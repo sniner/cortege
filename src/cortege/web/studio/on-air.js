@@ -151,7 +151,7 @@ function openMark() {
 function channelButton(c) {
   const on = active(c.id);
   const node = el("button", { type: "button", class: on ? "main" : null }, on ? "■ Stop" : "▶\ufe0e Listen");
-  node.addEventListener("click", () => player.toggle(c));
+  node.addEventListener("click", () => (on ? player.stop() : player.play(c)));
   return node;
 }
 

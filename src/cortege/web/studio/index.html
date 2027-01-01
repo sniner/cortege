@@ -194,7 +194,8 @@
   </div>
   <input id="seek" type="range" min="0" step="1" aria-label="Position in the track" hidden>
   <input id="volume" type="range" min="0" max="1" step="0.02" aria-label="Volume">
-  <button id="toggle" type="button"></button>
+  <span class="keys"><button id="toggle" type="button"></button>
+    <button id="stop-channel" class="round" type="button" title="Stop and close the player" aria-label="Stop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/></svg></button></span>
 </section>
 <audio id="audio"></audio>
 <audio id="preview"></audio>
