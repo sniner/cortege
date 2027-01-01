@@ -1,18 +1,22 @@
 import asyncio
+import re
 from collections.abc import AsyncGenerator, Iterator
 from pathlib import Path
 
 import pytest
 from conftest import PASSWORD, Library, sign_in
 from fastapi import FastAPI
-from fastapi.routing import APIRoute
+from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 
-from cortege import accounts, service, stations
+from cortege import accounts, stations
 from cortege.access import COOKIE, Throttle
-from cortege.account_routes import device_name
 from cortege.accounts import Role
-from cortege.service import Settings, create_app, while_allowed
+from cortege.api import live
+from cortege.api.accounts import device_name
+from cortege.api.live import while_allowed
+from cortege.service import create_app
+from cortege.settings import Settings
 
 
 @pytest.fixture
@@ -33,12 +37,15 @@ def routes(client: TestClient) -> list[tuple[str, str]]:
     assert isinstance(app, FastAPI)
     values = {"channel": "evening", "listener": "12345678", "name": "1.m4s", "id": "99"}
     found = []
-    for route in app.routes:
-        if isinstance(route, APIRoute):
+    described = set(app.openapi()["paths"])
+    for route in iter_route_contexts(app.routes):
+        if route.path and route.methods:
             path = route.path
-            for name in route.param_convertors:
+            described.discard(path)
+            for name in re.findall(r"{(\w+)}", path):
                 path = path.replace(f"{{{name}}}", values.get(name, "1"))
-            found += [(method, path) for method in sorted(route.methods or ())]
+            found += [(method, path) for method in sorted(route.methods)]
+    assert not described, "these were not found"
     return found
 
 
@@ -395,7 +402,7 @@ def test_requests_from_other_sites(
 
 
 def test_stream_ends_with_the_permission(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(service, "CHECK_EVERY", -1.0)
+    monkeypatch.setattr(live, "CHECK_EVERY", -1.0)
     closed = False
     answers = iter([True, True, False])
 

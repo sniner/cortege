@@ -13,7 +13,8 @@ from PIL import Image
 from cortege import stations
 from cortege.accounts import Role
 from cortege.playlist import END, START, Edge, Node, Playlist
-from cortege.service import Settings, create_app
+from cortege.service import create_app
+from cortege.settings import Settings
 
 
 @pytest.fixture

@@ -22,11 +22,13 @@ from threnody import open_audio
 
 from cortege import audio, catalog, clips, stations
 from cortege.accounts import Role
+from cortege.api.sound import Sound
 from cortege.levels import measure, store
 from cortege.pcm import FRAME, SECOND
 from cortege.scan import scan
 from cortege.sender import ICY_EVERY, MP3_QUEUE, Listener, Mp3, Source, icy_title, mix
-from cortege.service import Settings, Sound, create_app
+from cortege.service import create_app
+from cortege.settings import Settings
 from cortege.timeline import Timeline
 
 pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")

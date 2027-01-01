@@ -22,7 +22,8 @@ from .albumfile import NAME
 from .describe import Change, describe, files
 from .playlist import PlaylistError
 from .scan import ScanRefused, scan
-from .service import Settings, create_app
+from .service import create_app
+from .settings import Settings
 
 log = logging.getLogger("cortege")
 

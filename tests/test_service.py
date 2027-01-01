@@ -16,7 +16,8 @@ from cortege import catalog
 from cortege.accounts import Role
 from cortege.levels import Levels, Silence, store
 from cortege.scanner import seconds_until
-from cortege.service import Settings, create_app
+from cortege.service import create_app
+from cortege.settings import Settings
 
 
 @pytest.fixture
