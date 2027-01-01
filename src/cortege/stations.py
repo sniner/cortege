@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 import sqlite3
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -418,17 +418,15 @@ def find_paths(
     return tracks, unknown
 
 
-def track_rows(con: sqlite3.Connection, tracks: Sequence[str]) -> dict[str, sqlite3.Row]:
+def track_rows(con: sqlite3.Connection, tracks: Iterable[str]) -> dict[str, sqlite3.Row]:
     """The tracks with the columns of their album, as catalog.find_tracks() has them."""
-    rows: dict[str, sqlite3.Row] = {}
-    for track in set(tracks):
-        row = con.execute(
-            f"SELECT t.*, {catalog.LEVEL_COLUMNS}, a.title AS album_title, a.artist AS album_artist, "
-            "a.year AS album_year, a.cover_stamp, a.folder, a.gone "
-            f"FROM track t JOIN album a ON a.id = t.album {catalog.LEVELS} "
-            "WHERE t.album = ? AND t.id = ?",
-            split(track),
-        ).fetchone()
-        if row is not None:
-            rows[track] = row
-    return rows
+    wanted = json.dumps([split(track) for track in set(tracks)])
+    rows = con.execute(
+        f"SELECT t.*, {catalog.LEVEL_COLUMNS}, a.title AS album_title, "
+        "a.artist AS album_artist, a.year AS album_year, a.cover_stamp, a.folder, a.gone "
+        "FROM json_each(?) w "
+        "JOIN track t ON t.album = w.value ->> 0 AND t.id = w.value ->> 1 "
+        f"JOIN album a ON a.id = t.album {catalog.LEVELS}",
+        [wanted],
+    )
+    return {reference(row["album"], row["id"]): row for row in rows}

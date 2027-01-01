@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 - **API**: a `weight` above 1 is refused when a playlist is saved. The description has always named this
   limit, but it was not checked. Playlists that are stored with a larger one are played as before
+- **Playlists**: the list of playlists loads faster, above all with long playlists
 
 ### Fixed
 
