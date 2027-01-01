@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
-## [Unreleased]
+## [0.5.1] - 2027-01-01
 
 ### Changed
 
@@ -30,7 +30,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 - **Listeners**: the statistics of a channel that was switched off went on with the last number of
   listeners. Now they go down to 0
 - **Accounts**: whoever had an account could try any number of passwords for other accounts without having
-  to wait, because every login of their own reset the count. Now a login only resets it for the same account
+  to wait, because every login of their own reset the count. Now a login only resets it for the same
+  account
 - **album.toml**: an `id` with a slash was accepted, but the album could neither be opened nor played. Now
   it is reported as a problem when the library is read
 - **Pictures**: some damaged files, mainly AVIF, caused an internal error as the picture of a playlist or as
