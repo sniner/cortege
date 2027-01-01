@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
-## [Unreleased]
+## [0.6.0] - 2027-01-01
 
 ### Added
 
