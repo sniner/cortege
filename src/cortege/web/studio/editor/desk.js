@@ -12,6 +12,7 @@ import { END, Graph, START } from "./graph.js";
 import { inTurn } from "./in-turn.js";
 import { moveTo } from "./move.js";
 import { NameField } from "./name-field.js";
+import { NotesField } from "./notes-field.js";
 import { OnAir } from "./on-air.js";
 import { PictureField } from "./picture-field.js";
 import { Search } from "./search.js";
@@ -37,6 +38,7 @@ class Desk extends EventTarget {
   #name = new NameField(this);
   #picture = new PictureField(this);
   #blend = new BlendField(this);
+  #notes = new NotesField(this);
   #selection = new Selection();
   #path = null; // a round chosen by chance
   #linking = null; // the node after which a new branch is to start
@@ -407,6 +409,7 @@ class Desk extends EventTarget {
     this.#name.draw();
     this.#picture.draw();
     this.#blend.draw();
+    this.#notes.draw();
     this.#drawTrail();
   }
 

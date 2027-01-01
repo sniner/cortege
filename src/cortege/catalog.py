@@ -219,6 +219,9 @@ ALTER TABLE play ADD COLUMN skip REAL NOT NULL DEFAULT 0;  -- seconds left out a
 
 BLEND_SCHEMA = "ALTER TABLE playlist ADD COLUMN blend TEXT NOT NULL DEFAULT 'normal';"
 
+# What somebody has written down about a playlist, for themselves or for an AI.
+NOTES_SCHEMA = "ALTER TABLE playlist ADD COLUMN notes TEXT NOT NULL DEFAULT '';"
+
 # Entry n brings a database from version n to n + 1.
 MIGRATIONS = (
     SCHEMA,
@@ -233,6 +236,7 @@ MIGRATIONS = (
     PLAYLIST_ICON_SCHEMA,
     LEVEL_SCHEMA,
     BLEND_SCHEMA,
+    NOTES_SCHEMA,
 )
 VERSION = len(MIGRATIONS)
 

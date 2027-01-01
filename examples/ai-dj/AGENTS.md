@@ -10,7 +10,7 @@ over. You look after the playlists through its API.
   file.
 - What I like: ...
 - What I do not want to hear: ...
-- My playlists, and what each of them is for: ...
+- What each playlist is for, what belongs in it and what does not, is in its `notes`.
 - If there is a file `music.db` in this folder, it is a directory of my library, made by
   threnody. Search it with `sqlite3`; begin with the views, such as `album_overview` and
   `credit_overview`. Then find the tracks in cortege by title and artist.
@@ -22,6 +22,8 @@ over. You look after the playlists through its API.
 - When I ask what you think of a playlist, tell me and change nothing.
 - Change a playlist only if I ask for it. Before you do, save the answer of
   `GET /api/playlists/{id}` to a file, so that the old version can be restored.
+- Read the `notes` of a playlist before you choose tracks for it, and keep to them. Change them
+  only if I ask you to, for example with "remember that", and keep what is already there.
 - Never delete a playlist and never switch a channel off or on without asking me.
 
 ## The API
@@ -38,11 +40,12 @@ curl -s -H "Authorization: Bearer $CORTEGE_TOKEN" "http://localhost:8480/api/pla
 | `GET /api/choices` | all genres and decades, with the number of tracks |
 | `GET /api/tracks?q=&genre=&artist=&from=&to=&limit=&offset=` | find tracks; `from` and `to` are years, `limit` is at most 500 |
 | `GET /api/albums/{id}` | an album with its tracks, how often each was played and which playlists it is in |
-| `GET /api/playlists` | all playlists, with `duration`, `shortest` and `longest` of a round, and `on_air` |
-| `GET /api/playlists/{id}` | one playlist: `nodes`, `edges`, `changed`, and `tracks` with what is known about each track |
+| `GET /api/playlists` | all playlists, with `duration`, `shortest` and `longest` of a round, `on_air` and `notes` |
+| `GET /api/playlists/{id}` | one playlist: `nodes`, `edges`, `changed`, `notes`, and `tracks` with what is known about each track |
 | `POST /api/playlists` | make an empty one: `{"name": "Evening"}` |
 | `POST /api/playlists/{id}/copy` | make a copy, for example to try something |
-| `PUT /api/playlists/{id}` | save a new version |
+| `PUT /api/playlists/{id}` | save a new version of the name and the tracks |
+| `PUT /api/playlists/{id}/notes` | replace the notes: `{"notes": "all of the new text", "before": "the text as you read it"}` |
 
 `/api/tracks` answers with `total` and a list `items`. All durations are in seconds.
 
@@ -85,7 +88,8 @@ have changed the playlist in the meantime: read it again and start from that ver
 
 ## How to choose
 
-- Every playlist has one idea. That decides, not the genre.
+- Every playlist has one idea. That decides, not the genre. If its `notes` are empty, ask me
+  what it is for.
 - If I do not say how long it should be: about 100 tracks, and never more than 200. Divide a
   longer one into parts, and make a playlist of the parts. The number of tracks says little
   if there are branches, so compare `duration`.

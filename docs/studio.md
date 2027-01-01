@@ -86,6 +86,17 @@ A playlist and its channel are shown with the covers of four albums in it. To us
 of your own instead, click the picture beside the name of the open playlist. The × at its
 corner removes it again.
 
+### Notes
+
+With "Notes" above the tracks you write down what the playlist is for, what you like to have
+in it and what you would rather keep out. This helps you when you come back to it months
+later, and an [AI as DJ](ai-dj.md), which can read it through the API. The symbol on the
+button has lines if something is written there.
+
+The notes are saved on their own, not with the "Save" of the playlist. Everyone who can edit
+playlists can read and change them, listeners cannot see them. A playlist inside another one
+has its own notes.
+
 ### Branches
 
 Every track has its cover on a line. Between two tracks there is a symbol for a new branch.
@@ -191,9 +202,9 @@ them there, drag them into other playlists, and drop tracks on them.
 ### Copying a playlist
 
 "Duplicate", the symbol with two sheets on the card of a playlist, makes a copy of its saved
-version and opens it, for example to try something without changing the original. The copy
-is not on air. If there are other playlists inside it, these are not copied: the original
-and the copy use the same ones, and a change to them applies to both.
+version and opens it, for example to try something without changing the original. It has the
+same notes and is not on air. If there are other playlists inside it, these are not copied:
+the original and the copy use the same ones, and a change to them applies to both.
 
 ### Importing a playlist
 

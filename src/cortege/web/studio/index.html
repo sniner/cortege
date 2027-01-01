@@ -102,6 +102,7 @@
       </div>
       <div class="extras">
         <button id="to-check" type="button" title="Go to the next place that is worth a look" hidden><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2 12.7 12H1.3ZM7 5.8v2.6M7 10.2v.1"/></svg><span></span></button>
+        <button id="edit-notes" type="button" aria-haspopup="dialog"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2h9v12h-9Z"/><path class="lines" d="M6 5.5h4M6 8h4M6 10.5h2.5"/></svg>Notes</button>
         <button id="roll" type="button" title="Let chance choose one way through the branches, as the channel does">Simulate</button>
         <button id="unroll" type="button" hidden>Show all</button>
         <label id="transitions" title="How early the next track begins while one fades away">Transitions
@@ -145,6 +146,8 @@
         Drag a track onto the bar to scroll to a place far away, then drop it in the list.</li>
       <li>The line at the bottom of a track shows how much of the playlist is by this artist. It
         is full at 15%.</li>
+      <li>Notes, above the tracks: what the playlist is for, what belongs in it and what does not. They help you
+        later, and an AI that works on the playlist.</li>
       <li>Click the picture beside the name to give the playlist one of its own. The × at its corner
         removes it, and the covers are shown again.</li>
       <li>Click a track and press Delete to remove it.</li>
@@ -162,6 +165,17 @@
   </details>
 </aside>
 </div>
+<dialog id="notes" aria-labelledby="notes-title">
+  <form>
+    <h2 id="notes-title"></h2>
+    <p class="dim">What is this playlist for? What belongs in it, and what does not? An AI that works on your
+      playlists can read this.</p>
+    <textarea id="notes-text" rows="12" maxlength="5000" aria-labelledby="notes-title"></textarea>
+    <div id="notes-other" role="alert" hidden>The notes have been changed elsewhere in the meantime. They are now:<p></p></div>
+    <p id="notes-problem" role="alert"></p>
+    <div class="buttons"><button id="notes-cancel" type="button">Cancel</button><button id="notes-save" title="⌘S">Save</button></div>
+  </form>
+</dialog>
 <section id="player" aria-label="Player" hidden>
   <span id="playing-cover"></span>
   <div class="text">

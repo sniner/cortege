@@ -212,6 +212,9 @@ button.main { border-color: var(--accent); color: var(--accent); }
 #to-check { display: flex; align-items: center; gap: .4rem; border-color: transparent; background: var(--noted); color: var(--note);
   font-variant-numeric: tabular-nums; }
 #to-check:hover { border-color: var(--note); }
+#edit-notes { display: flex; align-items: center; gap: .4rem; }
+#edit-notes:not(.written) .lines { display: none; }
+#edit-notes.written svg { color: var(--accent); }
 #transitions { display: flex; align-items: center; gap: .5rem; white-space: nowrap; color: var(--dim); }
 #transitions select { color: var(--text); }
 /* Too narrow for one line: the search stays beside undo, the rest goes below. */
@@ -321,6 +324,22 @@ button.main { border-color: var(--accent); color: var(--accent); }
 #ghost b { display: block; font-size: .85em; font-weight: 500; }
 #toast { position: fixed; z-index: 9; bottom: calc(var(--below, 0px) + 1rem); left: 50%; translate: -50%;
   max-width: min(90vw, 44rem); background: var(--text); color: var(--bg); border-radius: 6px; padding: .5rem 1rem; }
+
+#notes { width: min(100vw - 1.6rem, 38rem); max-width: none; max-height: calc(100dvh - 1.6rem); padding: 1.1rem 1.2rem; color: inherit;
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+#notes::backdrop { background: rgb(0 0 0 / .45); }
+#notes form { display: grid; gap: .8rem; }
+#notes :is(h2, p) { margin: 0; overflow-wrap: anywhere; }
+/* With a smaller font, an iPhone would zoom in. */
+#notes textarea { width: 100%; min-height: 6rem; max-height: 60dvh; resize: vertical; padding: .6rem .7rem; font: inherit; font-size: 16px;
+  color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+#notes-other { color: var(--accent); }
+#notes-other p { max-height: 12rem; overflow: auto; margin-top: .5rem; padding: .6rem .7rem; white-space: pre-wrap; color: var(--text);
+  background: var(--bg); border-radius: 6px; }
+#notes-problem { color: var(--accent); }
+#notes-problem:empty { display: none; }
+#notes .buttons { display: flex; justify-content: flex-end; gap: .6rem; }
+#notes-save { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 600; }
 
 #album { max-width: 64rem; }
 #album .top { display: grid; grid-template-columns: minmax(180px, 320px) 1fr; gap: 1.6rem;

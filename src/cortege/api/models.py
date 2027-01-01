@@ -204,6 +204,7 @@ class PlaylistItem(BaseModel):
     parts: list[int]  # itself and all playlists in it
     contains: list[int]  # those directly in it, in the order they are played
     on_air: bool  # by itself, not as a part of another one
+    notes: str  # what it is for, what belongs in it and what does not
 
 
 class PlaylistDetail(BaseModel):
@@ -213,6 +214,7 @@ class PlaylistDetail(BaseModel):
     icon: str | None  # like the covers as in PlaylistItem
     covers: list[str]
     blend: Blending  # how early the next track begins
+    notes: str  # as in PlaylistItem
     nodes: list[NodeItem]
     edges: list[EdgeItem]
     tracks: dict[str, UsedTrack]  # by album id, slash, track id
@@ -237,3 +239,10 @@ class Switch(BaseModel):
 
 class BlendChoice(BaseModel):
     blend: Blending
+
+
+class ChangedNotes(BaseModel):
+    notes: Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=stations.MAX_NOTES)
+    ]
+    before: str  # the notes these were made from, exactly as they were read

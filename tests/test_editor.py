@@ -181,6 +181,39 @@ def test_blending_of_a_playlist(client: TestClient) -> None:
     assert saved["blend"] == "tight"
 
 
+def test_notes_on_a_playlist(client: TestClient) -> None:
+    new = client.post("/api/playlists", json={"name": "Night"}).json()
+    playlist = f"/api/playlists/{new['id']}"
+    assert new["notes"] == ""
+
+    def write(notes: str, before: str) -> Response:
+        return client.put(f"{playlist}/notes", json={"notes": notes, "before": before})
+
+    text = "Quiet voices.\n\nNo drums."
+    assert write(f"  {text}\n", "").json()["notes"] == text
+    assert [p["notes"] for p in client.get("/api/playlists").json()] == [text]
+    # Somebody who has not seen this text does not replace it.
+    assert write("Loud ones.", "").status_code == 409
+    assert write("x" * 5001, text).status_code == 422
+    assert client.get(playlist).json()["notes"] == text
+    assert client.post(f"{playlist}/copy").json()["notes"] == text
+    # They are not a part of the version that is saved with the tracks.
+    saved = client.put(playlist, json=branched(new["changed"])).json()
+    assert saved["notes"] == text
+    assert write("", text).json()["notes"] == ""
+    body = {"notes": "", "before": ""}
+    assert client.put("/api/playlists/99/notes", json=body).status_code == 404
+
+
+def test_notes_are_stored_in_one_form(client: TestClient) -> None:
+    """A Mac may send an umlaut as two characters."""
+    new = client.post("/api/playlists", json={"name": "Night"}).json()
+    address = f"/api/playlists/{new['id']}/notes"
+    one, two = "Bj\u00f6rk", "Bjo\u0308rk"
+    assert client.put(address, json={"notes": two, "before": ""}).json()["notes"] == one
+    assert client.put(address, json={"notes": "", "before": two}).status_code == 200
+
+
 def test_covers_of_a_playlist(library: Library, client: TestClient) -> None:
     for n in range(5):
         folder = library.add(f"Band/{n}", f"c{n}", ["Song"], cover="cover.png")

@@ -13,6 +13,7 @@ from .dependencies import AppRadio, Database
 from .items import FOREVER, first_covers, icon_address, natural, used_track
 from .models import (
     BlendChoice,
+    ChangedNotes,
     ChangedPlaylist,
     EdgeItem,
     NewPlaylist,
@@ -103,6 +104,15 @@ def set_blend(con: Database, radio: AppRadio, id: int, new: BlendChoice) -> None
     radio.update_now()
 
 
+@router.put("/api/playlists/{id}/notes")
+def set_notes(con: Database, id: int, new: ChangedNotes) -> PlaylistDetail:
+    """Write down what the playlist is for, what belongs in it and what does not. This
+    replaces all of the notes. `before` are the notes as they were read; if they have been
+    changed since, the answer is 409."""
+    stations.set_notes(con, id, new.notes, new.before)
+    return playlist_detail(con, id)
+
+
 @router.get("/api/playlists/{id}/icon/{stamp}")
 @allow(Access.LISTENER)
 def playlist_icon(con: Database, id: int, stamp: str) -> Response:
@@ -154,6 +164,7 @@ def playlist_item(
         parts=sorted(nested.playlists),
         contains=nested.playlists[id].contained(),
         on_air=any(c.playlist == id for c in channels),
+        notes=playlist.notes,
     )
 
 
@@ -172,6 +183,7 @@ def playlist_detail(con: sqlite3.Connection, id: int) -> PlaylistDetail:
         icon=whole.icon,
         covers=whole.covers,
         blend=playlist.blend,
+        notes=playlist.notes,
         nodes=[NodeItem(id=n.id, track=n.track, playlist=n.playlist) for n in nodes],
         edges=[
             EdgeItem(source=e.source, target=e.target, weight=e.weight)

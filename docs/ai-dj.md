@@ -31,8 +31,8 @@ CLI. If yours can only chat, there is [another way](#if-your-ai-can-only-chat).
    `admin` for this.
 2. **Copy the instructions.** Put [AGENTS.md](../examples/ai-dj/AGENTS.md) into an empty
    folder. It tells the AI how to use the API, how to build a playlist and what it may do
-   without asking you. Enter the address of your cortege, what you like, and what your
-   playlists are for. Codex and Claude Code read this file by themselves. For Gemini CLI,
+   without asking you. Enter the address of your cortege and what you like. What each
+   playlist is for belongs in its [notes](studio.md#notes). Codex and Claude Code read this file by themselves. For Gemini CLI,
    rename it to `GEMINI.md`. Claude Code ignores it if there is a `CLAUDE.md` in the same
    folder or in one above; rename it to `CLAUDE.md` then.
 3. **Start the AI in this folder.** Before that, put the token into an environment variable,
@@ -50,11 +50,13 @@ they are for?"
 
 The AI knows a lot about music, but nothing about you:
 
-- **Say what the playlist is for.** "For cooking with friends" helps more than "pop".
+- **Say what the playlist is for.** "For cooking with friends" helps more than "pop". Write it
+  into the [notes](studio.md#notes) of the playlist: then every AI finds it there, and you do
+  not have to say it again.
 - **Say what you cannot stand, and why.** "No screaming" helps with every track, "not this
   song" only with one.
-- **Tell it afterwards what was wrong,** and let it add that to its instructions. It then
-  knows it for the next playlist.
+- **Tell it afterwards what was wrong,** and let it add that to the notes of the playlist, or
+  to its instructions if it is true of all playlists. It then knows it the next time.
 
 ## What to look out for
 
@@ -66,7 +68,8 @@ The AI knows a lot about music, but nothing about you:
   cortege keeps no older versions of a playlist, so let it work on a copy if the playlist is
   important to you.
 - **What the AI reads goes to its provider,** unless it runs on your own computer: the
-  titles in your library, your playlists, and how often each track was played.
+  titles in your library, your playlists and the notes on them, and how often each track was
+  played.
 - **When you no longer need it,** delete the token on the page of your account.
 
 ## Large libraries: threnody

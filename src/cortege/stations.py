@@ -18,8 +18,9 @@ from .segue import Blending
 SLUG_RE = re.compile(r"[^a-z0-9]+")
 COPY_RE = re.compile(r" copy( [0-9]+)?$")
 MAX_NAME = 80  # characters
+MAX_NOTES = 5000  # characters
 
-STORED = "SELECT id, name, changed, graph, icon_stamp, blend FROM playlist"
+STORED = "SELECT id, name, changed, graph, icon_stamp, blend, notes FROM playlist"
 # The beginning of a query that has to know where a track is used. The table used has every
 # track of a playlist, with the rank 2 if a channel on air can play it and 1 if not.
 USED = """
@@ -67,6 +68,7 @@ class StoredPlaylist:
     graph: str  # for from_json()
     icon: str | None  # stamp of its own picture
     blend: Blending
+    notes: str
 
 
 @dataclass(frozen=True)
@@ -143,6 +145,7 @@ def _stored(row: sqlite3.Row) -> StoredPlaylist:
         row["graph"],
         row["icon_stamp"],
         Blending(row["blend"]),
+        row["notes"],
     )
 
 
@@ -185,8 +188,8 @@ def copy_playlist(con: sqlite3.Connection, id: int) -> int:
         ending = f" copy {number}"
     copy = save_playlist(con, name, playlist)
     con.execute(
-        "UPDATE playlist SET blend = (SELECT blend FROM playlist WHERE id = ?) "
-        "WHERE id = ?",
+        "UPDATE playlist SET (blend, notes) = "
+        "(SELECT blend, notes FROM playlist WHERE id = ?) WHERE id = ?",
         [id, copy],
     )
     return copy
@@ -382,6 +385,19 @@ def set_blend(con: sqlite3.Connection, playlist: int, blend: Blending) -> None:
         "UPDATE playlist SET blend = ? WHERE id = ?", [blend, playlist]
     ).rowcount:
         raise NotFound("there is no such playlist")
+
+
+def set_notes(con: sqlite3.Connection, playlist: int, notes: str, before: str) -> None:
+    """Replace the notes on the playlist. before are those the new ones were made from; if
+    they are not the current ones, Conflict is raised."""
+    if con.execute(
+        "UPDATE playlist SET notes = ? WHERE id = ? AND notes = ?",
+        [nfc(notes), playlist, nfc(before)],
+    ).rowcount:
+        return
+    if con.execute("SELECT 1 FROM playlist WHERE id = ?", [playlist]).fetchone():
+        raise Conflict("the notes have been changed elsewhere in the meantime")
+    raise NotFound("there is no such playlist")
 
 
 def icon(con: sqlite3.Connection, playlist: int, stamp: str) -> bytes | None:
