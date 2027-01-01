@@ -30,6 +30,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   listeners. Now they go down to 0
 - **Accounts**: whoever had an account could try any number of passwords for other accounts without having
   to wait, because every login of their own reset the count. Now a login only resets it for the same account
+- **album.toml**: an `id` with a slash was accepted, but the album could neither be opened nor played. Now
+  it is reported as a problem when the library is read
 
 ## [0.5.0] - 2026-12-30
 

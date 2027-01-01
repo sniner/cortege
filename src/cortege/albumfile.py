@@ -190,8 +190,11 @@ def parse(data: Mapping[str, object]) -> Album:
                 raise AlbumFileError(f"two tracks have the {what} {value!r}")
             seen.add(value)
     get = Fields(data, "the album")
+    id = get.text("id")
+    if "/" in id:  # it separates the album from the track in a playlist
+        raise AlbumFileError("the album: 'id' must not contain a slash")
     return Album(
-        id=get.text("id"),
+        id=id,
         title=get.text("title"),
         artist=get.names("artist"),
         date=get.optional("date"),

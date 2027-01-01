@@ -88,6 +88,7 @@ def test_tracks_can_be_added_and_removed(path: Path):
         ('id = "2"', 'id = "1"', "two tracks have the id '1'"),
         ('file = "02.flac"', 'file = "01.flac"', "two tracks have the file"),
         ('genres = [ "Rock" ]', "genres = [1]", "'genres' has to be"),
+        ('id = "abcd2345"', 'id = "ab/cd"', "'id' must not contain a slash"),
         ('id = "abcd2345"', "id = ", "not a valid TOML file"),
     ],
 )
