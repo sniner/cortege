@@ -9,8 +9,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from threnody import nfc
+
 from . import catalog
-from .describe import nfc
 from .playlist import END, START, Edge, Nested, Node, Playlist
 from .segue import Blending
 

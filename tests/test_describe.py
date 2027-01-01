@@ -2,7 +2,7 @@ import unicodedata
 from pathlib import Path
 
 import pytest
-from threnody import AudioFile, Stream, TagError, Tags
+from threnody import AudioFile, Stream, TagError, Tags, resolve_only
 
 from cortege.albumfile import NAME, AlbumFile
 from cortege.cli import main
@@ -297,6 +297,20 @@ def test_a_copied_album_folder_is_reported(library: Library):
 def test_only_limits_the_run(library: Library):
     library.add("Other/Album/01.flac", "X", number=1)
     assert list(library.describe("Other")) == ["Other/Album"]
+
+
+def test_only_with_a_disc_folder_of_a_described_album(library: Library):
+    library.add("Band/Box/01.flac", "A", number=1, album="Box")
+    library.add("Band/Box/CD 1/01.flac", "B", number=1, album="Extra")
+    library.describe()
+    file = library.root / "Band/Box" / NAME
+    before = file.read_text()
+    (library.root / "Band/Box/CD 1" / NAME).unlink()
+    only = resolve_only(library.root, {Path("Band/Box/CD 1")})
+    changes = library.describe(*map(str, only))
+    assert not changes["Band/Box"].writes
+    assert ids(changes["Band/Box/CD 1"]) == [("1", "01.flac")]
+    assert file.read_text() == before
 
 
 def test_only_with_a_wrong_folder(library: Library, caplog: pytest.LogCaptureFixture):

@@ -10,8 +10,9 @@ import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+from threnody import on_disk
+
 from . import catalog, clips
-from .describe import nfc
 from .playlist import PlaylistError
 from .sender import Hls, Mp3, Source
 from .stations import Channel, StationError, channels, split
@@ -224,12 +225,11 @@ def find_file(
     ).fetchone()
     if row is None:
         return None
-    path = library / row["folder"] / row["file"]
-    if not path.is_file():
+    try:
         # album.toml and the disk may use different Unicode forms.
-        with contextlib.suppress(OSError):
-            same = (p for p in path.parent.iterdir() if nfc(p.name) == nfc(path.name))
-            path = next(same, path)
+        path = on_disk(library, f"{row['folder']}/{row['file']}")
+    except OSError:
+        return None
     # The name comes from album.toml and must not lead out of the library.
     if path.is_file() and path.resolve().is_relative_to(library.resolve()):
         return path

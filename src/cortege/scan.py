@@ -11,12 +11,11 @@ from datetime import UTC, datetime
 from itertools import batched
 from pathlib import Path
 
-from threnody import TagError, is_audio, is_skipped
+from threnody import TagError, is_audio, is_skipped, nfc
 
 from . import audio, catalog
 from .albumfile import NAME, Album, AlbumFileError, Track, read_album
 from .covers import has_embedded
-from .describe import nfc
 
 # A scan that misses more albums than this share of those known, and more than
 # GONE_MIN, changes nothing: probably a disk or a share is not there.

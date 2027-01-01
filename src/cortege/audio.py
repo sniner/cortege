@@ -6,9 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from mutagen.id3 import ID3
-from mutagen.mp4 import MP4Tags
-from threnody import Stream, open_audio, stream_of
+from threnody import Stream, TextTags, open_audio, stream_of, text_tags
 
 NUMBER_RE = re.compile(r"[-+]?\d+(?:\.\d+)?")
 
@@ -35,28 +33,13 @@ Reader = Callable[[Path], Audio]
 def read(path: Path) -> Audio:
     """Raises TagError if the file cannot be read as audio."""
     file = open_audio(path)
-    return Audio(stream_of(file), gain_of(texts(file.tags)))
+    return Audio(stream_of(file), gain_of(text_tags(file.tags)))
 
 
-def texts(tags: object) -> dict[str, str]:
-    """The free-form tags with their names in lower case, whatever the format."""
-    if isinstance(tags, ID3):
-        return {f.desc.lower(): str(f) for f in tags.getall("TXXX")}
-    if isinstance(tags, MP4Tags):
-        return {
-            k.rsplit(":", 1)[-1].lower(): bytes(v[0]).decode("utf-8", "replace")
-            for k, v in tags.items()
-            if k.startswith("----:") and v
-        }
-    if tags is None:
-        return {}
-    pairs: list[tuple[str, str]] = list(tags)  # pyright: ignore[reportArgumentType]
-    return {k.lower(): v for k, v in pairs if isinstance(v, str)}
-
-
-def gain_of(tags: dict[str, str]) -> Gain:
+def gain_of(tags: TextTags) -> Gain:
     def number(name: str) -> float | None:
-        found = NUMBER_RE.match(tags.get(f"replaygain_{name}", "").strip())
+        values = tags.get(f"replaygain_{name}")
+        found = NUMBER_RE.match(values[0].strip()) if values else None
         value = float(found[0]) if found else None
         return value if value is not None and math.isfinite(value) else None
 

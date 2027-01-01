@@ -4,7 +4,6 @@ import concurrent.futures
 import logging
 import re
 import secrets
-import unicodedata
 from collections import Counter
 from collections.abc import Hashable, Iterable
 from dataclasses import dataclass, field
@@ -18,6 +17,7 @@ from threnody import (
     Tags,
     find_audio_folders,
     group_albums,
+    nfc,
     parse_path,
     read_audio,
 )
@@ -192,9 +192,9 @@ def found_in(
 
 def folder_tags(names: list[str], folder: Path, tags: dict[Path, Found]) -> FolderTags:
     every = [tags[folder / name].tags for name in names]
-    return FolderTags(
-        most_common(t.album for t in every),
-        most_common(t.musicbrainz_album_id for t in every),
+    return FolderTags.of(
+        (t.album for t in every),
+        (t.musicbrainz_album_id for t in every),
     )
 
 
@@ -439,12 +439,6 @@ def check_ids(changes: Iterable[Change]) -> None:
                 f"{NAME} has the same id as the one in {other}; if this folder is a "
                 f"copy, delete its {NAME} and run this command again"
             )
-
-
-def nfc(name: str) -> str:
-    """macOS lists the names on a network share in another Unicode form than the
-    server, so names are compared in one form."""
-    return unicodedata.normalize("NFC", name)
 
 
 def files(count: int) -> str:
