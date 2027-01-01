@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com)
 
+## [Unreleased]
+
+### Fixed
+
+- **`cortege describe`**: if a folder such as `CD 1` was added to an album folder that has audio files and
+  an `album.toml` of its own, this `album.toml` was replaced by one with only the tracks of the new folder
+  and another id. Now the new folder gets its own `album.toml` and the other one stays as it is
+
 ## [0.5.1] - 2027-01-01
 
 ### Changed

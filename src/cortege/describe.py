@@ -103,7 +103,9 @@ def describe(
     grouped = group_albums({f: folder_tags(wanted[f], f, tags) for f in unknown})
     albums: dict[Path, list[Path]] = {}
     for folder, album in grouped.items():
-        albums.setdefault(album, []).append(folder)
+        # group_albums does not get the folders that have an album.toml. If one of them
+        # is the folder above and has audio files, this folder is not a disc of it.
+        albums.setdefault(folder if album in folders else album, []).append(folder)
     for album, discs in albums.items():
         found = found_in(album, discs, wanted, tags)
         changes[album] = create(library, album, discs, found)

@@ -160,6 +160,17 @@ def test_an_album_below_an_album_with_files_is_its_own(library: Library):
     assert not changes["Band/First"].writes
 
 
+def test_a_disc_folder_added_to_a_described_album_keeps_its_file(library: Library):
+    library.describe()
+    file = library.root / "Band/First" / NAME
+    before = file.read_text()
+    library.add("Band/First/CD 1/01.flac", "Extra", number=1, album="Bonus")
+    changes = library.describe()
+    assert ids(changes["Band/First/CD 1"]) == [("1", "01.flac")]
+    assert not changes["Band/First"].writes
+    assert file.read_text() == before
+
+
 def test_ids_are_unique_without_usable_track_numbers(library: Library):
     for name, number in (("a", 1), ("b", 1), ("c", None), ("d", None)):
         library.add(f"Band/Odd/{name}.flac", number=number, album="Odd")
