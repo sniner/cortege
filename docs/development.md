@@ -17,4 +17,7 @@ uv sync
 uv run pytest
 uv run basedpyright
 uv run ruff check . && uv run ruff format --check .
+tests/studio/run.sh
 ```
+
+The last one tests the studio. It needs Node.js 22 or later, but on a Mac it also works without it.
