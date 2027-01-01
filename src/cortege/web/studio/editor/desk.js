@@ -20,6 +20,7 @@ import { range, round, summary } from "./summary.js";
 import { GraphView } from "./view.js";
 
 const PLACE = "desk"; // in the storage of the browser
+const DOUBLE = 500; // milliseconds from one click to the next
 
 /** Tells "changed" when another playlist is opened or none, "edited" when the open one has
  * other content, and "saved" when a playlist or its picture has been stored. */
@@ -40,6 +41,7 @@ class Desk extends EventTarget {
   #path = null; // a round chosen by chance
   #linking = null; // the node after which a new branch is to start
   #ending = null; // the edge of the branch whose end is being moved
+  #clicked = { id: null, time: 0 }; // the last plain click on a node
 
   constructor() {
     super();
@@ -316,6 +318,23 @@ class Desk extends EventTarget {
     const { graph } = this.draft;
     this.#selection.choose(id, how, graph.layout().order.filter(graph.has));
     this.draw();
+    if (this.#isSecond(id, how)) this.#showAlbum(id);
+  }
+
+  /** Whether this click makes a double-click. The browser cannot tell: every click draws the
+   * rows anew, so the two are on different elements. */
+  #isSecond(id, how) {
+    const last = this.#clicked;
+    const time = performance.now();
+    const second = how === "only" && last.id === id && time - last.time < DOUBLE;
+    this.#clicked = { id: how === "only" && !second ? id : null, time };
+    return second;
+  }
+
+  /** Show the album of a track beside the playlist, if the library is open there. */
+  #showAlbum(id) {
+    const page = this.draft.item(id)?.page;
+    if (page && !($("#list").hidden && $("#album").hidden)) location.hash = page;
   }
 
   async #open(action) {

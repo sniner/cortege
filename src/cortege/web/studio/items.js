@@ -38,6 +38,10 @@ class Item {
   get opens() {
     return false;
   }
+  /** The address of the page with its album, or null. */
+  get page() {
+    return null;
+  }
 }
 
 export class Track extends Item {
@@ -80,6 +84,9 @@ export class Track extends Item {
   }
   picture() {
     return cover(this.data.album, 96);
+  }
+  get page() {
+    return `#/album/${this.data.album.id}`;
   }
   get audible() {
     return !this.missing;

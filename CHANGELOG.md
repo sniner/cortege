@@ -12,6 +12,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   cannot, the button is disabled and the reason is shown
 - **Removed albums**: if many albums are gone from the library at once, an admin can confirm in the
   settings that they were removed. Until now this needed `cortege scan --allow-missing`
+- **Albums of a playlist**: double-click a track in the open playlist to see its album in the library
+  beside it
 
 ### Changed
 
