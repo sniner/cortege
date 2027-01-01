@@ -25,7 +25,7 @@ from cortege.accounts import Role
 from cortege.levels import measure, store
 from cortege.pcm import FRAME, SECOND
 from cortege.scan import scan
-from cortege.sender import Source, icy_title, mix
+from cortege.sender import ICY_EVERY, MP3_QUEUE, Listener, Mp3, Source, icy_title, mix
 from cortege.service import Settings, Sound, create_app
 from cortege.timeline import Timeline
 
@@ -379,6 +379,61 @@ def test_the_decoder_stops_when_the_browser_leaves() -> None:
     response = Sound(data(), 200, {})
     asyncio.run(response({"type": "http"}, receive, send))
     assert closed
+
+
+def mp3_of(radio: Library) -> Mp3:
+    return Mp3(source(radio, []))
+
+
+def test_mp3_ends_when_the_channel_is_switched_off(radio: Library) -> None:
+    stream = mp3_of(radio)
+
+    async def listen() -> tuple[list[float], list[float]]:
+        sound = stream.listen()
+        heard = [(await anext(sound))[0]]
+        await asyncio.to_thread(stream.stop)
+        heard += [moment async for moment, _ in sound]
+        # This one asked for the stream while the channel was being switched off.
+        return heard, [moment async for moment, _ in stream.listen()]
+
+    heard, late = asyncio.run(asyncio.wait_for(listen(), 10))
+    assert heard[0] == pytest.approx(time.time() - 8, abs=3)
+    assert heard == sorted(heard)
+    assert late == []
+    assert not stream.listeners and not stream.running
+
+
+def test_mp3_with_titles(radio: Library) -> None:
+    stream = mp3_of(radio)
+
+    async def listen() -> bytes:
+        data = b""
+        async with contextlib.aclosing(stream.with_titles()) as sound:
+            async for part in sound:
+                data += part
+                if len(data) > 3 * ICY_EVERY:
+                    break
+        await asyncio.to_thread(stream.stop)
+        return data
+
+    data = asyncio.run(asyncio.wait_for(listen(), 10))
+    length = data[ICY_EVERY] * 16
+    title = data[ICY_EVERY + 1 :][:length].rstrip(b"\0").decode()
+    assert re.fullmatch(r"StreamTitle='Band - [ABC]';", title)
+    # The same title is not sent again, only that there is no new one.
+    assert data[2 * ICY_EVERY + 1 + length] == 0
+
+
+def test_slow_mp3_listener_is_dropped() -> None:
+    async def listen() -> list[tuple[float, bytes] | None]:
+        listener = Listener()
+        for i in range(MP3_QUEUE + 10):
+            listener.offer(float(i), b"x")
+        return [listener.queue.get_nowait() for _ in range(listener.queue.qsize())]
+
+    *sent, last = asyncio.run(listen())
+    assert last is None
+    assert len(sent) == MP3_QUEUE + 1
 
 
 def test_hls_with_a_token(client: TestClient) -> None:

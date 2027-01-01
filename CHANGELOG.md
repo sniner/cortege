@@ -19,6 +19,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 - **Volume**: new ReplayGain tags only had an effect from the next round of the playlist on, which can be
   days later. Now they apply from the next track on, once the library has been read again. The same is
   true of corrected titles in players that show those of the MP3 stream
+- **MP3 streams**: when a channel was switched off, players stayed connected to it without any sound. Now
+  the stream ends
 
 ## [0.5.0] - 2026-12-30
 

@@ -414,10 +414,15 @@ class Listener:
         if self.lost:
             return
         if self.queue.qsize() > MP3_QUEUE:
-            self.lost = True
-            self.queue.put_nowait(None)
+            self.drop()
         else:
             self.queue.put_nowait((moment, data))
+
+    def drop(self) -> None:
+        """Let the stream end after what is in the queue. Called in the event loop."""
+        if not self.lost:
+            self.lost = True
+            self.queue.put_nowait(None)
 
 
 class Mp3(Stream):
@@ -462,6 +467,15 @@ class Mp3(Stream):
         with self._lock:
             self._recent.clear()
 
+    def stop(self) -> None:
+        """Also let the listeners go. Their players would wait for more sound."""
+        super().stop()
+        with self._lock:
+            listeners = list(self.listeners)
+        for listener in listeners:
+            with contextlib.suppress(RuntimeError):  # the loop has ended
+                listener.loop.call_soon_threadsafe(listener.drop)
+
     async def listen(self) -> AsyncGenerator[tuple[float, bytes]]:
         """The stream in chunks, each with its moment in the timeline."""
         listener = Listener()
@@ -470,6 +484,8 @@ class Mp3(Stream):
                 listener.offer(moment, data)
             self.listeners.add(listener)
         self.wake()
+        if self._worker.stopping:  # stop() may not have seen this listener
+            listener.drop()
         try:
             while chunk := await listener.queue.get():
                 yield chunk
