@@ -26,6 +26,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   without separate image files was read for the first time
 - **Database**: after an error while something was being stored, such as a full disk, later changes could
   be lost without a message, and the log did not name the actual error
+- **Listeners**: the statistics of a channel that was switched off went on with the last number of
+  listeners. Now they go down to 0
 
 ## [0.5.0] - 2026-12-30
 

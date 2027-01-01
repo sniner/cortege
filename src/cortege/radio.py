@@ -137,7 +137,7 @@ class Radio:
         """Take over changed channels and playlists, and store what was played."""
         wanted = {c.id: c for c in channels(con)}
         for id in self.stations.keys() - wanted.keys():
-            self._remove(id)
+            self._remove(con, id)
         for channel in wanted.values():
             with self._apart(channel.id):
                 self._update(con, channel)
@@ -181,10 +181,12 @@ class Radio:
         else:
             station.timeline.update(channel, now)
 
-    def _remove(self, id: str) -> None:
+    def _remove(self, con: sqlite3.Connection, id: str) -> None:
         station = self.stations[id]
         self.stations = {k: v for k, v in self.stations.items() if k != id}
         station.stop()
+        if station.counted:
+            con.execute("INSERT INTO audience VALUES (?, ?, 0)", [id, time.time()])
 
     def _count(self, con: sqlite3.Connection, station: Station, now: float) -> None:
         if (listeners := station.listeners()) != station.counted:

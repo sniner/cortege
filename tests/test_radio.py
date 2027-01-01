@@ -78,6 +78,23 @@ def test_goes_on_after_an_error_of_all_channels(
     assert "new" in radio.stations
 
 
+def test_nobody_listens_to_a_channel_off_air(library: Library, radio: Radio) -> None:
+    def counted() -> list[int]:
+        radio.update_now()
+        rows = library.con.execute(
+            "SELECT listeners FROM audience WHERE channel = 'good' ORDER BY time"
+        )
+        return [row["listeners"] for row in rows]
+
+    playlist = radio.stations["good"].channel.playlist
+    radio.stations["good"].seen("listener")
+    assert counted() == [0, 1]
+    stations.take_off_air(library.con, playlist)
+    assert counted() == [0, 1, 0]
+    stations.put_on_air(library.con, playlist)
+    assert counted() == [0, 1, 0]
+
+
 def test_what_was_played_is_stored_at_the_end(library: Library, radio: Radio) -> None:
     library.con.execute("DELETE FROM play")
     for station in radio.stations.values():
