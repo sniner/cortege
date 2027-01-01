@@ -131,7 +131,7 @@ def clean_name(name: str) -> str:
     return name
 
 
-def _key(name: str) -> str:
+def name_key(name: str) -> str:
     """Names that differ only in case are the same."""
     return " ".join(unicodedata.normalize("NFKC", name).split()).casefold()
 
@@ -164,7 +164,7 @@ def account(con: sqlite3.Connection, id: int) -> Account:
 
 
 def find(con: sqlite3.Connection, name: str) -> Account:
-    row = con.execute("SELECT id FROM account WHERE key = ?", [_key(name)]).fetchone()
+    row = con.execute("SELECT id FROM account WHERE key = ?", [name_key(name)]).fetchone()
     if row is None:
         raise NotFound(f"there is no account {name!r}")
     return account(con, row["id"])
@@ -177,7 +177,7 @@ def add(con: sqlite3.Connection, name: str, password: str, role: Role) -> Accoun
         cursor = con.execute(
             "INSERT INTO account (name, key, password, role, created) "
             "VALUES (?, ?, ?, ?, ?)",
-            [name, _key(name), hash_password(password), role, time.time()],
+            [name, name_key(name), hash_password(password), role, time.time()],
         )
     except sqlite3.IntegrityError:
         raise Conflict(f"there is an account {name!r} already") from None
@@ -250,7 +250,7 @@ def log_in(
     wrong or the account is locked."""
     global _nobody
     row = con.execute(
-        "SELECT id, password, locked FROM account WHERE key = ?", [_key(name)]
+        "SELECT id, password, locked FROM account WHERE key = ?", [name_key(name)]
     ).fetchone()
     if row is None:
         # An answer without the time for the check would tell that there is no such name.

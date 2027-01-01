@@ -5,7 +5,7 @@ import ipaddress
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -155,9 +155,8 @@ def from_elsewhere(request: Request) -> bool:
 
 @dataclass
 class _Failures:
-    count: int
-    last: float
-    until: float  # when the next attempt is allowed
+    tries: list[tuple[float, str]] = field(default_factory=list)  # when, which account
+    until: float = 0.0  # when the next attempt is allowed
 
 
 class Throttle:
@@ -177,29 +176,34 @@ class Throttle:
         self._failures: dict[str, _Failures] = {}
         self._lock = threading.Lock()
 
-    def attempt(self, address: str) -> float:
+    def attempt(self, address: str, account: str) -> float:
         """Return how many seconds the address has to wait. If that is 0, the attempt
         counts as failed until success() is called, so that many at the same time do
         not get through."""
         now = self._clock()
         with self._lock:
-            self._failures = {
-                k: f for k, f in self._failures.items() if now - f.last < self.FORGET
-            }
-            found = self._failures.setdefault(network(address), _Failures(0, now, now))
+            self._forget(now - self.FORGET)
+            found = self._failures.setdefault(network(address), _Failures())
             if found.until > now:
                 return found.until - now
-            found.count += 1
-            found.last = now
-            if (more := found.count - self.FREE) >= 0:
-                # The exponent is limited because the count is not.
-                wait = min(self.FIRST * 2 ** min(more, 20), self.LONGEST)
-                found.until = now + wait
+            found.tries.append((now, account))
+            if (more := len(found.tries) - self.FREE) >= 0:
+                found.until = now + min(self.FIRST * 2**more, self.LONGEST)
             return 0.0
 
-    def success(self, address: str) -> None:
+    def success(self, address: str, account: str) -> None:
+        """Only the failures with this account are forgotten. Otherwise whoever has an
+        account could try passwords for the others without waiting."""
         with self._lock:
-            self._failures.pop(network(address), None)
+            if found := self._failures.get(network(address)):
+                found.tries = [t for t in found.tries if t[1] != account]
+                # The wait began with this attempt, which has not failed after all.
+                found.until = 0.0
+
+    def _forget(self, before: float) -> None:
+        for found in self._failures.values():
+            found.tries = [t for t in found.tries if t[0] > before]
+        self._failures = {k: f for k, f in self._failures.items() if f.tries}
 
 
 def network(address: str) -> str:

@@ -319,22 +319,58 @@ def test_waiting_after_failures(library: Library, client: TestClient) -> None:
 def test_throttle() -> None:
     now = 0.0
     throttle = Throttle(lambda: now)
-    assert [throttle.attempt("192.0.2.1") for _ in range(5)] == [0] * 5
+
+    def attempt(address: str) -> float:
+        return throttle.attempt(address, "ada")
+
+    assert [attempt("192.0.2.1") for _ in range(5)] == [0] * 5
     waits = []
     for _ in range(9):
-        waits.append(throttle.attempt("192.0.2.1"))
+        waits.append(attempt("192.0.2.1"))
         now += waits[-1]
-        assert throttle.attempt("192.0.2.1") == 0
+        assert attempt("192.0.2.1") == 0
     assert waits == [30, 60, 120, 240, 480, 960, 1920, 3600, 3600]
-    assert throttle.attempt("192.0.2.2") == 0, "another address does not wait"
-    throttle.success("192.0.2.1")
-    assert throttle.attempt("192.0.2.1") == 0
+    assert attempt("192.0.2.2") == 0, "another address does not wait"
+    throttle.success("192.0.2.1", "ada")
+    assert [attempt("192.0.2.1") for _ in range(6)] == [0] * 5 + [30]
     # A home has a whole network of IPv6 addresses.
     for i in range(5):
-        assert throttle.attempt(f"2001:db8::{i}") == 0
-    assert throttle.attempt("2001:db8::99") == 30
+        assert attempt(f"2001:db8::{i}") == 0
+    assert attempt("2001:db8::99") == 30
     now += 86400
-    assert [throttle.attempt("2001:db8::1") for _ in range(5)] == [0] * 5
+    assert [attempt("2001:db8::1") for _ in range(5)] == [0] * 5
+
+
+def test_success_with_one_account_keeps_the_failures_with_others() -> None:
+    now = 0.0
+    throttle = Throttle(lambda: now)
+    waits = []
+    for _ in range(8):
+        assert throttle.attempt("192.0.2.1", "ada") == 0
+        waits.append(throttle.attempt("192.0.2.1", "eve"))
+        now += waits[-1]
+        if waits[-1]:
+            assert throttle.attempt("192.0.2.1", "eve") == 0
+        throttle.success("192.0.2.1", "eve")
+        # Right after that, the next attempt does not have to wait.
+    assert waits == [0, 0, 0, 0, 30, 60, 120, 240]
+
+
+def test_own_login_does_not_help_to_guess(library: Library, client: TestClient) -> None:
+    for name in ("Ada", "Eve"):
+        accounts.add(library.con, name, PASSWORD, Role.LISTEN)
+
+    def log_in(name: str, password: str) -> int:
+        login = {"name": name, "password": password}
+        return client.post("/api/login", json=login).status_code
+
+    # Own mistakes are forgotten, however the name is written.
+    assert [log_in("Eve", "wrong") for _ in range(4)] == [401] * 4
+    assert log_in("EVE", PASSWORD) == 200
+    assert [log_in("Ada", "guess") for _ in range(4)] == [401] * 4
+    assert log_in("Eve", PASSWORD) == 200
+    assert [log_in("Ada", "guess") for _ in range(2)] == [401, 429]
+    assert log_in("Eve", PASSWORD) == 429
 
 
 @pytest.mark.parametrize(

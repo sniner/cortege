@@ -106,17 +106,21 @@ def account_routes(app: FastAPI, database: Path) -> None:
     def connect() -> contextlib.closing[sqlite3.Connection]:
         return contextlib.closing(catalog.connect(database))
 
-    def guarded[T](request: Request, check: Callable[[], T | None]) -> T | None:
-        """Check a password, unless there were too many wrong ones from the address."""
+    def guarded[T](
+        request: Request, name: str, check: Callable[[], T | None]
+    ) -> T | None:
+        """Check the password of an account, unless there were too many wrong ones from
+        the address."""
         address = request.client.host if request.client else ""
-        if wait := throttle.attempt(address):
+        key = accounts.name_key(name)
+        if wait := throttle.attempt(address, key):
             raise HTTPException(
                 429,
                 f"too many attempts, try again in {in_words(wait)}",
                 {"Retry-After": str(math.ceil(wait))},
             )
         if found := check():
-            throttle.success(address)
+            throttle.success(address, key)
         return found
 
     @app.exception_handler(accounts.AccountError)
@@ -138,7 +142,9 @@ def account_routes(app: FastAPI, database: Path) -> None:
         device = device_name(request.headers.get("user-agent", ""))
         with connect() as con:
             found = guarded(
-                request, lambda: accounts.log_in(con, login.name, login.password, device)
+                request,
+                login.name,
+                lambda: accounts.log_in(con, login.name, login.password, device),
             )
         if found is None:
             raise HTTPException(401, "the name or the password is wrong")
@@ -168,7 +174,9 @@ def account_routes(app: FastAPI, database: Path) -> None:
         id = own.account.id
         with connect() as con:
             if not guarded(
-                request, lambda: accounts.has_password(con, id, change.current)
+                request,
+                own.account.name,
+                lambda: accounts.has_password(con, id, change.current),
             ):
                 # Not 401: whoever sends this is signed in.
                 raise HTTPException(422, "the current password is wrong")

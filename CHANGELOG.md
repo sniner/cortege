@@ -28,6 +28,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   be lost without a message, and the log did not name the actual error
 - **Listeners**: the statistics of a channel that was switched off went on with the last number of
   listeners. Now they go down to 0
+- **Accounts**: whoever had an account could try any number of passwords for other accounts without having
+  to wait, because every login of their own reset the count. Now a login only resets it for the same account
 
 ## [0.5.0] - 2026-12-30
 
