@@ -40,6 +40,9 @@ Many tracks fade out at the end. The next one begins as soon as a track has beco
 most 8 seconds before the end of its file. If a track ends abruptly, the next one follows at
 once. Silence between two tracks is left out. cortege adds no fades of its own.
 
+Some tracks begin so quietly that it sounds like a pause. Such a track begins up to 2 seconds
+earlier, while the one before is still heard.
+
 For this, cortege has to [measure the files](library.md#measuring-the-tracks) once. Until a
 file has been measured, it is played to its end.
 

@@ -76,6 +76,35 @@ def test_next_track_begins_when_this_one_has_faded_away() -> None:
     assert Blend(quiet=10).join(fading(6), SONG).overlap == pytest.approx(3.5)
 
 
+def test_quiet_beginning_is_played_under_the_track_before() -> None:
+    late = piece((1, -100), (1.4, LOUD - 30), (60, LOUD))
+    joint = Blend().join(SONG, late)
+    assert (joint.end, joint.begin) == (62, 1)
+    assert joint.overlap == pytest.approx(1.4)
+    # It is loud when the other one has become quiet.
+    assert Blend().join(fading(6), late).overlap == pytest.approx(3.0 + 1.4)
+    assert Blend().join(fading(30), late).overlap == 8
+
+
+def test_only_a_part_of_a_quiet_intro_is_played_under_the_track_before() -> None:
+    intro = piece((20, LOUD - 30), (60, LOUD))
+    assert Blend().join(SONG, intro) == Joint(62, 0, overlap=2)
+    soft = piece((5, LOUD - 15), (60, LOUD))
+    assert Blend().join(SONG, soft) == Joint(62, 0)
+
+
+def test_quiet_beginning_is_left_alone() -> None:
+    late = replace(piece((1.4, LOUD - 30), (60, LOUD)), album="a", position=2)
+    before = replace(SONG, album="a", position=1)
+    assert choose(before, late).join(before, late) == Joint(SONG.length, 0)
+    other = replace(SONG, album="b", position=1)
+    assert choose(other, late, Blending.OFF).join(other, late) == Joint(SONG.length, 0)
+    clip = Piece(10.0)
+    assert choose(clip, late).join(clip, late) == Joint(10, 0)
+    unmeasured = Piece(50.0, album="b")
+    assert choose(unmeasured, late).join(unmeasured, late) == Joint(50, 0)
+
+
 def test_last_step_of_a_file_is_short() -> None:
     levels = [LOUD] * 100 + [LOUD - 50]
     one = Piece(10.02, levels=evaluate(levels, 10.02))

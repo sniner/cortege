@@ -21,6 +21,11 @@ class Blending(StrEnum):
 # dB below the loudness of a track, where it has faded away for a listener
 QUIET = {Blending.TIGHT: 10.0, Blending.NORMAL: 15.0, Blending.LOOSE: 20.0}
 LONGEST = 8.0  # seconds in which two tracks are heard
+# A track that begins quieter than this, in dB below its loudness, seems to begin late.
+# What is that quiet for longer is an intro that should be heard, so only a part of it is
+# played under the track before.
+FAINT = 20.0
+EARLY = 2.0  # seconds
 
 
 @dataclass(frozen=True)
@@ -61,8 +66,9 @@ class Append:
 @dataclass(frozen=True)
 class Blend:
     """Without the silence after the one and before the other, and the other begins when
-    the one has become quiet for good. Neither is made quieter than it is in its file. A
-    file that was not measured is played as it is."""
+    the one has become quiet for good, or earlier by its own quiet beginning. Neither is
+    made quieter than it is in its file. A file that was not measured is played as it is,
+    and nothing else is heard with it."""
 
     quiet: float = QUIET[Blending.NORMAL]
     longest: float = LONGEST
@@ -71,7 +77,9 @@ class Blend:
         end, begin = heard_until(one), heard_from(two)
         # With no more than half of each, there are never three of them at a time.
         half = min(end - heard_from(one), heard_until(two) - begin) / 2
-        overlap = min(end - loud_until(one, self.quiet), self.longest, half)
+        early = min(loud_from(two) - begin, EARLY) if one.levels else 0.0
+        faded = end - loud_until(one, self.quiet)
+        overlap = min(faded + early, self.longest, half)
         return Joint(end, begin, max(overlap, 0.0))
 
 
@@ -89,6 +97,15 @@ def heard_from(piece: Piece) -> float:
     if levels is None or levels.loudness is None:
         return 0.0
     return levels.first + steps_before(levels.head, levels.loudness - SILENT) / STEPS
+
+
+def loud_from(piece: Piece) -> float:
+    levels = piece.levels
+    if levels is None or levels.loudness is None:
+        return 0.0
+    limit = levels.loudness - FAINT
+    steps = next((i for i, x in enumerate(levels.head) if x > limit), len(levels.head))
+    return levels.first + steps / STEPS
 
 
 def heard_until(piece: Piece) -> float:

@@ -19,6 +19,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   library" writes into it. For a container you have already, remove `:ro` from the folder of the music,
   or on Unraid set its access mode to "Read/Write", and make sure that the user of the container may
   write there. Without this, everything else works as before
+- **Transitions**: a track with a very quiet beginning sounded as if there were a pause before it. Now it
+  begins up to 2 seconds earlier, while the track before is still heard. Nothing changes with "off" and
+  for tracks that follow each other on their album
 - **Renamed files** are also recognized by their title, so they stay in the playlists if their track
   numbers were changed or are missing
 
