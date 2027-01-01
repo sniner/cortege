@@ -87,6 +87,29 @@ def test_scan_on_request(library: Library, client: TestClient) -> None:
     assert state["scan"]["problem_count"] == 2
 
 
+def test_update_on_request(
+    library: Library, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sign_in(client, library, "Eve", Role.ADMIN)
+    (library.root / "Band/New").mkdir(parents=True)
+    (library.root / "Band/New/01 Song.flac").touch()
+    with monkeypatch.context() as patch:
+        patch.setattr(client.app.state.scanner, "read_only", "it is mounted")  # pyright: ignore
+        assert client.get("/api/library").json()["read_only"] == "it is mounted"
+        answer = client.post("/api/library/update")
+        assert answer.status_code == 409 and "it is mounted" in answer.json()["detail"]
+    assert client.get("/api/library").json()["read_only"] is None
+    assert client.post("/api/library/update").status_code == 202
+    state = client.get("/api/library").json()
+    for _ in range(100):
+        if not state["scan"]["running"]:
+            break
+        time.sleep(0.05)
+        state = client.get("/api/library").json()
+    assert state["scan"]["updated"] == {"new": 1, "changed": 0}
+    assert state["albums"] == 1
+
+
 def test_silence_in_a_track(library: Library, client: TestClient) -> None:
     library.add("Band/Album", "a")
     library.scan()

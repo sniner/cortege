@@ -23,6 +23,8 @@ class LibraryInfo(BaseModel):
     tracks: int
     duration: float
     scan: ScanState
+    # Why cortege cannot write album.toml files into the library, None if it can.
+    read_only: str | None
     measuring: MeterState  # of the loudness of the tracks
 
 

@@ -357,9 +357,9 @@ header nav { margin-right: auto; }
 #accounts .locked .sub { color: var(--accent); }
 #accounts form { flex-basis: 100%; display: flex; gap: .5rem; }
 #accounts form input { flex: 1; min-width: 0; }
-#management #scan { flex: 1; color: var(--dim); }
-#management .bad, #management summary { color: var(--accent); }
-#management #totals, #management details { flex-basis: 100%; margin: 0; }
+#management #scan { flex: 1 1 14rem; color: var(--dim); }
+#management #scan.bad, #management summary, #no-albums a { color: var(--accent); }
+#management p, #management details { flex-basis: 100%; margin: 0; }
 #management li { overflow-wrap: anywhere; }
 
 @media (max-width: 600px) {

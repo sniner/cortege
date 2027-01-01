@@ -18,7 +18,8 @@ Each role can also do what those before it can:
 
 - `listen`, the default: the web player.
 - `edit`: the studio with the playlists, the channels and the media library.
-- `admin`: manage the accounts, and open channels to everyone.
+- `admin`: manage the accounts, open channels to everyone, and [update the
+  library](library.md#describing-the-albums).
 
 ## Your own account
 

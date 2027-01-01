@@ -1,7 +1,7 @@
 # The music library
 
 cortege finds the albums by the folders of the library. Titles, artists, dates and covers
-come from a file named `album.toml` in every album folder, which `cortege describe` writes
+come from a file named `album.toml` in every album folder, which cortege writes
 from the tags of the audio files. **The audio files are never changed.**
 
 - [How to lay out the folders](#how-to-lay-out-the-folders)
@@ -62,7 +62,7 @@ The Band/
 
 ## Names, years and covers
 
-`cortege describe` takes these from the tags. The name of the folder is used where a tag is
+cortege takes these from the tags. The name of the folder is used where a tag is
 missing, and to find the right [year](#the-year). Once an album has its `album.toml`,
 neither its tags nor its folder name matter any more.
 
@@ -113,13 +113,8 @@ cortege looks in the same way in a subfolder named `Artwork`, `Art`, `Covers`, `
 
 ## Describing the albums
 
-```
-cortege --library /mnt/music describe --dry-run
-cortege --library /mnt/music describe
-```
-
-The first command only shows what would be written. The second writes a file like this into
-every album folder:
+In the settings of the studio, behind the gear, an admin can press "Update library". cortege
+then writes a file like this into every album folder that has none:
 
 ```toml
 format = 1
@@ -145,25 +140,37 @@ artist = ["The Band", "A Guest"]
 ```
 
 From then on cortege reads this file and no longer the tags. You can edit it: your changes
-and comments are kept when `cortege describe` adds new tracks later. Only the ids must stay
+and comments are kept when cortege adds new tracks later. Only the ids must stay
 as they are, because the playlists find the tracks by them. A track can have its own
 `artist`, `date` and `genres` where they differ from those of the album, and `composer`,
 `performer`, `conductor` and `disc`.
 
-Whenever you add albums or tracks, two steps are needed:
+Press "Update library" again whenever you have added albums or tracks, or renamed audio
+files. Wait until all files are copied: what cortege has entered once, it does not read from
+the tags again. It adds what is new to the `album.toml` files and does not change what is
+there. Then it reads the library.
 
-1. Run `cortege describe` again. It adds what is new to the `album.toml` files and does not
-   change what is there.
-2. Press "Read library again" in the settings of the studio, or wait until cortege does it
-   by itself at night.
+"Read library again" only reads the `album.toml` files and does not write any, and so does
+cortege when it reads the library at night. Use it when you have edited an `album.toml`.
 
-The button alone is not enough: it only reads the `album.toml` files and does not write any.
-
-Do the same after renaming an audio file. cortege recognizes the track by the disc and track
-number in its tags, and it stays in your playlists.
+If "Update library" is not available, cortege cannot write into the library. The reason is
+shown below the button, see also [Installing cortege](installation.md).
 
 `date` is the date the music was first released, `edition_date` that of a later edition,
 such as a remaster. [The year](#the-year) describes where cortege gets them from.
+
+### On the command line
+
+`cortege describe` writes the same files, for example if the service may only read the
+library:
+
+```
+cortege --library /mnt/music describe --dry-run
+cortege --library /mnt/music describe
+```
+
+The first command only shows what would be written. After the second one, press "Read library
+again" in the studio, or wait until cortege does it at night.
 
 - `-n`, `--dry-run`: show what would be written, write nothing
 - `-o DIR`, `--output DIR`: write the files below DIR instead of into the library
@@ -180,16 +187,26 @@ cortege reads the library when the service starts, once a day at 4:00, and when 
 few minutes, because cortege has to open every audio file. After that only new and changed
 files are read.
 
-**New albums and tracks** have to be entered in an `album.toml` first, see [Describing the
-albums](#describing-the-albums). The settings of the studio list the folders that have none.
+**New albums and tracks** have to be entered in an `album.toml` first, with "Update library",
+see [Describing the albums](#describing-the-albums). The settings of the studio list the
+folders that have none.
 
 **If you rename or move an album folder,** cortege recognizes the album by its `album.toml`,
-and the playlists go on as before.
+and the playlists go on as before. "Read library again" is enough for this.
+
+**If you rename audio files,** press "Update library". cortege recognizes a track by its
+title in the tags, or by its disc and track number if the title is similar or missing, and it
+stays in your playlists. If a new file has the number of a missing track but another title,
+it is entered as a new track, and the settings show a note.
+
+**If you move a track to another album,** it is a new track there. Replace it in your
+playlists.
 
 **If an album is gone** from the library, it is no longer shown, and channels skip its
 tracks. They stay in the playlists, and when the album is back, they are played again. If
 many albums are gone at once, cortege changes nothing, because then a disk or a network
-share is probably missing. If you really removed them, run
+share is probably missing. If you really removed them, an admin can confirm it in the
+settings of the studio. On the command line, that is
 `cortege --library /mnt/music scan --allow-missing`.
 
 ## Measuring the tracks

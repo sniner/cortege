@@ -27,7 +27,7 @@ _checks = threading.BoundedSemaphore(2)
 class Role(StrEnum):
     LISTEN = "listen"
     EDIT = "edit"  # may also use the studio
-    ADMIN = "admin"  # may also manage accounts and open channels to everyone
+    ADMIN = "admin"  # may also manage accounts, open channels and update the library
 
 
 class AccountError(Exception):

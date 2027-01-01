@@ -31,8 +31,19 @@ log = logging.getLogger(__name__)
 Progress = Callable[[str, int, int], None]
 
 
+# For messages that are shown by the command and in the studio.
+UPDATE = 'press "Update library" in the studio or run `cortege describe`'
+
+
 class ScanRefused(Exception):
-    """The library does not look complete; the message says what to do."""
+    """The library does not look complete."""
+
+    def __init__(self, gone: int, known: int, library: Path) -> None:
+        super().__init__(
+            f"{gone:,} of {known:,} albums are gone from {library}, so the database was "
+            "not changed; check that all of the library is there"
+        )
+        self.gone = gone
 
 
 @dataclass
@@ -181,8 +192,7 @@ def read_albums(
                 (
                     str(folder),
                     f"{NAME} has the same id as the one in {albums[album_id][0]}; if "
-                    f"this folder is a copy, delete its {NAME} and run "
-                    "`cortege describe`",
+                    f"this folder is a copy, delete its {NAME} and {UPDATE}",
                 )
             )
             continue
@@ -192,11 +202,7 @@ def read_albums(
 
 def check_gone(known: int, gone: int, library: Path) -> None:
     if gone > max(GONE_MIN, int(known * GONE_SHARE)):
-        raise ScanRefused(
-            f"{gone:,} of {known:,} albums are gone from {library}, nothing was changed; "
-            "check that all of the library is there, or run "
-            "`cortege scan --allow-missing` if you removed them"
-        )
+        raise ScanRefused(gone, known, library)
 
 
 def store(
@@ -314,7 +320,7 @@ def mark_missing(
                 (
                     str(folder),
                     f"{row['file']} is listed in {NAME} but not there; if you renamed "
-                    "it, run `cortege describe`",
+                    f"it, {UPDATE}",
                 )
             )
         if missing != bool(row["missing"]):

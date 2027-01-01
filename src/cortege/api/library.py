@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from .. import catalog, stations
 from ..access import Access, allow
 from ..covers import SIZES, CoverError, thumbnail
-from ..scanner import ScanState
+from ..scanner import Scanner, ScanState
 from .dependencies import AppMeter, AppScanner, AppSettings, Database
 from .items import FOREVER, cover_address, found_track, has_cover, silence, use_items
 from .models import (
@@ -64,6 +64,7 @@ def library(con: Database, scanner: AppScanner, meter: AppMeter) -> LibraryInfo:
         tracks=t.tracks,
         duration=t.duration,
         scan=scanner.state,
+        read_only=scanner.read_only,
         measuring=meter.state,
     )
 
@@ -71,6 +72,30 @@ def library(con: Database, scanner: AppScanner, meter: AppMeter) -> LibraryInfo:
 @router.post("/api/library/scan", status_code=202)
 def start_scan(scanner: AppScanner) -> ScanState:
     scanner.start()
+    return scanner.state
+
+
+@router.post("/api/library/scan/allow-missing", status_code=202)
+@allow(Access.ADMIN)
+def scan_without_missing(scanner: AppScanner) -> ScanState:
+    """Read the library even if many albums are gone from it."""
+    return started(scanner, scanner.start(allow_missing=True))
+
+
+@router.post("/api/library/update", status_code=202)
+@allow(Access.ADMIN)
+def update(scanner: AppScanner) -> ScanState:
+    """Enter new and renamed files in the album.toml files, then read the library."""
+    if scanner.read_only:
+        raise HTTPException(
+            409, f"cortege cannot write into the library: {scanner.read_only}"
+        )
+    return started(scanner, scanner.start(update=True))
+
+
+def started(scanner: Scanner, done: bool) -> ScanState:
+    if not done:
+        raise HTTPException(409, "the library is being read, try again after that")
     return scanner.state
 
 

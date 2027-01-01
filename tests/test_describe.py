@@ -7,7 +7,7 @@ from threnody import AudioFile, Stream, TagError, Tags, resolve_only
 
 from cortege.albumfile import NAME, AlbumFile
 from cortege.cli import main
-from cortege.describe import Change, describe
+from cortege.describe import Change, describe, why_read_only
 
 STREAM = Stream("flac", 180.0, 900_000, 44100, 2, 16)
 
@@ -127,6 +127,80 @@ def test_a_renamed_file_keeps_its_id(library: Library):
     change = library.describe()["Band/First"]
     assert change.renamed == [("02 - Two.flac", "02 - Two (live).flac")]
     assert ids(change)[1] == ("2", "02 - Two (live).flac")
+
+
+def move(library: Library, files: dict[str, tuple[str, dict[str, object]]]) -> Change:
+    """Replace files of Band/First by others with these titles and tags."""
+    library.describe()
+    for old in files:
+        (library.root / "Band/First" / old).unlink()
+    for new, tags in files.values():
+        library.add(f"Band/First/{new}", **tags)  # pyright: ignore[reportArgumentType]
+    return library.describe()["Band/First"]
+
+
+def test_renumbered_files_keep_their_ids(library: Library):
+    change = move(
+        library,
+        {
+            "01 - One.flac": ("2 One.flac", {"title": "One", "number": 2}),
+            "02 - Two.flac": ("1 Two.flac", {"title": "Two", "number": 1}),
+        },
+    )
+    assert ids(change) == [("1", "2 One.flac"), ("2", "1 Two.flac")]
+    assert not change.problems and not change.doubts
+
+
+@pytest.mark.parametrize(
+    ("title", "number"),
+    [("TWO!", 2), ("Two (Remastered)", 2), ("Tow", 2), (None, 2), ("Two", None)],
+)
+def test_a_renamed_file_with_other_tags_keeps_its_id(
+    library: Library, title: str | None, number: int | None
+):
+    tags: dict[str, object] = {"title": title, "number": number}
+    change = move(library, {"02 - Two.flac": ("b.flac", tags)})
+    assert ids(change)[1] == ("2", "b.flac")
+    assert not change.problems and not change.doubts
+
+
+def test_another_track_with_the_number_of_a_missing_one(library: Library):
+    tags: dict[str, object] = {"title": "Something else", "number": 2}
+    change = move(library, {"02 - Two.flac": ("b.flac", tags)})
+    assert ids(change)[1:] == [("2", "02 - Two.flac"), ("2b", "b.flac")]
+    [doubt] = change.doubts
+    assert doubt.startswith("b.flac is entered as a new track")
+    assert change.problems == ["02 - Two.flac is listed but not there"]
+
+
+def test_two_new_files_with_the_title_of_a_missing_one(library: Library):
+    library.describe()
+    (library.root / "Band/First/02 - Two.flac").unlink()
+    library.add("Band/First/a.flac", "Two", number=7)
+    library.add("Band/First/b.flac", "Two", number=8)
+    change = library.describe()["Band/First"]
+    assert not change.renamed and len(change.added) == 2
+
+
+def test_the_same_title_on_another_disc_is_another_track(library: Library):
+    library.add("Band/Live/CD 1/01.flac", "Song", number=1, disc=1, album="Live")
+    library.add("Band/Live/CD 2/01.flac", "Other", number=1, disc=2, album="Live")
+    library.describe()
+    (library.root / "Band/Live/CD 1/01.flac").unlink()
+    library.add("Band/Live/CD 2/02.flac", "Song", number=2, disc=2, album="Live")
+    change = library.describe()["Band/Live"]
+    assert not change.renamed and change.added == ["CD 2/02.flac"]
+
+
+def test_why_nothing_can_be_written(library: Library, monkeypatch: pytest.MonkeyPatch):
+    assert why_read_only(library.root) is None
+    allowed = {library.root / "Band"}
+    monkeypatch.setattr("os.access", lambda path, mode: path in allowed)
+    assert why_read_only(library.root) is None
+    allowed.clear()
+    assert "may not write there" in str(why_read_only(library.root))
+    assert "cannot be read" in str(why_read_only(library.root / "none"))
+    assert not list(library.root.rglob(NAME))
 
 
 def test_a_missing_file_is_reported_and_kept(library: Library):

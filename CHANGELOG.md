@@ -4,8 +4,29 @@ Format: [Keep a Changelog](https://keepachangelog.com)
 
 ## [Unreleased]
 
+### Added
+
+- **"Update library"** in the settings of the studio writes the `album.toml` files for new music and
+  renamed files and then reads the library. Until now this was only possible with `cortege describe` on
+  the command line. Only admins can use it, and cortege has to be able to write into the library. If it
+  cannot, the button is disabled and the reason is shown
+- **Removed albums**: if many albums are gone from the library at once, an admin can confirm in the
+  settings that they were removed. Until now this needed `cortege scan --allow-missing`
+
+### Changed
+
+- **Examples for Docker Compose and Unraid**: the library is no longer mounted read-only, because "Update
+  library" writes into it. For a container you have already, remove `:ro` from the folder of the music,
+  or on Unraid set its access mode to "Read/Write", and make sure that the user of the container may
+  write there. Without this, everything else works as before
+- **Renamed files** are also recognized by their title, so they stay in the playlists if their track
+  numbers were changed or are missing
+
 ### Fixed
 
+- **Renamed files**: if the track numbers were changed as well, files could take the place of other tracks
+  of the album, and playlists played the wrong music. A new file that has the number of a missing track but
+  another title is now entered as a new track, and a note says so
 - **`cortege describe`**: if a folder such as `CD 1` was added to an album folder that has audio files and
   an `album.toml` of its own, this `album.toml` was replaced by one with only the tracks of the new folder
   and another id. Now the new folder gets its own `album.toml` and the other one stays as it is

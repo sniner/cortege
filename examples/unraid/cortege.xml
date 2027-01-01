@@ -10,13 +10,13 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/sniner/cortege/issues</Support>
   <Project>https://github.com/sniner/cortege</Project>
-  <Overview>A radio station for your own music library. The user in Extra Parameters (advanced view) has to be able to read the music. /tmp is kept in memory, because the streams are written there while somebody listens.</Overview>
+  <Overview>A radio station for your own music library. The user in Extra Parameters (advanced view) has to be able to write to the folder of the music: cortege puts a file album.toml into every album folder, and never changes the audio files. /tmp is kept in memory, because the streams are written there while somebody listens.</Overview>
   <Category>MediaApp:Music MediaServer:Music</Category>
   <WebUI>http://[IP]:[PORT:8480]/studio/</WebUI>
   <Icon>https://raw.githubusercontent.com/sniner/cortege/main/src/cortege/web/icons/app-192.png</Icon>
   <ExtraParams>--user 99:100 --tmpfs /tmp:size=1g --restart unless-stopped</ExtraParams>
   <Config Name="Port" Target="8480" Default="8480" Mode="tcp" Description="Web player, studio and streams" Type="Port" Display="always" Required="true" Mask="false">8480</Config>
-  <Config Name="Music" Target="/music" Default="/mnt/user/music" Mode="ro" Description="The music library, read only. If all of it is on one pool, use the path of the pool, such as /mnt/cache/music: then the other disks can stay asleep" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/music</Config>
+  <Config Name="Music" Target="/music" Default="/mnt/user/music" Mode="rw" Description="The music library. cortege only writes the files album.toml there. If all of it is on one pool, use the path of the pool, such as /mnt/cache/music: then the other disks can stay asleep" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/music</Config>
   <Config Name="Data" Target="/data" Default="/mnt/cache/appdata/cortege/data" Mode="rw" Description="The database, belongs in your backup. Use the path of the pool and not /mnt/user, because it is an SQLite database" Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/appdata/cortege/data</Config>
   <Config Name="Cache" Target="/cache" Default="/mnt/cache/appdata/cortege/cache" Mode="rw" Description="Scaled covers, can be deleted at any time" Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/appdata/cortege/cache</Config>
   <Config Name="Name of the first account" Target="CORTEGE_ADMIN_NAME" Default="" Mode="" Description="Added at the first start as an admin. Clear this field and the password afterwards" Type="Variable" Display="always" Required="false" Mask="false"></Config>

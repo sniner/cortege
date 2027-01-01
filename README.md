@@ -91,16 +91,11 @@ mkdir data cache
 
 1. Open `compose.yaml` and enter the folder of your music, the user it belongs to, and a
    name and a password for your account.
-2. Let cortege write a file `album.toml` into every album folder. It contains the titles,
-   artists and dates from the tags of your audio files. Use your own user and folder in this
-   command:
-
-   ```
-   docker run --rm --user 1000:1000 -v /mnt/music:/music ghcr.io/sniner/cortege describe
-   ```
-
-3. Start it with `docker compose up -d`, and open <http://localhost:8480/studio/>. Reading
-   the library takes a few minutes the first time.
+2. Start it with `docker compose up -d`, and open <http://localhost:8480/studio/>.
+3. Open the settings with the gear at the top right and press "Update library". cortege
+   writes a file `album.toml` into every album folder, with the titles, artists and dates
+   from the tags of your audio files. This takes a few minutes the first time. The audio
+   files are never changed.
 4. Create a playlist, drag some albums into it, save it and turn on "On air". Your station
    is at <http://localhost:8480/>.
 
@@ -108,10 +103,11 @@ Without Docker, using [uv](https://docs.astral.sh/uv/):
 
 ```
 uv tool install cortege
-cortege --library /mnt/music describe
 cortege user add ada --role admin
 cortege --library /mnt/music serve
 ```
+
+Then go on with step 3.
 
 [Installing cortege](https://github.com/sniner/cortege/blob/main/docs/installation.md) has
 the details, also for Unraid.

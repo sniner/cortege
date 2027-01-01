@@ -4,14 +4,16 @@ services:
   cortege:
     image: ghcr.io/sniner/cortege
     restart: unless-stopped
-    # The owner of your music: this user has to be able to read it. The folders data and
+    # The owner of your music: this user has to be able to write there. The folders data and
     # cache have to belong to the same user.
     user: "1000:1000"
     ports:
       - "8480:8480"
     volumes:
-      # The folder of your music. cortege only has to read it
-      - /mnt/music:/music:ro
+      # The folder of your music. cortege writes a file album.toml into every album folder and
+      # never changes the audio files. With :ro at the end it cannot write there, and you have
+      # to run `cortege describe` yourself, see docs/library.md
+      - /mnt/music:/music
       # The database: put this folder in your backup
       - ./data:/data
       # Scaled covers: can be deleted at any time

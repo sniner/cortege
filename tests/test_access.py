@@ -75,6 +75,8 @@ ADMIN = {
     ("POST", "/api/accounts"),
     ("PATCH", "/api/accounts/99"),
     ("DELETE", "/api/accounts/99"),
+    ("POST", "/api/library/update"),
+    ("POST", "/api/library/scan/allow-missing"),
 }
 # These would go on, or start ffmpeg.
 STREAMS = {("GET", "/live/evening.mp3"), ("GET", "/live/evening/index.m3u8")}

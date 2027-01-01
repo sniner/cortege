@@ -19,7 +19,7 @@ from threnody import LibraryError, resolve_only
 
 from . import accounts, catalog, ffmpeg, stations
 from .albumfile import NAME
-from .describe import Change, describe, files
+from .describe import Change, describe, files, save
 from .playlist import PlaylistError
 from .scan import ScanRefused, scan
 from .service import create_app
@@ -213,7 +213,7 @@ def add_user_commands(parser: argparse.ArgumentParser) -> None:
         choices=list(accounts.Role),
         default=accounts.Role.LISTEN,
         help="'listen' for the web player only, 'edit' also for the studio, 'admin' also "
-        "for managing accounts (default: %(default)s)",
+        "for managing accounts and updating the library (default: %(default)s)",
     )
     command("list", "list the accounts")
     command(
@@ -318,7 +318,7 @@ def run_scan(args: argparse.Namespace) -> int:
                 progress=progress,
             )
         except ScanRefused as e:
-            log.error("%s", e)
+            log.error("%s, or run `cortege scan --allow-missing` if you removed them", e)
             return 2
     for where, what in result.problems:
         log.warning("%s: %s", where, what)
@@ -547,11 +547,11 @@ def run_describe(args: argparse.Namespace) -> int:
         if change.writes and not args.dry_run:
             failed += not write(change, args.output or library)
     print(verdict(changes, args.dry_run, failed))
-    return 1 if failed or any(c.problems for c in changes) else 0
+    return 1 if failed or any(c.problems or c.doubts for c in changes) else 0
 
 
 def report(change: Change) -> None:
-    for problem in change.problems:
+    for problem in change.problems + change.doubts:
         log.warning("%s: %s", change.folder, problem)
     if change.new and change.file:
         log.info("new: %s, %s", change.folder, files(len(change.file.album.tracks)))
@@ -562,13 +562,10 @@ def report(change: Change) -> None:
 
 
 def write(change: Change, target: Path) -> bool:
-    assert change.file is not None
-    path = target / change.folder / NAME
     try:
-        if not path.parent.is_dir():
-            path.parent.mkdir(parents=True)
-        change.file.save(path)
+        save(change, target)
     except OSError as e:
+        path = target / change.folder / NAME
         log.error("%s: not written, %s", path, e.strerror or e)
         return False
     return True
@@ -577,7 +574,7 @@ def write(change: Change, target: Path) -> bool:
 def verdict(changes: list[Change], dry_run: bool, failed: int) -> str:
     new = sum(c.new for c in changes)
     completed = sum(c.writes and not c.new for c in changes)
-    problems = sum(bool(c.problems) for c in changes)
+    problems = sum(bool(c.problems or c.doubts) for c in changes)
     text = (
         f"{len(changes):,} album{'' if len(changes) == 1 else 's'}: {new:,} without {NAME} until now, "
         f"{completed:,} with new or renamed files, "

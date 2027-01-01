@@ -2,11 +2,13 @@
 
 import concurrent.futures
 import logging
+import os
 import re
 import secrets
 from collections import Counter
-from collections.abc import Hashable, Iterable
+from collections.abc import Callable, Hashable, Iterable
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import TypeVar
 
@@ -17,12 +19,14 @@ from threnody import (
     Tags,
     find_audio_folders,
     group_albums,
+    name_key,
     nfc,
     parse_path,
     read_audio,
 )
 
 from .albumfile import NAME, Album, AlbumFile, AlbumFileError, Track
+from .scan import Progress
 
 # Without letters and digits that are easily mistaken for one another.
 ID_CHARACTERS = "23456789abcdefghjkmnpqrstuvwxyz"
@@ -34,6 +38,7 @@ VARIOUS = "Various Artists"
 GUEST_RE = re.compile(r"\s+[(\[]?(?:feat|ft|featuring)\b.*", re.IGNORECASE)
 DISC_FOLDER_RE = re.compile(r"(?:CD|Disc|Disk) ?(\d+)", re.IGNORECASE)
 NUMBER_RE = re.compile(r"^\s*(?:\d+-)?\d+\s*[-._]*\s*")
+SIMILAR = 0.6  # the least ratio of two titles that are taken for versions of one
 
 log = logging.getLogger(__name__)
 
@@ -50,6 +55,8 @@ class Change:
     added: list[str] = field(default_factory=list)
     renamed: list[tuple[str, str]] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
+    # New files that could be renamed ones, but were not taken for that.
+    doubts: list[str] = field(default_factory=list)
 
     @property
     def writes(self) -> bool:
@@ -70,6 +77,7 @@ def describe(
     *,
     only: frozenset[Path] = frozenset(),
     jobs: int = 4,
+    progress: Progress = lambda step, done, total: None,
     read: Reader = read_audio,
 ) -> list[Change]:
     """Return the album.toml files to write, one Change per album of the library.
@@ -79,6 +87,7 @@ def describe(
     album.toml stands for the folder of that album.
     """
     log.info("step 1 of 2: looking for albums in %s", library)
+    progress("looking for new music", 0, 0)
     discovery = find_audio_folders(library, only=whole_albums(library, only))
     folders = discovery.folders
     known, unknown = split_known(library, folders)
@@ -95,7 +104,7 @@ def describe(
                 wanted[disc] = names
     count = sum(map(len, wanted.values()))
     log.info("step 2 of 2: reading the tags of %s without an entry", files(count))
-    tags = read_tags(library, wanted, jobs, read)
+    tags = read_tags(library, wanted, jobs, progress, read)
 
     for album, discs in known.items():
         if changes[album].file is not None:
@@ -171,7 +180,11 @@ def open_known(library: Path, album: Path) -> Change:
 
 
 def read_tags(
-    library: Path, wanted: dict[Path, list[str]], jobs: int, read: Reader
+    library: Path,
+    wanted: dict[Path, list[str]],
+    jobs: int,
+    progress: Progress,
+    read: Reader,
 ) -> dict[Path, Found]:
     """Return tags and problems by the path of the file in the library."""
 
@@ -182,8 +195,13 @@ def read_tags(
             return Found(path.name, Tags(), f"cannot read the tags of {path.name}: {e}")
 
     paths = [folder / name for folder, names in wanted.items() for name in names]
+    tags: dict[Path, Found] = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
-        return dict(zip(paths, pool.map(one, paths), strict=True))
+        for path, found in zip(paths, pool.map(one, paths), strict=True):
+            if len(tags) % 20 == 0:
+                progress("reading the tags of new files", len(tags), len(paths))
+            tags[path] = found
+    return tags
 
 
 def rel(album: Path, folder: Path, name: str) -> str:
@@ -238,22 +256,91 @@ def create(library: Path, folder: Path, discs: list[Path], found: list[Found]) -
 def complete(change: Change, found: list[Found], present: set[str]) -> None:
     """Add the files found to an existing album.toml.
 
-    A new file with the disc and track number of an entry whose file is gone takes
-    the place of that file, so the id stays valid when files are renamed.
+    A new file that is the renamed one of an entry whose file is gone takes its place,
+    so the id stays valid.
     """
     assert change.file is not None
     album = change.file.album
     missing = {t.id: t for t in album.tracks if nfc(t.file) not in present}
     several = any(t.disc for t in album.tracks)
-    rest = []
+    for f, track in renamed(found, missing, several):
+        change.renamed.append((track.file, f.file))
+        track.file = f.file
+        found = [other for other in found if other is not f]
+        del missing[track.id]
     for f in found:
-        if track := missing.pop(plain_id(f, several) or "", None):
-            change.renamed.append((track.file, f.file))
-            track.file = f.file
-        else:
-            rest.append(f)
-    add(change, album, rest)
+        if track := missing.get(plain_id(f, several) or ""):
+            change.doubts.append(
+                f"{f.file} is entered as a new track: it has the number of {track.file}, "
+                "which is not there, but another title"
+            )
+    add(change, album, found)
     change.problems += [f"{t.file} is listed but not there" for t in missing.values()]
+
+
+def renamed(
+    found: list[Found], missing: dict[str, Track], several: bool
+) -> list[tuple[Found, Track]]:
+    """Pair new files with the entries, by id, whose files are gone.
+
+    The title decides before the number: if the tracks of an album got other numbers,
+    each file has the number of another entry. The number alone is enough if the file
+    has no title, and the title may have been corrected.
+    """
+    left, entries = list(found), dict(missing)
+    pairs: list[tuple[Found, Track]] = []
+
+    def pair(choose: Callable[[Found], Track | None]) -> None:
+        for f in list(left):
+            if track := choose(f):
+                pairs.append((f, track))
+                del entries[track.id]
+                left[:] = [other for other in left if other is not f]
+
+    def by_number(f: Found) -> Track | None:
+        return entries.get(plain_id(f, several) or "")
+
+    def same_title(f: Found) -> Track | None:
+        track = by_number(f)
+        title = f.tags.title
+        return track if track and title and plain(title) == plain(track.title) else None
+
+    def place(title: str | None, disc: int | None) -> tuple[str, int | None] | None:
+        return (plain(title), disc if several else None) if title else None
+
+    def only_title(f: Found) -> Track | None:
+        wanted = place(f.tags.title, disc_of(f))
+        if (
+            wanted is None
+            or sum(place(o.tags.title, disc_of(o)) == wanted for o in left) > 1
+        ):
+            return None
+        same = [t for t in entries.values() if place(t.title, t.disc) == wanted]
+        return same[0] if len(same) == 1 else None
+
+    def similar_title(f: Found) -> Track | None:
+        track = by_number(f)
+        title = f.tags.title
+        return track if track and (not title or similar(title, track.title)) else None
+
+    for choose in (same_title, only_title, similar_title):
+        pair(choose)
+    return pairs
+
+
+def plain(title: str) -> str:
+    """Only the letters and digits, without case."""
+    key = name_key(title)
+    return "".join(c for c in key if c.isalnum()) or key
+
+
+def similar(one: str, other: str) -> bool:
+    """Whether one may be a corrected form of the other, or has an addition such as
+    "(Remastered)"."""
+    a, b = plain(one), plain(other)
+    if a.startswith(b) or b.startswith(a):
+        return True
+    return SequenceMatcher(None, a, b).ratio() >= SIMILAR
 
 
 def add(change: Change, album: Album, found: list[Found]) -> None:
@@ -467,6 +554,37 @@ def check_ids(changes: Iterable[Change]) -> None:
                 f"{NAME} has the same id as the one in {other}; if this folder is a "
                 f"copy, delete its {NAME} and run this command again"
             )
+
+
+def save(change: Change, target: Path) -> None:
+    """Write the album.toml of a change below target, usually the library. Raises
+    OSError."""
+    assert change.file is not None
+    path = target / change.folder / NAME
+    path.parent.mkdir(parents=True, exist_ok=True)
+    change.file.save(path)
+
+
+def why_read_only(library: Path) -> str | None:
+    """Return why no album.toml can be written into the library, or None if it can.
+
+    Nothing is written to find this out. Single folders may still refuse it.
+    """
+    try:
+        if os.statvfs(library).f_flag & os.ST_RDONLY:
+            return (
+                'it is mounted read-only; with Docker, remove ":ro" from the folder of '
+                "the music and create the container again"
+            )
+        # The folder above all others often belongs to somebody else.
+        places = [library, *(p for p in library.iterdir() if p.is_dir())]
+    except OSError as e:
+        return f"it cannot be read ({e.strerror or e})"
+    if any(os.access(p, os.W_OK | os.X_OK) for p in places):
+        return None
+    return (
+        f"user {os.getuid()} may not write there; run cortege as the owner of the music"
+    )
 
 
 def files(count: int) -> str:

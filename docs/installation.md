@@ -19,23 +19,30 @@ mkdir data cache
 
 Enter your own values in it:
 
-- **The user** the container runs as. It has to be able to read the music, and the folders
-  `data` and `cache` have to belong to it. `ls -ln` in a folder of your music shows the
-  numbers of the owner and the group.
-- **The folder of the music,** on the left side of `/mnt/music:/music:ro`.
+- **The user** the container runs as. It has to be able to write to the folders of the
+  music, and the folders `data` and `cache` have to belong to it. `ls -ln` in a folder of
+  your music shows the numbers of the owner and the group.
+- **The folder of the music,** on the left side of `/mnt/music:/music`.
 - **The name and the password** of the [first account](accounts.md). It is an admin. Remove
   the two lines after the first start if the password should not stay in the file.
 - **The time zone.** It decides when it is 4:00 and the library is read.
 
-The library needs a file `album.toml` in every album folder. `cortege describe` writes them.
-To do this, it has to be able to write to the library, so there is no `:ro` in this command.
-Use your own user and folder in it:
+Start cortege with `docker compose up -d` and open <http://localhost:8480/studio/>. Then
+press "Update library" in the settings, behind the gear at the top right. cortege writes a
+file `album.toml` into every album folder and reads the library. It never changes the audio
+files.
+
+### If cortege may only read the music
+
+Put `:ro` after the folder of the music: `/mnt/music:/music:ro`. "Update library" is then
+not available, and this command writes the `album.toml` files instead. Use your own user and
+folder in it, and run it again whenever you have added music:
 
 ```
 docker run --rm --user 1000:1000 -v /mnt/music:/music ghcr.io/sniner/cortege describe
 ```
 
-Then start cortege with `docker compose up -d` and open <http://localhost:8480/studio/>.
+### Other commands
 
 To run other commands in the container, put `docker compose exec` before them, for example
 `docker compose exec cortege cortege user list`.
@@ -54,20 +61,18 @@ Then choose it on the page Docker under "Add Container", in the list "Template".
 before you start it:
 
 - **The user** is `99:100` in "Extra Parameters", which you see in the advanced view. Look
-  at the owner of your music files with `ls -ln`: if only the owner can read them, use that
-  one, for example `1000:100`. The folders for the data and the cache have to belong to the
+  at the owner of your music folders with `ls -ln`: if only the owner can write there, use
+  that one, for example `1000:100`. The folders for the data and the cache have to belong to the
   same user.
 - **The paths.** For the data, use the path of a pool, such as `/mnt/cache/…`, and not
   `/mnt/user`. The data is an SQLite database, and it should not be used through the file
   system behind `/mnt/user`. If all of your music is on one pool, use the path of the pool
   for it too. The other disks can then stay asleep.
 
-Every album folder needs a file `album.toml` here too. This command writes them; use the
-user and the folder you have chosen:
-
-```
-docker run --rm --user 99:100 -v /mnt/user/music:/music ghcr.io/sniner/cortege describe
-```
+After the start, open the studio and press "Update library" in the settings, as
+[above](#docker). If you installed cortege with an older template, the music is
+mounted read-only: edit the container, and set "Access Mode" of the path "Music" to
+"Read/Write".
 
 ## Without Docker
 
@@ -78,13 +83,14 @@ the package manager of your system, and cortege with [uv](https://docs.astral.sh
 uv tool install cortege
 ```
 
-Write the `album.toml` files, add an account and start the service:
+Add an account and start the service:
 
 ```
-cortege --library /mnt/music describe
 cortege user add ada --role admin
 cortege --library /mnt/music serve
 ```
+
+Then open <http://localhost:8480/studio/> and press "Update library" in the settings.
 
 At the start, `cortege serve` tries out whether ffmpeg can do everything that cortege needs.
 If not, it says what is missing and ends. It can only be reached from the same computer. To

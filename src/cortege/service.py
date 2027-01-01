@@ -53,6 +53,7 @@ def create_app(settings: Settings) -> FastAPI:
         catalog.connect(settings.database).close()
         app.state.started = time.time()
         radio.start()
+        await asyncio.to_thread(scanner.check)
         if settings.scan_on_start:
             scanner.start()
         daily = settings.scan_at and asyncio.create_task(scanner.daily(settings.scan_at))

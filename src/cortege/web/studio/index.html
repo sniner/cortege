@@ -39,6 +39,7 @@
   </section>
   <section id="list" hidden>
     <p id="result" role="status"></p>
+    <p id="no-albums" hidden></p>
     <div id="albums"></div>
     <ol id="tracks" hidden></ol>
     <div id="more"></div>
@@ -55,13 +56,16 @@
       <button type="submit">Create</button>
     </form>
     <p class="dim">"Can listen" is for the web player. "Can edit" is also for the studio. An admin can also manage
-      the accounts and open channels to everyone.</p>
+      the accounts, open channels to everyone and update the library.</p>
     <ul id="accounts"></ul>
     </section>
     <h2>Library management</h2>
     <div id="management">
+      <button id="update" type="button" hidden>Update library</button>
       <button id="rescan" type="button">Read library again</button>
       <span id="scan" role="status"></span>
+      <p id="missing" hidden><span></span> <button id="allow-missing" type="button">I removed them</button></p>
+      <p id="about-update" class="dim" hidden></p>
       <p id="totals" class="dim"></p>
       <p id="measuring" class="dim" hidden></p>
       <details id="problems" hidden><summary></summary><ul></ul></details>
