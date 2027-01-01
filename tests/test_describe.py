@@ -1,4 +1,5 @@
 import unicodedata
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -285,6 +286,23 @@ def test_a_broken_album_file_is_left_alone(library: Library):
     assert path.read_text() == "format = "
 
 
+def test_an_image_whose_name_is_not_utf8_is_no_cover(
+    library: Library, monkeypatch: pytest.MonkeyPatch
+):
+    # macOS does not allow such a name, so it is only added to the listing.
+    (library.root / "Band/First/Folder.jpg").unlink()
+    iterdir = Path.iterdir
+
+    def listing(folder: Path) -> Iterator[Path]:
+        yield from iterdir(folder)
+        yield folder / "c\udcf6ver.jpg"
+
+    monkeypatch.setattr(Path, "iterdir", listing)
+    file = library.describe()["Band/First"].file
+    assert file and file.album.cover is None
+    assert (library.root / "Band/First" / NAME).is_file()
+
+
 def test_a_copied_album_folder_is_reported(library: Library):
     library.describe()
     library.add("Band/Second/01 - One.flac", "One", number=1)
@@ -311,6 +329,32 @@ def test_only_with_a_disc_folder_of_a_described_album(library: Library):
     assert not changes["Band/Box"].writes
     assert ids(changes["Band/Box/CD 1"]) == [("1", "01.flac")]
     assert file.read_text() == before
+
+
+@pytest.mark.parametrize("described", ["Band/Box/01.flac", "Band/Box/CD 1/01.flac"])
+def test_only_with_a_folder_deep_in_a_described_album(library: Library, described: str):
+    library.add(described, "A", number=1, disc=1, album="Box")
+    library.describe()
+    library.add("Band/Box/Extras/CD 1/01.flac", "B", number=1, disc=1, album="Extra")
+    only = resolve_only(library.root, {Path("Band/Box/Extras/CD 1")})
+    changes = library.describe(*map(str, only))
+    assert "Band/First" not in changes
+    assert not any(c.renamed or c.problems for c in changes.values())
+    first = ids(changes["Band/Box"])[0]
+    assert first == ("1", Path(described).relative_to("Band/Box").as_posix())
+
+
+def test_only_with_an_album_between_the_folder_and_a_described_one(library: Library):
+    library.add("Band/Box/CD 1/01.flac", "A", number=1, album="Box")
+    library.describe()
+    library.add("Band/Box/Live/01.flac", "B", number=1, album="Live")
+    (library.root / "Band/Box/Live" / NAME).write_text(
+        'format = 1\nid = "abcdefgh"\ntitle = "Live"\nartist = "Band"\n'
+    )
+    library.add("Band/Box/Live/Extra/01.flac", "C", number=1, album="Extra")
+    change = library.describe("Band/Box/Live")["Band/Box"]
+    assert not change.renamed and not change.problems
+    assert ids(change)[0] == ("1", "CD 1/01.flac")
 
 
 def test_only_with_a_wrong_folder(library: Library, caplog: pytest.LogCaptureFixture):

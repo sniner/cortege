@@ -10,6 +10,11 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   an `album.toml` of its own, this `album.toml` was replaced by one with only the tracks of the new folder
   and another id. Now the new folder gets its own `album.toml` and the other one stays as it is
 - **`cortege describe --only`** with such a folder did the same. This needs threnody 0.3.0
+- **`cortege describe --only`** with a folder deeper inside an album that has an `album.toml`, such as
+  `Box/Extras/CD 1`, could put the new files in the place of other tracks of the album. Playlists with
+  these tracks then played the wrong music. Now the folder of the album is searched as a whole
+- **`cortege describe`** left out an album if the name of any file in its folder was not valid UTF-8. Now
+  it only does so if it is the name of an audio file. An image with such a name is not taken as the cover
 
 ## [0.5.1] - 2027-01-01
 

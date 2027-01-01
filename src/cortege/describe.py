@@ -75,10 +75,11 @@ def describe(
     """Return the album.toml files to write, one Change per album of the library.
 
     Nothing is written. Existing entries are kept as they are; only files that no
-    entry names are read and added.
+    entry names are read and added. A folder in only that is inside an album with an
+    album.toml stands for the folder of that album.
     """
     log.info("step 1 of 2: looking for albums in %s", library)
-    discovery = find_audio_folders(library, only=only)
+    discovery = find_audio_folders(library, only=whole_albums(library, only))
     folders = discovery.folders
     known, unknown = split_known(library, folders)
     changes = {album: open_known(library, album) for album in known}
@@ -113,6 +114,22 @@ def describe(
         changes.setdefault(folder, Change(folder)).problems.append(reason)
     check_ids(changes.values())
     return [changes[folder] for folder in sorted(changes)]
+
+
+def whole_albums(library: Path, only: frozenset[Path]) -> frozenset[Path]:
+    """Widen each folder to the topmost one above it that has an album.toml.
+
+    If only a part of such an album is searched, its other files look as if they were
+    gone, and new files with the same numbers take the place of their entries.
+    """
+    wide: set[Path] = set()
+    for folder in only:
+        above = [p for p in folder.parents if p != Path()]
+        found = [p for p in above if (library / p / NAME).is_file()]
+        if found:
+            log.info("%s: taking %s as a whole, it has an %s", folder, found[-1], NAME)
+        wide.add(found[-1] if found else folder)
+    return frozenset(p for p in wide if wide.isdisjoint(p.parents))
 
 
 def split_known(
@@ -407,11 +424,22 @@ def find_cover(library: Path, folder: Path, discs: list[Path]) -> str | None:
 
 
 def images_in(folder: Path) -> list[str]:
+    """Names that are not valid UTF-8 are left out, album.toml cannot hold them."""
     try:
         found = [p.name for p in folder.iterdir() if not p.name.startswith(".")]
     except OSError:
         return []
-    return sorted(n for n in found if Path(n).suffix.lower() in COVER_SUFFIXES)
+    images = (n for n in found if Path(n).suffix.lower() in COVER_SUFFIXES)
+    return sorted(n for n in images if is_utf8(n))
+
+
+def is_utf8(name: str) -> bool:
+    """Python lists the bytes of a name that are not UTF-8 as surrogates."""
+    try:
+        name.encode()
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def usual_cover(images: list[str]) -> str | None:

@@ -167,7 +167,8 @@ such as a remaster. [The year](#the-year) describes where cortege gets them from
 
 - `-n`, `--dry-run`: show what would be written, write nothing
 - `-o DIR`, `--output DIR`: write the files below DIR instead of into the library
-- `--only DIR`: only this folder of the library, may be repeated
+- `--only DIR`: only this folder of the library, may be repeated. For a folder inside an
+  album, such as `CD 1`, the whole album is searched
 
 Exit code 0 means that everything is described, 1 that there were problems (listed as
 warnings), 2 that the command did not start.
