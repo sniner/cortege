@@ -678,8 +678,7 @@ def add_editor_routes(app: FastAPI, settings: Settings, radio: Radio) -> None:
     @app.get("/api/playlists")
     def playlists(con: Database) -> list[PlaylistItem]:
         used = stations.channels(con)
-        ids = [r["id"] for r in con.execute("SELECT id FROM playlist").fetchall()]
-        items = [playlist_item(con, id, used) for id in ids]
+        items = [playlist_item(con, p, used) for p in stations.playlists(con)]
         return sorted(items, key=lambda item: natural(item.name))
 
     @app.post("/api/playlists", status_code=201)
@@ -838,23 +837,23 @@ def natural(name: str) -> list[tuple[int, str]]:
 
 
 def playlist_item(
-    con: sqlite3.Connection, id: int, channels: list[stations.Channel]
+    con: sqlite3.Connection,
+    playlist: stations.StoredPlaylist,
+    channels: list[stations.Channel],
 ) -> PlaylistItem:
+    id = playlist.id
     nested = stations.load_nested(con, id)
     tracks = nested.tracks()
     rows = stations.track_rows(con, tracks)
     length = nested.length({ref: r["duration"] or 0.0 for ref, r in rows.items()})
-    row = con.execute(
-        "SELECT name, icon_stamp FROM playlist WHERE id = ?", [id]
-    ).fetchone()
     return PlaylistItem(
         id=id,
-        name=row["name"],
+        name=playlist.name,
         tracks=len(tracks),
         duration=length.average,
         shortest=length.shortest,
         longest=length.longest,
-        icon=icon_address(id, row["icon_stamp"]),
+        icon=icon_address(id, playlist.icon),
         covers=first_covers(rows[ref] for ref in tracks if ref in rows),
         parts=sorted(nested.playlists),
         contains=nested.playlists[id].contained(),
@@ -863,24 +862,20 @@ def playlist_item(
 
 
 def playlist_detail(con: sqlite3.Connection, id: int) -> PlaylistDetail:
-    row = con.execute(
-        "SELECT name, changed, graph, blend FROM playlist WHERE id = ?", [id]
-    ).fetchone()
-    if row is None:
-        raise stations.NotFound("there is no such playlist")
-    graph = stations.from_json(row["graph"])
+    playlist = stations.playlist(con, id)
+    graph = stations.from_json(playlist.graph)
     nodes = graph.nodes.values()
     tracks = stations.track_rows(con, [n.track for n in nodes if n.track])
     inner = {n.playlist: None for n in nodes if n.playlist is not None}
     used = stations.channels(con)
-    whole = playlist_item(con, id, used)
+    whole = playlist_item(con, playlist, used)
     return PlaylistDetail(
         id=id,
-        name=row["name"],
-        changed=row["changed"],
+        name=playlist.name,
+        changed=playlist.changed,
         icon=whole.icon,
         covers=whole.covers,
-        blend=row["blend"],
+        blend=playlist.blend,
         nodes=[NodeItem(id=n.id, track=n.track, playlist=n.playlist) for n in nodes],
         edges=[
             EdgeItem(source=e.source, target=e.target, weight=e.weight)
@@ -888,7 +883,9 @@ def playlist_detail(con: sqlite3.Connection, id: int) -> PlaylistDetail:
             for e in graph.after(source)
         ],
         tracks={ref: used_track(t) for ref, t in tracks.items()},
-        playlists=[playlist_item(con, part, used) for part in inner],
+        playlists=[
+            playlist_item(con, stations.playlist(con, part), used) for part in inner
+        ],
         part_of=stations.users(con, id),
     )
 

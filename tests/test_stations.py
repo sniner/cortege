@@ -1,6 +1,8 @@
+import pytest
 from conftest import Library
 
 from cortege import stations
+from cortege.segue import Blending
 
 
 def test_track_rows(library: Library) -> None:
@@ -25,3 +27,23 @@ def test_track_rows(library: Library) -> None:
     # A playlist can have thousands of tracks.
     assert len(queries) == 1
     assert stations.track_rows(library.con, []) == {}
+
+
+def test_stored_playlists(library: Library) -> None:
+    con = library.con
+    evening = stations.save_playlist(con, "Evening", stations.in_order(["a/1"]))
+    night = stations.save_playlist(con, "Night", stations.empty())
+    stations.set_blend(con, night, Blending.TIGHT)
+    stations.set_icon(con, night, b"png")
+    found = {p.name: p for p in stations.playlists(con)}
+    assert found == {
+        "Evening": stations.playlist(con, evening),
+        "Night": stations.playlist(con, night),
+    }
+    first, second = found["Evening"], found["Night"]
+    assert (first.blend, first.icon) == (Blending.NORMAL, None)
+    assert second.blend is Blending.TIGHT
+    assert second.icon and stations.icon(con, night, second.icon) == b"png"
+    assert stations.from_json(first.graph).nodes["1"].track == "a/1"
+    with pytest.raises(stations.NotFound):
+        stations.playlist(con, 99)

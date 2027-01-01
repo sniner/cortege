@@ -18,6 +18,21 @@ SLUG_RE = re.compile(r"[^a-z0-9]+")
 COPY_RE = re.compile(r" copy( [0-9]+)?$")
 MAX_NAME = 80  # characters
 
+STORED = "SELECT id, name, changed, graph, icon_stamp, blend FROM playlist"
+# The beginning of a query that has to know where a track is used. The table used has every
+# track of a playlist, with the rank 2 if a channel on air can play it and 1 if not.
+USED = """
+WITH RECURSIVE
+heard (playlist) AS (
+    SELECT playlist FROM channel WHERE on_air
+    UNION SELECT part.contains FROM part JOIN heard ON part.playlist = heard.playlist
+),
+used (track, rank) AS (
+    SELECT node.value ->> 'track', max(1 + (p.id IN (SELECT playlist FROM heard)))
+    FROM playlist p, json_each(p.graph, '$.nodes') node GROUP BY 1
+)
+"""
+
 
 class StationError(Exception):
     """A playlist or channel cannot be stored; the message says why."""
@@ -41,6 +56,16 @@ class Channel:
     parts: frozenset[int] = frozenset()  # its playlist and all playlists in that
     open: bool = False  # also for people without an account
     blend: Blending = Blending.NORMAL  # that of its playlist, not of those in it
+
+
+@dataclass(frozen=True)
+class StoredPlaylist:
+    id: int
+    name: str
+    changed: str  # names this version
+    graph: str  # for from_json()
+    icon: str | None  # stamp of its own picture
+    blend: Blending
 
 
 @dataclass(frozen=True)
@@ -96,6 +121,28 @@ def in_order(tracks: Iterable[str]) -> Playlist:
 def empty() -> Playlist:
     """A playlist to be filled. A channel with it has nothing to play."""
     return Playlist([], [Edge(START, END)])
+
+
+def playlists(con: sqlite3.Connection) -> list[StoredPlaylist]:
+    return [_stored(row) for row in con.execute(STORED)]
+
+
+def playlist(con: sqlite3.Connection, id: int) -> StoredPlaylist:
+    row = con.execute(f"{STORED} WHERE id = ?", [id]).fetchone()
+    if row is None:
+        raise NotFound("there is no such playlist")
+    return _stored(row)
+
+
+def _stored(row: sqlite3.Row) -> StoredPlaylist:
+    return StoredPlaylist(
+        row["id"],
+        row["name"],
+        row["changed"],
+        row["graph"],
+        row["icon_stamp"],
+        Blending(row["blend"]),
+    )
 
 
 def save_playlist(

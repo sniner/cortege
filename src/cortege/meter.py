@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from . import catalog
 from .levels import VERSION, Levels, NotMeasured, measure, store
 from .radio import find_file
+from .stations import USED
 from .worker import Worker
 
 log = logging.getLogger(__name__)
@@ -27,16 +28,8 @@ TELL_EVERY = 60.0  # seconds
 RETRY = 300.0  # seconds until the next try after an interruption
 
 # What is on air comes first, then what is in a playlist.
-WANTED = """
-WITH RECURSIVE
-heard (playlist) AS (
-    SELECT playlist FROM channel WHERE on_air
-    UNION SELECT part.contains FROM part JOIN heard ON part.playlist = heard.playlist
-),
-used (track, rank) AS (
-    SELECT node.value ->> 'track', max(1 + (p.id IN (SELECT playlist FROM heard)))
-    FROM playlist p, json_each(p.graph, '$.nodes') node GROUP BY 1
-)
+WANTED = f"""
+{USED}
 SELECT t.album, t.id, t.stamp FROM track t
 JOIN album a ON a.id = t.album
 LEFT JOIN level l ON l.album = t.album AND l.track = t.id
