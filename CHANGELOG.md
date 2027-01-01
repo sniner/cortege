@@ -32,6 +32,8 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   to wait, because every login of their own reset the count. Now a login only resets it for the same account
 - **album.toml**: an `id` with a slash was accepted, but the album could neither be opened nor played. Now
   it is reported as a problem when the library is read
+- **Pictures**: some damaged files, mainly AVIF, caused an internal error as the picture of a playlist or as
+  a cover. Now they are treated like any other picture that cannot be read
 
 ## [0.5.0] - 2026-12-30
 

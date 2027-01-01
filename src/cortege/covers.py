@@ -13,13 +13,22 @@ import mutagen.flac
 import mutagen.id3
 import mutagen.mp4
 from mutagen._vorbis import VCommentDict
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageOps
 from threnody import TagError, open_audio
 
 SIZES = (96, 320, 800)
 ICON = 512
 FRONT = 3  # the picture type of a front cover, the same in ID3 and FLAC
 KEY_RE = re.compile(r"[0-9a-zA-Z_-]+")
+# What Pillow raises for a picture that is damaged or too large. Mostly it is an OSError,
+# but the readers for AVIF, PPM and TIFF have others.
+UNREADABLE = (
+    OSError,
+    RuntimeError,
+    SyntaxError,
+    ValueError,
+    Image.DecompressionBombError,
+)
 
 log = logging.getLogger(__name__)
 
@@ -90,7 +99,7 @@ def thumbnail(source: Path, key: str, size: int, cache: Path) -> Path:
             image.draft("RGB", (size, size))
             small = ImageOps.exif_transpose(image).convert("RGB")
             small.thumbnail((size, size), Image.Resampling.LANCZOS)
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError) as e:
+    except UNREADABLE as e:
         raise CoverError(f"{source.name}: {e}") from e
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(dir=target.parent)
@@ -110,7 +119,7 @@ def icon(data: bytes) -> bytes:
         with Image.open(io.BytesIO(data)) as image:
             whole = ImageOps.exif_transpose(image).convert("RGBA")
             small = ImageOps.fit(whole, (ICON, ICON), Image.Resampling.LANCZOS)
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError) as e:
+    except UNREADABLE as e:
         raise CoverError("this is not a picture that can be read") from e
     out = io.BytesIO()
     small.save(out, "PNG", optimize=True)
