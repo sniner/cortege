@@ -23,6 +23,7 @@ from .describe import nfc
 GONE_SHARE = 0.05
 GONE_MIN = 3
 BATCH = 200  # audio files per transaction
+COVERS = 50  # albums per transaction when looking for covers
 
 log = logging.getLogger(__name__)
 
@@ -117,7 +118,8 @@ def scan(
     if not allow_missing:
         check_gone(sum(not row["gone"] for row in known.values()), len(gone), library)
     with catalog.transaction(con):
-        store(con, library, found, known, albums, gone, result)
+        store(con, found, known, albums, gone, result)
+    store_covers(con, library, albums, result, progress)
     read_streams(con, library, found, result, jobs, progress, read)
     return result
 
@@ -200,7 +202,6 @@ def check_gone(known: int, gone: int, library: Path) -> None:
 
 def store(
     con: sqlite3.Connection,
-    library: Path,
     found: Discovery,
     known: dict[str, sqlite3.Row],
     albums: dict[str, tuple[Path, Album | None]],
@@ -221,8 +222,6 @@ def store(
     if result.new or result.changed:
         catalog.index_texts(con)
     mark_missing(con, found, albums, result)
-    for album_id, (folder, _) in albums.items():
-        store_cover(con, library, folder, album_id, result)
 
 
 def store_album(
@@ -324,29 +323,60 @@ def mark_missing(
     con.executemany("UPDATE track SET missing = ? WHERE album = ? AND id = ?", changes)
 
 
-def store_cover(
-    con: sqlite3.Connection, library: Path, folder: Path, album_id: str, result: Result
+def store_covers(
+    con: sqlite3.Connection,
+    library: Path,
+    albums: dict[str, tuple[Path, Album | None]],
+    result: Result,
+    progress: Progress,
 ) -> None:
-    """Note whether there is a cover. Without an image file, the picture in the first
-    audio file is taken."""
-    row = catalog.album(con, album_id)
-    assert row is not None
-    file: str | None = row["cover"] or catalog.first_file(con, album_id)
-    now = None
-    if file:
-        try:
-            now = stamp((library / folder / file).stat())
-        except OSError as e:
-            if row["cover"]:
-                result.problems.append((str(folder), f"{file}: {e.strerror or e}"))
+    """Note which albums have a cover.
+
+    Opening the files can take long. Nobody else can write during a transaction, so there
+    is none until the files of a batch have been read.
+    """
+    done = 0
+    for batch in batched(albums.items(), COVERS):
+        progress("checking the covers", done, len(albums))
+        changes: list[tuple[str | None, str]] = []
+        for album_id, (folder, _) in batch:
+            row = catalog.album(con, album_id)
+            assert row is not None
+            now = cover_stamp(con, library, folder, row, result)
+            if now != row["cover_stamp"]:
+                changes.append((now, album_id))
+        if changes:
+            with catalog.transaction(con):
+                con.executemany("UPDATE album SET cover_stamp = ? WHERE id = ?", changes)
+        done += len(batch)
+
+
+def cover_stamp(
+    con: sqlite3.Connection,
+    library: Path,
+    folder: Path,
+    row: sqlite3.Row,
+    result: Result,
+) -> str | None:
+    """The stamp of the cover of an album, None if there is no file for it. Without an
+    image file, the picture in the first audio file is taken."""
+    file: str | None = row["cover"] or catalog.first_file(con, row["id"])
+    if not file:
+        return None
+    path = library / folder / file
+    try:
+        now = stamp(path.stat())
+    except OSError as e:
+        if row["cover"]:
+            result.problems.append((str(folder), f"{file}: {e.strerror or e}"))
+        return None
+    if row["cover"]:
+        return now
     # "-" and the stamp: no picture in this file, do not look again.
-    old = row["cover_stamp"]
-    if file and now and not row["cover"] and old not in (now, f"-{now}"):
-        now = now if has_embedded(library / folder / file) else f"-{now}"
-    elif now and not row["cover"]:
-        now = old
-    if now != old:
-        con.execute("UPDATE album SET cover_stamp = ? WHERE id = ?", [now, album_id])
+    nothing = f"-{now}"
+    if row["cover_stamp"] in (now, nothing):
+        return row["cover_stamp"]
+    return now if has_embedded(path) else nothing
 
 
 STREAM_COLUMNS = ("duration", "format", "bitrate", "sample_rate", "bit_depth")

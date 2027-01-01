@@ -21,6 +21,9 @@ Format: [Keep a Changelog](https://keepachangelog.com)
   true of corrected titles in players that show those of the MP3 stream
 - **MP3 streams**: when a channel was switched off, players stayed connected to it without any sound. Now
   the stream ends
+- **Reading the library**: while the covers inside the audio files were checked, pages could hang, and
+  saving a playlist failed if that took longer than 30 seconds. This happened mainly when a library
+  without separate image files was read for the first time
 
 ## [0.5.0] - 2026-12-30
 

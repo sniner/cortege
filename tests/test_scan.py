@@ -1,10 +1,15 @@
+import contextlib
 import shutil
+import sqlite3
+import threading
+from pathlib import Path
 
 import pytest
 from conftest import Library, picture
 
 from cortege import catalog
 from cortege.albumfile import NAME
+from cortege.audio import Audio
 from cortege.scan import ScanRefused
 
 
@@ -129,3 +134,68 @@ def test_cover_stamp_changes_with_the_file(library: Library) -> None:
     library.scan()
     second = catalog.album(library.con, "a")
     assert first and second and first["cover_stamp"] != second["cover_stamp"]
+
+
+def test_cover_in_an_audio_file(
+    library: Library, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    looked: list[str] = []
+
+    def has_embedded(path: Path) -> bool:
+        looked.append(path.name)
+        return path.read_bytes() == b"picture"
+
+    def stamps() -> list[str]:
+        looked.clear()
+        library.scan()
+        rows = library.con.execute("SELECT cover_stamp FROM album ORDER BY id")
+        return [row["cover_stamp"] for row in rows]
+
+    monkeypatch.setattr("cortege.scan.has_embedded", has_embedded)
+    with_picture = library.add("Band/A", "a", ["A1", "A2"])
+    without = library.add("Band/B", "b", ["B1"])
+    (with_picture / "01 A1.flac").write_bytes(b"picture")
+    first = stamps()
+    assert looked == ["01 A1.flac", "01 B1.flac"]
+    assert [s.startswith("-") for s in first] == [False, True]
+    # Files that are the same are not opened again.
+    assert stamps() == first
+    assert looked == []
+    (without / "01 B1.flac").write_bytes(b"picture")
+    second = stamps()
+    assert looked == ["01 B1.flac"]
+    assert second[0] == first[0] and not second[1].startswith("-")
+
+
+def test_others_can_write_while_files_are_read(
+    library: Library, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    read = library.read
+    done: list[str] = []
+    one_at_a_time = threading.Lock()  # or the readers would lock each other out
+
+    def write(what: str) -> None:
+        database = library.data / catalog.NAME
+        with (
+            one_at_a_time,
+            contextlib.closing(sqlite3.connect(database, timeout=0)) as con,
+        ):
+            con.execute("UPDATE album SET added = added")
+            con.commit()
+        done.append(what)
+
+    def has_embedded(_: Path) -> bool:
+        write("cover")
+        return True
+
+    def slow_read(path: Path) -> Audio:
+        write("audio")
+        return read(path)
+
+    monkeypatch.setattr("cortege.scan.has_embedded", has_embedded)
+    monkeypatch.setattr("cortege.scan.COVERS", 1)
+    monkeypatch.setattr(library, "read", slow_read)
+    library.add("Band/A", "a", ["A1"])
+    library.add("Band/B", "b", ["B1"])
+    library.scan()
+    assert sorted(done) == ["audio", "audio", "cover", "cover"]
